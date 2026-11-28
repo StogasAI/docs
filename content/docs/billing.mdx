@@ -1,6 +1,6 @@
 ---
 title: Billing
-description: Fees, payment methods, invoiced billing, balance changes, billing emails and refunds.
+description: Fees, payment methods, automatic reload, invoiced billing, balance changes, billing emails and refunds.
 icon: Wallet
 ---
 
@@ -71,8 +71,6 @@ person on Stripe's payment page.
 | $100.00 | $5.00 | $105.00                |
 
 - Adding credit by card costs 5% of the credit, or $0.77 when that is more.
-- A card issued outside the United States can add up to $10 of credit, or $79 or more. If you pay
-  an amount between them, we cancel the payment and your card isn't charged.
 - Every card payment needs 3D Secure, so your bank may ask you to confirm it. Link, Apple Pay and
   Google Pay are not available.
 - A card payment can add only the credit that the prepaid limits allow when you start it, less
@@ -89,6 +87,43 @@ person on Stripe's payment page.
   we lift the restriction. A dispute that the bank decides for the cardholder removes the credit, as
   a refund does, which can leave the balance below zero.
 - A card that its bank reports as stolen cannot pay again.
+
+### Automatic reload
+
+| Setting                      | Allowed values                                        |
+| ---------------------------- | ----------------------------------------------------- |
+| Balance that starts a reload | $1 or more                                            |
+| Credit that each reload adds | $10 or more, and at least the balance that starts one |
+| Limit in any 30 days         | At least the credit of one reload                     |
+
+A saved card pays for credit each time a prepaid organization's balance falls below the amount
+that you set. Each reload costs what a [card payment](#cards) of that credit costs.
+
+- You save the card with a first card payment of the reload's credit, which needs a person on
+  Stripe's payment page. That page states what you authorize.
+- Only the member who saved the card can change what it pays, or turn it on again after it
+  pauses. Any member who can manage billing can turn it off, which deletes the saved card.
+- A reload waits while the prepaid limits have no room for its credit and while the organization
+  is restricted.
+- An organization with [invoiced billing](#invoiced-billing) has no automatic reload.
+
+Automatic reload pauses, and charges nothing until you turn it on again, when one of these
+happens:
+
+| Reason shown                                               | What happened                                               |
+| ---------------------------------------------------------- | ----------------------------------------------------------- |
+| The bank declined the card                                 | Your bank refused a reload.                                 |
+| The bank asked to confirm the payment                      | Your bank wants 3D Secure, so save the card again.          |
+| The 30-day limit was reached                               | The next reload would pass your limit.                      |
+| The card was charged 10 times in 24 hours                  | The balance fell below your amount again after each reload. |
+| The last reload was canceled                               | We canceled a reload payment, as we can any card payment.   |
+| The saved card is no longer available                      | Stripe no longer has the card.                              |
+| The member who saved the card can no longer manage billing | That member left or lost the permission.                    |
+
+A program can [read](/docs/reference/dashboard/balance/getAutomaticReload),
+[change](/docs/reference/dashboard/balance/updateAutomaticReload) and
+[turn off](/docs/reference/dashboard/balance/deleteAutomaticReload) the automatic reload through
+the [Dashboard API](/docs/reference/dashboard).
 
 ### Bank transfers
 
@@ -148,7 +183,8 @@ Balance changes are every change to your organization's credit except spending, 
 
 A saved billing email gets each invoice and receipt with its PDF. On payment terms of 7 days
 or more, it also gets a reminder 3 days before an unpaid invoice is due. It gets a notice when
-an invoice becomes overdue. Reply to any of them to reach us.
+an invoice becomes overdue, and when [automatic reload](#automatic-reload) turns on, changes or
+pauses. Reply to any of them to reach us.
 
 ## Refunds
 

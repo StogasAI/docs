@@ -832,6 +832,8 @@
 															"credential.deleted",
 															"billing.profile.updated",
 															"billing.terms.updated",
+															"billing.reload.updated",
+															"billing.reload.deleted",
 															"activity.export.requested",
 															"requests.export.requested",
 															"balance.export.requested"
@@ -1204,6 +1206,8 @@
 												"credential.deleted",
 												"billing.profile.updated",
 												"billing.terms.updated",
+												"billing.reload.updated",
+												"billing.reload.deleted",
 												"activity.export.requested",
 												"requests.export.requested",
 												"balance.export.requested"
@@ -18652,6 +18656,9 @@
 																			}
 																		]
 																	},
+																	"automatic": {
+																		"type": "boolean"
+																	},
 																	"canceledReason": {
 																		"anyOf": [
 																			{
@@ -18679,6 +18686,7 @@
 																"required": [
 																	"brand",
 																	"last4",
+																	"automatic",
 																	"canceledReason"
 																],
 																"additionalProperties": false
@@ -19419,6 +19427,642 @@
 										"id",
 										"url",
 										"expiresAt"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			}
+		},
+		"/api/{orgId}/funding/card/reload": {
+			"get": {
+				"operationId": "getAutomaticReload",
+				"tags": [
+					"Balance"
+				],
+				"summary": "Get the automatic reload",
+				"description": "An automatic reload charges a saved card for credit each time the balance falls below a threshold. Its state is pending until the payment that saves the card is captured, then on, and paused with a reason once it stops charging: the bank declined the card or asked to confirm the payment, the reload added its limit of credit in 30 days or charged the card 10 times in 24 hours, a reload was canceled, the saved card is gone, or the member who saved it no longer manages billing.",
+				"security": [
+					{
+						"accessToken": []
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"reload": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"state": {
+															"type": "string",
+															"enum": [
+																"pending",
+																"on",
+																"paused"
+															]
+														},
+														"reason": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"enum": [
+																		"authentication_required",
+																		"card_declined",
+																		"card_removed",
+																		"payer_left",
+																		"payment_canceled",
+																		"period_limit",
+																		"reload_count"
+																	]
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"thresholdUsd": {
+															"type": "string"
+														},
+														"amountUsd": {
+															"type": "string"
+														},
+														"periodLimitUsd": {
+															"type": "string"
+														},
+														"periodUsedUsd": {
+															"type": "string"
+														},
+														"card": {
+															"anyOf": [
+																{
+																	"type": "object",
+																	"properties": {
+																		"brand": {
+																			"type": [
+																				"string",
+																				"null"
+																			]
+																		},
+																		"last4": {
+																			"type": "string"
+																		},
+																		"expMonth": {
+																			"anyOf": [
+																				{
+																					"type": "integer",
+																					"minimum": -9007199254740991,
+																					"maximum": 9007199254740991
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"expYear": {
+																			"anyOf": [
+																				{
+																					"type": "integer",
+																					"minimum": -9007199254740991,
+																					"maximum": 9007199254740991
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		}
+																	},
+																	"required": [
+																		"brand",
+																		"last4",
+																		"expMonth",
+																		"expYear"
+																	],
+																	"additionalProperties": false
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"owner": {
+															"type": "boolean"
+														}
+													},
+													"required": [
+														"state",
+														"reason",
+														"thresholdUsd",
+														"amountUsd",
+														"periodLimitUsd",
+														"periodUsedUsd",
+														"card",
+														"owner"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											]
+										}
+									},
+									"required": [
+										"reload"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			},
+			"post": {
+				"operationId": "startAutomaticReload",
+				"tags": [
+					"Balance"
+				],
+				"summary": "Save a card for automatic reload",
+				"description": "Opens Stripe's payment page for the reload's amount of credit, as a card payment does, and saves the card that pays it. The reload turns on when that payment is captured. Each reload adds $10 of credit or more, at least the threshold, and the limit allows at least one reload. A reload waits while the prepaid limits have no room for its credit. Turn a reload that is on off before you save another card. An organization that pays by invoice has no automatic reload.",
+				"security": [
+					{
+						"accessToken": [
+							"write"
+						]
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"settings": {
+										"type": "object",
+										"properties": {
+											"thresholdUsd": {
+												"type": "string",
+												"maxLength": 77,
+												"pattern": "^(0|[1-9]\\d{0,39})(?:\\.\\d{0,35}[1-9])?$",
+												"description": "Exact USD amount as a decimal string."
+											},
+											"amountUsd": {
+												"type": "string",
+												"maxLength": 77,
+												"pattern": "^(0|[1-9]\\d{0,39})(?:\\.\\d{0,35}[1-9])?$",
+												"description": "Exact USD amount as a decimal string."
+											},
+											"periodLimitUsd": {
+												"type": "string",
+												"maxLength": 77,
+												"pattern": "^(0|[1-9]\\d{0,39})(?:\\.\\d{0,35}[1-9])?$",
+												"description": "Exact USD amount as a decimal string."
+											}
+										},
+										"required": [
+											"thresholdUsd",
+											"amountUsd",
+											"periodLimitUsd"
+										],
+										"additionalProperties": false
+									}
+								},
+								"required": [
+									"settings"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"id": {
+											"type": "string",
+											"format": "uuid"
+										},
+										"url": {
+											"type": "string",
+											"format": "uri"
+										},
+										"expiresAt": {
+											"type": "string",
+											"format": "date-time"
+										}
+									},
+									"required": [
+										"id",
+										"url",
+										"expiresAt"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			},
+			"put": {
+				"operationId": "updateAutomaticReload",
+				"tags": [
+					"Balance"
+				],
+				"summary": "Change the automatic reload",
+				"description": "Changes what the saved card pays and turns a paused reload on again, with your agreement that the card pays the new amounts. Only the member who saved the card can. The limit must leave room for one more reload after the credit that reloads added in the last 30 days.",
+				"security": [
+					{
+						"accessToken": [
+							"write"
+						]
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"settings": {
+										"type": "object",
+										"properties": {
+											"thresholdUsd": {
+												"type": "string",
+												"maxLength": 77,
+												"pattern": "^(0|[1-9]\\d{0,39})(?:\\.\\d{0,35}[1-9])?$",
+												"description": "Exact USD amount as a decimal string."
+											},
+											"amountUsd": {
+												"type": "string",
+												"maxLength": 77,
+												"pattern": "^(0|[1-9]\\d{0,39})(?:\\.\\d{0,35}[1-9])?$",
+												"description": "Exact USD amount as a decimal string."
+											},
+											"periodLimitUsd": {
+												"type": "string",
+												"maxLength": 77,
+												"pattern": "^(0|[1-9]\\d{0,39})(?:\\.\\d{0,35}[1-9])?$",
+												"description": "Exact USD amount as a decimal string."
+											}
+										},
+										"required": [
+											"thresholdUsd",
+											"amountUsd",
+											"periodLimitUsd"
+										],
+										"additionalProperties": false
+									},
+									"consent": {
+										"type": "boolean",
+										"const": true
+									}
+								},
+								"required": [
+									"settings",
+									"consent"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"reload": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"state": {
+															"type": "string",
+															"enum": [
+																"pending",
+																"on",
+																"paused"
+															]
+														},
+														"reason": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"enum": [
+																		"authentication_required",
+																		"card_declined",
+																		"card_removed",
+																		"payer_left",
+																		"payment_canceled",
+																		"period_limit",
+																		"reload_count"
+																	]
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"thresholdUsd": {
+															"type": "string"
+														},
+														"amountUsd": {
+															"type": "string"
+														},
+														"periodLimitUsd": {
+															"type": "string"
+														},
+														"periodUsedUsd": {
+															"type": "string"
+														},
+														"card": {
+															"anyOf": [
+																{
+																	"type": "object",
+																	"properties": {
+																		"brand": {
+																			"type": [
+																				"string",
+																				"null"
+																			]
+																		},
+																		"last4": {
+																			"type": "string"
+																		},
+																		"expMonth": {
+																			"anyOf": [
+																				{
+																					"type": "integer",
+																					"minimum": -9007199254740991,
+																					"maximum": 9007199254740991
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"expYear": {
+																			"anyOf": [
+																				{
+																					"type": "integer",
+																					"minimum": -9007199254740991,
+																					"maximum": 9007199254740991
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		}
+																	},
+																	"required": [
+																		"brand",
+																		"last4",
+																		"expMonth",
+																		"expYear"
+																	],
+																	"additionalProperties": false
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"owner": {
+															"type": "boolean"
+														}
+													},
+													"required": [
+														"state",
+														"reason",
+														"thresholdUsd",
+														"amountUsd",
+														"periodLimitUsd",
+														"periodUsedUsd",
+														"card",
+														"owner"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											]
+										}
+									},
+									"required": [
+										"reload"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			},
+			"delete": {
+				"operationId": "deleteAutomaticReload",
+				"tags": [
+					"Balance"
+				],
+				"summary": "Turn the automatic reload off",
+				"description": "Deletes the saved card at Stripe and ends the reload. A reload payment that the card already authorized still adds its credit.",
+				"security": [
+					{
+						"accessToken": [
+							"write"
+						]
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"reload": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"state": {
+															"type": "string",
+															"enum": [
+																"pending",
+																"on",
+																"paused"
+															]
+														},
+														"reason": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"enum": [
+																		"authentication_required",
+																		"card_declined",
+																		"card_removed",
+																		"payer_left",
+																		"payment_canceled",
+																		"period_limit",
+																		"reload_count"
+																	]
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"thresholdUsd": {
+															"type": "string"
+														},
+														"amountUsd": {
+															"type": "string"
+														},
+														"periodLimitUsd": {
+															"type": "string"
+														},
+														"periodUsedUsd": {
+															"type": "string"
+														},
+														"card": {
+															"anyOf": [
+																{
+																	"type": "object",
+																	"properties": {
+																		"brand": {
+																			"type": [
+																				"string",
+																				"null"
+																			]
+																		},
+																		"last4": {
+																			"type": "string"
+																		},
+																		"expMonth": {
+																			"anyOf": [
+																				{
+																					"type": "integer",
+																					"minimum": -9007199254740991,
+																					"maximum": 9007199254740991
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"expYear": {
+																			"anyOf": [
+																				{
+																					"type": "integer",
+																					"minimum": -9007199254740991,
+																					"maximum": 9007199254740991
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		}
+																	},
+																	"required": [
+																		"brand",
+																		"last4",
+																		"expMonth",
+																		"expYear"
+																	],
+																	"additionalProperties": false
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"owner": {
+															"type": "boolean"
+														}
+													},
+													"required": [
+														"state",
+														"reason",
+														"thresholdUsd",
+														"amountUsd",
+														"periodLimitUsd",
+														"periodUsedUsd",
+														"card",
+														"owner"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											]
+										}
+									},
+									"required": [
+										"reload"
 									],
 									"additionalProperties": false
 								}
