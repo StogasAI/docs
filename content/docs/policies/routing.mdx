@@ -93,8 +93,9 @@ A criterion is one of these:
   no `direction`.
 - A list skips IDs that the request cannot use. It never adds a candidate that the request's
   `model`, filters, allowed lists or credentials exclude.
-- The credentials of one deployment stay together, in the order that the key assigns them. The
-  [fallbacks](#retries-and-fallbacks) follow the same order.
+- The credentials of one deployment stay together, in the order that the key assigns them, unless
+  a criterion ranks them apart. A [fallback](#the-candidate-that-a-fallback-calls) follows the same
+  order.
 
 ### Default order
 
@@ -135,8 +136,9 @@ request fails before any provider call:
 | `model_ambiguous`      | Deployments of two models | Name one model, or add a criterion that orders the models, such as `{ "by": "model.releaseDate", "direction": "desc" }`. |
 | `deployment_ambiguous` | Deployments of one model  | Add a criterion that orders them, such as a `providers` list or `{ "by": "random()" }`.                                  |
 
-The error message names up to three of the tied models or deployments. Ties among candidates past
-the [fallbacks](#retries-and-fallbacks) change nothing, so they do not fail the request.
+The error message names up to three of the tied models or deployments. Ties among candidates that
+no [fallback](#the-candidate-that-a-fallback-calls) can reach change nothing, so they do not fail
+the request.
 
 ### Sort by an expression
 
@@ -292,6 +294,32 @@ but not `fallbacks`, because one fallback count applies to the whole request:
 
 Some providers also retry on another instance when they prove that the first did not run the
 request. Those calls count as retries.[^instance-retries]
+
+### The candidate that a fallback calls
+
+A fallback calls the next candidate in routing order. When a failure also applies to later
+candidates, those candidates move to the end of the order first:
+
+| Failure                                                                                             | Candidates that move to the end |
+| --------------------------------------------------------------------------------------------------- | ------------------------------- |
+| A prompt, body or image beyond the deployment's context window or limits, or a retired model        | The deployment's candidates     |
+| A credential that the provider refuses, or a provider account out of credit or past its spend limit | The credential's candidates     |
+| The same failure from two credentials of one deployment, one after the other                        | The deployment's candidates     |
+| The same failure from one credential on two deployments, one after the other                        | The credential's candidates     |
+| Any other failure                                                                                   | None                            |
+
+- A call that never reached the provider counts as a failure here, so two of them on one
+  deployment send the next call to another deployment.
+- A candidate at the end still gets a call when no other candidate is left and a fallback
+  remains.
+- The checks for [ties](#ties) and [missing encryption keys](#missing-encryption-keys) cover every
+  candidate that a fallback can reach, so a request's result does not depend on which call failed
+  first.
+- With three credentials of one provider and the default 2 fallbacks, a rate limit on the first
+  credential leads to the second credential. If the second credential gets the same rate limit, the
+  last call goes to another deployment.
+- The [routing simulation](/docs/policies/editing#simulate-routing) lists each candidate that a request can reach
+  this way after the candidates that it tries first.
 
 ## Missing encryption keys
 

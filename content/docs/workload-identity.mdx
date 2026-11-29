@@ -42,8 +42,11 @@ sets.
 | Issuer       | `iss` claim, exactly                                      | `https://token.actions.githubusercontent.com` |
 | Audience     | One of the values in its `aud` claim                      | `stogas`                                      |
 | Subject      | `sub` claim. Leave it empty to accept any subject.        | `system:serviceaccount:prod:inference`        |
-| Claims       | Top-level claims that hold these values, up to 10 of them | `repository_id` is `123456789`                |
+| Claims       | Claims that hold these values, up to 10 of them           | `repository_id` is `123456789`                |
 | Signing keys | Signature, in place of the keys that the issuer publishes | `{"keys": [{"kty": "RSA", …}]}`               |
+
+The identity also sets how long each access token lasts, from 5 minutes to 24 hours. The default
+is 1 hour.
 
 An identity needs a subject or a claim, because anyone with an account on a shared platform, such
 as GitHub, can get a token for any audience. Match IDs, such as GitHub's `repository_id`, rather
@@ -56,13 +59,20 @@ also matches `repo:acme/app-fork`. A `*` anywhere else is refused.
 A claim's value is compared as text. A boolean or whole number claim matches its JSON text, such
 as `true` or `42`, and a list claim matches when one of its values does.
 
+A claim name that starts with `/` is a [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) to a
+claim inside an object, such as `/kubernetes.io/namespace`. Write a `/` inside a name as `~1` and
+a `~` as `~0`.
+
 Add signing keys only for an issuer that the public internet cannot reach, such as a private
 Kubernetes cluster. Paste its JSON Web Key Set, which `kubectl get --raw /openid/v1/jwks` prints
 for a cluster: 1 to 16 public RSA, ECDSA, Ed25519 or ML-DSA keys, up to 16 KiB. The issuer's
 discovery document is then never read, so add a new identity when the issuer changes its keys. The
 dashboard shows each key by its [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638) thumbprint.
 
-- Only service keys have workload identities, up to 20 for each key.
+- Only service keys have workload identities, up to 20 for each key. For more, email
+  [ops@stogas.ai](mailto:ops@stogas.ai).
+- When a token matches several identities of a key, the access token gets the shortest of their
+  lifetimes.
 - Adding an identity needs **Manage** and **Use** on the key, and a recent sign-in. Removing one
   needs **Manage**, and access tokens from it stop working at once.
 - An identity can't change. To change one, add the new identity, then remove the old one.
@@ -93,7 +103,8 @@ their requests apart.
 }
 ```
 
-The access token lasts 1 hour. Exchange a new platform token before it expires.
+`expires_in` is the identity's access token lifetime in seconds. Exchange a new platform token
+before the access token expires.
 
 | Platform token rule | Value                                                                                                                                            |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
