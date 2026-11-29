@@ -218,8 +218,8 @@ The criteria of every policy apply, in this order:
 | Organization requires zero data retention first. A request sets `provider.order: ["openai"]`. | Zero-retention deployments first. Among each, OpenAI first, then the default order.              |
 | Grant default `[{ "by": "blendedPrice(3, 1)" }]`. The organization has the default order.     | Cheapest first, then newest model, then deployment ID. The repeated price criterion is left out. |
 
-- On a key, **Combined policy** shows the combined criteria in `routing.sort`, and the policy that
-  set each run of them in `routing.sortFrom`.
+- A key's `effectiveConfig` has the combined criteria in `routing.sort`, and the policy that set
+  each run of them in `routing.sortFrom`.
 - To decide the order for every request, end the organization's required criteria with a criterion
   that leaves no tie, such as `random()`.
 - To stop other policies from adding criteria, remove `routing.sort` from the organization's
@@ -279,7 +279,7 @@ By default, the gateway makes no retries and up to 2 fallbacks. The failure deci
 
 When several policies set a field, the smallest value applies. Credential policies, and rules
 whose `when` reads `author`, `model`, `deployment`, `route` or `provider` fields, can set `retries`
-but not `fallbacks`, because one fallback count applies to the whole request:
+but not `fallbacks` or `credentialFallbacks`, because both counts apply to the whole request:
 
 ```json title="Retry Chutes TEE deployments up to three times"
 {
@@ -297,29 +297,34 @@ request. Those calls count as retries.[^instance-retries]
 
 ### The candidate that a fallback calls
 
-A fallback calls the next candidate in routing order. When a failure also applies to later
-candidates, those candidates move to the end of the order first:
+A fallback calls the next candidate in routing order, whatever the failure was. The order is fixed
+before the first call, and the [routing simulation](/docs/policies/editing#simulate-routing) shows
+it.
 
-| Failure                                                                                             | Candidates that move to the end |
-| --------------------------------------------------------------------------------------------------- | ------------------------------- |
-| A prompt, body or image beyond the deployment's context window or limits, or a retired model        | The deployment's candidates     |
-| A credential that the provider refuses, or a provider account out of credit or past its spend limit | The credential's candidates     |
-| The same failure from two credentials of one deployment, one after the other                        | The deployment's candidates     |
-| The same failure from one credential on two deployments, one after the other                        | The credential's candidates     |
-| Any other failure                                                                                   | None                            |
+`routing.sort` orders the deployments, and your key's credential list orders the credentials of one
+deployment. `credentialFallbacks` sets how many fallbacks in a row stay on one deployment and call
+its next credential:
 
-- A call that never reached the provider counts as a failure here, so two of them on one
-  deployment send the next call to another deployment.
-- A candidate at the end still gets a call when no other candidate is left and a fallback
-  remains.
-- The checks for [ties](#ties) and [missing encryption keys](#missing-encryption-keys) cover every
-  candidate that a fallback can reach, so a request's result does not depend on which call failed
-  first.
-- With three credentials of one provider and the default 2 fallbacks, a rate limit on the first
-  credential leads to the second credential. If the second credential gets the same rate limit, the
-  last call goes to another deployment.
-- The [routing simulation](/docs/policies/editing#simulate-routing) lists each candidate that a request can reach
-  this way after the candidates that it tries first.
+| `credentialFallbacks` | Calls with three credentials on deployment A and one on deployment B |
+| --------------------- | -------------------------------------------------------------------- |
+| `0`                   | A with credential 1, then B, then A with credential 2                |
+| `1`, the default      | A with credential 1, A with credential 2, then B                     |
+| `2`                   | A with credential 1, A with credential 2, A with credential 3        |
+
+```json title="Call each deployment once before a second credential"
+{
+	"routing": { "credentialFallbacks": 0 }
+}
+```
+
+- A second credential helps when the failure belongs to the provider account, such as a rate limit
+  or a spent quota. Another deployment helps when the failure belongs to the deployment, such as a
+  prompt beyond its context window.
+- A deployment's later credentials follow the other deployments, so a request with fallbacks left
+  still calls them.
+- The smallest value that applies wins, and the same policies that can set `fallbacks` can set it.
+- Each [provider attempt](/docs/request-records) records the provider's status, so you can see
+  which calls failed and change the order.
 
 ## Missing encryption keys
 
