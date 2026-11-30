@@ -31,8 +31,8 @@ Each entry in `limits` has a name and counts one thing:
 ```
 
 - Each limit sets exactly one field: [`usd`](#spending),
-  [`tokens` or `standardTextTokens`](#tokens-and-input-text), [`requests`](#requests) or
-  [`concurrentRequests`](#concurrent-requests).
+  [`tokens`, `inputTokens`, `outputTokens` or `standardTextTokens`](#tokens-and-input-text),
+  [`requests`](#requests) or [`concurrentRequests`](#concurrent-requests).
 - Names such as `monthly` use 1–48 lowercase letters, digits, `_` or `-`, and start with a letter.
 - A policy can have up to **8 limits**, counting the limits in its rules.
 - Limits always apply, so a rule with limits cannot use `mode: "default"`.
@@ -113,13 +113,24 @@ limit keeps holds, and the possible overrun, small.
 
 ## Tokens and input text
 
-`tokens` limits count provider tokens. Input includes cache reads and writes, and output includes
-reasoning. Each token counts once.
+```json title="policy.json"
+{
+	"limits": {
+		"input_per_minute": { "inputTokens": 400000, "per": { "count": 1, "unit": "minute" } },
+		"output_per_minute": { "outputTokens": 80000, "per": { "count": 1, "unit": "minute" } }
+	}
+}
+```
 
-- The hold is the [estimated input](/docs/usage#input-estimates) plus the output limit: yours, or the
-  model's maximum. A lower output limit lets a small request fit.
-- Settlement uses the provider's count. If the provider reports no usage, the whole hold counts. A
-  request that fails before it reaches the provider counts nothing.
+| Field          | Counts                                                  | Holds                                                   |
+| -------------- | ------------------------------------------------------- | ------------------------------------------------------- |
+| `inputTokens`  | Provider input tokens, including cache reads and writes | The [estimated input](/docs/usage#input-estimates)      |
+| `outputTokens` | Provider output tokens, including reasoning             | The output limit: the request's, or the model's maximum |
+| `tokens`       | Both. Each token counts once                            | Both holds                                              |
+
+- A lower output limit in the request lets it fit an `outputTokens` or `tokens` limit.
+- Settlement uses the provider's count. Input or output that the provider does not report counts at
+  its hold. A request that fails before it reaches the provider counts nothing.
 
 A `standardTextTokens` limit counts [standard text tokens](/docs/usage#standard-text-tokens) of
 input instead: the request text after redaction, 4 bytes to a token. It counts the same text the
@@ -188,12 +199,12 @@ A limit below current usage blocks new requests until usage falls under it.
 
 ## Blocked requests
 
-| Status | Cause                                                                      | Codes                                                                      |
-| ------ | -------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `402`  | A `usd` limit, or the organization's balance                               | `<scope>_spend_limit`, `insufficient_balance`                              |
-| `429`  | A `requests`, `tokens`, `standardTextTokens` or `concurrentRequests` limit | `<scope>_rate_limited`, `<scope>_token_limit`, `<scope>_concurrency_limit` |
-| `429`  | The platform limit                                                         | `platform_rate_limited`                                                    |
-| `429`  | A request within 25 ms after a blocked request with the same key           | `rate_limit_exceeded`                                                      |
+| Status | Cause                                                            | Codes                                                                      |
+| ------ | ---------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `402`  | A `usd` limit, or the organization's balance                     | `<scope>_spend_limit`, `insufficient_balance`                              |
+| `429`  | A `requests`, token or `concurrentRequests` limit                | `<scope>_rate_limited`, `<scope>_token_limit`, `<scope>_concurrency_limit` |
+| `429`  | The platform limit                                               | `platform_rate_limited`                                                    |
+| `429`  | A request within 25 ms after a blocked request with the same key | `rate_limit_exceeded`                                                      |
 
 The code names the scope, such as `grant_token_limit`, and the message names the limit:
 `Grant token limit "daily" exceeded`, or `Grant spend limit "spend" in rule "openai_budget" exceeded`
