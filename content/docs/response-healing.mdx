@@ -1,0 +1,65 @@
+---
+title: Response healing
+description: Repair JSON that a model returns with broken syntax, before your app parses it.
+icon: Braces
+---
+
+```json title="Request"
+{
+	"model": "gpt-5.6-sol",
+	"messages": [{ "role": "user", "content": "Return the city and country as JSON." }],
+	"response_format": { "type": "json_object" },
+	"plugins": [{ "id": "response-healing" }]
+}
+```
+
+A model can wrap JSON in a code block, write a sentence before it or leave a bracket open, and your
+JSON parser then fails. With the plugin on, the gateway repairs the text before it returns the
+response. The repair runs in the gateway, calls no provider and adds no charge.
+
+| The model writes                                      | You get                          |
+| ----------------------------------------------------- | -------------------------------- |
+| `{"name": "Alice", "age": 30`                         | `{"name":"Alice","age":30}`      |
+| The JSON inside a Markdown code block                 | The JSON alone                   |
+| `Here is the data you asked for: {"name": "Charlie"}` | `{"name":"Charlie"}`             |
+| `{"name": "David", "age": 35,}`                       | `{"name":"David","age":35}`      |
+| `{name: "Eve", age: 40}`                              | `{"name":"Eve","age":40}`        |
+| `{"name": "Frank" "age": 45}`                         | `{"name":"Frank","age":45}`      |
+| `{'name': 'Grace', 'active': True}`                   | `{"name":"Grace","active":true}` |
+
+The plugin also escapes line breaks and other control characters inside strings.
+
+## When a response is repaired
+
+The gateway repairs a response only when all of these are true:
+
+- The request is not a stream.
+- The request asks for JSON: `response_format` on Chat Completions or `text.format` on Responses,
+  with the type `json_schema` or `json_object`.
+- The model ended its turn without a tool call or a refusal.
+- The text is not valid JSON.
+
+Every other response comes back as the model wrote it. `{ "id": "response-healing", "enabled": false }`
+turns the plugin off, and any other `id` gets a 400 error.
+
+## What it does not repair
+
+- **A response cut off by the output limit.** Closing its brackets would turn half an answer into a
+  complete one. Raise the output limit instead.
+- **Values that break your schema.** The repair fixes syntax only, so keep validating the result
+  against your schema.
+- **Text with more than one JSON document, or with a bracket in the prose before the document.**
+  The gateway cannot tell which part is the answer, so the text stays as it is.
+- **Text over 1 MiB, or nested more than 64 levels deep.**
+
+## Request record
+
+```json title="Request record"
+{
+	"plugins": { "response_healing": { "repaired": 1 } }
+}
+```
+
+`repaired` is the number of texts that the gateway repaired, and the entry is missing when it
+repaired none. The [structured output error rate](/docs/analytics) counts what the model wrote, so
+a repaired response still counts as an error there.
