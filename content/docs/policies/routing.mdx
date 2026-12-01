@@ -273,31 +273,27 @@ By default, the gateway makes no retries and up to 2 fallbacks. The failure deci
 
 A provider that fails a call after the gateway sent the request may still have run it, in part or
 in full. A failed call that reports no usage costs you nothing here, and a retry or a fallback
-follows it, as the providers' own SDKs retry it. Set `atMostOnce` for requests where a second run
-is not acceptable, such as requests whose tools act on other systems:
+follows it, as the providers' own SDKs retry it. For requests where a second run is not
+acceptable, such as requests whose tools act on other systems, allow one call:
 
 ```json title="Never run a request with a remote MCP server twice"
 {
 	"rules": {
 		"mcp_once": {
 			"when": "size(request.mcpServers) > 0",
-			"routing": { "atMostOnce": true }
+			"routing": { "fallbacks": 0, "retries": 0 }
 		}
 	}
 }
 ```
 
-- With `atMostOnce`, the request ends with
-  [`upstream_outcome_unknown`](/docs/reference/errors#502-bad-gateway) after such a call, and the
-  error names the attempt and its deployment. Retries and fallbacks still follow a call that the
-  provider refused, because a refusal proves that nothing ran.
-- `true` applies when any policy that applies to the candidate sets it.
+- The request then ends with the first call's error. Set your SDK's own retries to zero as well,
+  because it retries a `5xx` and a lost connection by itself.
 - The provider can bill your own credential for a failed call that it ran.
 
 When several policies set a field, the smallest value applies. Credential policies, and rules
 whose `when` reads `author`, `model`, `deployment`, `route` or `provider` fields, can set `retries`
-and `atMostOnce` but not `fallbacks` or `credentialFallbacks`, because both counts apply to the whole
-request:
+but not `fallbacks` or `credentialFallbacks`, because both counts apply to the whole request:
 
 ```json title="Retry Chutes TEE deployments up to three times"
 {

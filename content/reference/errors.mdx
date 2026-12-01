@@ -176,14 +176,14 @@ token limit, or when the wait is longer than a minute.
 
 ### 502 Bad gateway
 
-| Code                          | Meaning                                                                                                                                                                                                                                                                                                                                                                          |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `upstream_outcome_unknown`    | A provider call failed after the provider took the request, and the gateway makes no second call: the provider ran part of the request, its answer could not be read, or [`atMostOnce`](/docs/policies/routing#requests-that-must-not-run-twice) applies. The message names the attempt, its deployment and the status that the provider answered with. See [Retries](#retries). |
-| `upstream_protocol_error`     | The provider sent an invalid response over its confidential connection.                                                                                                                                                                                                                                                                                                          |
-| `upstream_response_invalid`   | The provider's response broke the format of its API, such as a finished tool call whose arguments are not a JSON object.                                                                                                                                                                                                                                                         |
-| `upstream_execution_invalid`  | The provider reported that it ran the request differently from its deployment, such as at another service tier.                                                                                                                                                                                                                                                                  |
-| `upstream_response_too_large` | The provider's response exceeded the gateway's response size limit.                                                                                                                                                                                                                                                                                                              |
-| `null`                        | Another provider failure.                                                                                                                                                                                                                                                                                                                                                        |
+| Code                          | Meaning                                                                                                                                                                                                                                                                                                |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `upstream_outcome_unknown`    | A provider call failed after the provider took the request, and the gateway makes no second call, because the provider ran part of the request or its answer could not be read. The message names the attempt, its deployment and the status that the provider answered with. See [Retries](#retries). |
+| `upstream_protocol_error`     | The provider sent an invalid response over its confidential connection.                                                                                                                                                                                                                                |
+| `upstream_response_invalid`   | The provider's response broke the format of its API, such as a finished tool call whose arguments are not a JSON object.                                                                                                                                                                               |
+| `upstream_execution_invalid`  | The provider reported that it ran the request differently from its deployment, such as at another service tier.                                                                                                                                                                                        |
+| `upstream_response_too_large` | The provider's response exceeded the gateway's response size limit.                                                                                                                                                                                                                                    |
+| `null`                        | Another provider failure.                                                                                                                                                                                                                                                                              |
 
 ### 503 Service unavailable
 
@@ -204,10 +204,10 @@ Send the request again later. The gateway did not send these requests to a model
 
 ### 504 Gateway timeout
 
-| Code                       | Meaning                                                                                                                                                                     |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `request_timeout`          | A [timeout](/docs/policies/timeouts) expired. Generation may continue and be billed.                                                                                        |
-| `upstream_outcome_unknown` | A provider call timed out after the gateway sent the request, and [`atMostOnce`](/docs/policies/routing#requests-that-must-not-run-twice) applies. See [Retries](#retries). |
+| Code                       | Meaning                                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `request_timeout`          | A [timeout](/docs/policies/timeouts) expired. Generation may continue and be billed.           |
+| `upstream_outcome_unknown` | A provider call timed out after the provider ran part of the request. See [Retries](#retries). |
 
 ## Retries
 
@@ -230,9 +230,8 @@ When a provider answers `429`, `503` or `529` with a wait, the gateway passes on
 in `Retry-After`. It follows the rules of the gateway's own waits: whole seconds, and up to a second
 apart for requests refused together. A response that a retry cannot pass, or that a retry could run
 twice, has `X-Should-Retry: false`. These are a `424`, an error that only another deployment avoids,
-a wait longer than a minute, and any error after a provider ran the request or, under
-[`atMostOnce`](/docs/policies/routing#requests-that-must-not-run-twice), may have run it. Examples
-of the last are `upstream_outcome_unknown` and a `request_timeout` while generation continues. A
+a wait longer than a minute, and any error after a provider ran the request. Examples of the last
+are `upstream_outcome_unknown` and a `request_timeout` while generation continues. A
 response that a retry can pass, although its status is one that clients do not retry, has
 `X-Should-Retry: true`. The OpenAI and Anthropic SDKs read both headers, and E2EE responses carry
 them too.
