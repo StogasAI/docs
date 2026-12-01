@@ -30,8 +30,8 @@ Each entry in `limits` has a name and counts one thing:
 }
 ```
 
-- Each limit sets exactly one field: [`usd`](#spending),
-  [`tokens`, `inputTokens`, `outputTokens` or `standardTextTokens`](#tokens-and-input-text),
+- Each limit sets exactly one field: [`usd`, `inputUsd` or `outputUsd`](#spending),
+  [`tokens`, `inputTokens`, `outputTokens`, `reasoningTokens` or `standardTextTokens`](#tokens-and-input-text),
   [`requests`](#requests) or [`concurrentRequests`](#concurrent-requests).
 - Names such as `monthly` use 1–48 lowercase letters, digits, `_` or `-`, and start with a letter.
 - A policy can have up to **8 limits**, counting the limits in its rules.
@@ -111,6 +111,14 @@ balance pays only the BYOK fee. Write amounts as USD decimal strings from `"0"` 
 The provider can report more usage than the hold, so a request can go past a limit. A lower output
 limit keeps holds, and the possible overrun, small.
 
+| Field       | Counts                                                        |
+| ----------- | ------------------------------------------------------------- |
+| `usd`       | The whole cost                                                |
+| `inputUsd`  | The cost of input tokens, including cache reads and writes    |
+| `outputUsd` | The rest of the cost: output tokens and calls to hosted tools |
+
+The `inputUsd` and `outputUsd` of a request add up to its `usd`.
+
 ## Tokens and input text
 
 ```json title="policy.json"
@@ -122,13 +130,17 @@ limit keeps holds, and the possible overrun, small.
 }
 ```
 
-| Field          | Counts                                                  | Holds                                                   |
-| -------------- | ------------------------------------------------------- | ------------------------------------------------------- |
-| `inputTokens`  | Provider input tokens, including cache reads and writes | The [estimated input](/docs/usage#input-estimates)      |
-| `outputTokens` | Provider output tokens, including reasoning             | The output limit: the request's, or the model's maximum |
-| `tokens`       | Both. Each token counts once                            | Both holds                                              |
+| Field             | Counts                                                  | Holds                                                   |
+| ----------------- | ------------------------------------------------------- | ------------------------------------------------------- |
+| `inputTokens`     | Provider input tokens, including cache reads and writes | The [estimated input](/docs/usage#input-estimates)      |
+| `outputTokens`    | Provider output tokens, including reasoning             | The output limit: the request's, or the model's maximum |
+| `tokens`          | Both. Each token counts once                            | Both holds                                              |
+| `reasoningTokens` | Reasoning tokens that the provider reports              | The output hold of a request that can reason            |
 
-- A lower output limit in the request lets it fit an `outputTokens` or `tokens` limit.
+- A lower output limit in the request lets it fit an `outputTokens`, `reasoningTokens` or `tokens`
+  limit.
+- A `reasoningTokens` limit counts nothing on a model whose provider reports no reasoning count.
+  Use `outputTokens` for a limit that counts on every model.
 - Settlement uses the provider's count. Input or output that the provider does not report counts at
   its hold. A request that fails before it reaches the provider counts nothing.
 
