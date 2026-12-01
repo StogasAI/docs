@@ -6009,7 +6009,7 @@
 															},
 															"sections": {
 																"minItems": 1,
-																"maxItems": 35,
+																"maxItems": 36,
 																"type": "array",
 																"items": {
 																	"type": "string",
@@ -6047,6 +6047,7 @@
 																		"routing.retries",
 																		"routing.fallbacks",
 																		"routing.credentialFallbacks",
+																		"routing.fallbackOn",
 																		"routing.missingEncryptionKeys",
 																		"delegation"
 																	]
@@ -6119,7 +6120,7 @@
 															},
 															"sections": {
 																"minItems": 1,
-																"maxItems": 35,
+																"maxItems": 36,
 																"type": "array",
 																"items": {
 																	"type": "string",
@@ -6157,6 +6158,7 @@
 																		"routing.retries",
 																		"routing.fallbacks",
 																		"routing.credentialFallbacks",
+																		"routing.fallbackOn",
 																		"routing.missingEncryptionKeys",
 																		"delegation"
 																	]
@@ -6213,7 +6215,7 @@
 															},
 															"sections": {
 																"minItems": 1,
-																"maxItems": 35,
+																"maxItems": 36,
 																"type": "array",
 																"items": {
 																	"type": "string",
@@ -6251,6 +6253,7 @@
 																		"routing.retries",
 																		"routing.fallbacks",
 																		"routing.credentialFallbacks",
+																		"routing.fallbackOn",
 																		"routing.missingEncryptionKeys",
 																		"delegation"
 																	]
@@ -23321,6 +23324,177 @@
 				}
 			}
 		},
+		"/api/{orgId}/role-resources/{scope}/{resourceId}": {
+			"get": {
+				"operationId": "listResourceRoles",
+				"tags": [
+					"Roles"
+				],
+				"summary": "List the roles of a resource",
+				"description": "Lists the roles bound to one folder, grant, service key or BYOK credential, and the roles bound to the folder that holds it.",
+				"security": [
+					{
+						"accessToken": []
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					},
+					{
+						"name": "scope",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"enum": [
+								"folder",
+								"grant",
+								"key",
+								"credential"
+							]
+						}
+					},
+					{
+						"name": "resourceId",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"roles": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "string",
+														"format": "uuid"
+													},
+													"name": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 100
+													},
+													"permissions": {
+														"minItems": 1,
+														"maxItems": 4,
+														"type": "array",
+														"items": {
+															"type": "string",
+															"enum": [
+																"view",
+																"use",
+																"manage",
+																"access"
+															]
+														},
+														"uniqueItems": true
+													}
+												},
+												"required": [
+													"id",
+													"name",
+													"permissions"
+												],
+												"additionalProperties": false
+											}
+										},
+										"folder": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"id": {
+															"type": "string",
+															"format": "uuid"
+														},
+														"name": {
+															"type": "string",
+															"minLength": 1,
+															"maxLength": 100
+														},
+														"roles": {
+															"type": "array",
+															"items": {
+																"type": "object",
+																"properties": {
+																	"id": {
+																		"type": "string",
+																		"format": "uuid"
+																	},
+																	"name": {
+																		"type": "string",
+																		"minLength": 1,
+																		"maxLength": 100
+																	},
+																	"permissions": {
+																		"minItems": 1,
+																		"maxItems": 4,
+																		"type": "array",
+																		"items": {
+																			"type": "string",
+																			"enum": [
+																				"view",
+																				"use",
+																				"manage",
+																				"access"
+																			]
+																		},
+																		"uniqueItems": true
+																	}
+																},
+																"required": [
+																	"id",
+																	"name",
+																	"permissions"
+																],
+																"additionalProperties": false
+															}
+														}
+													},
+													"required": [
+														"id",
+														"name",
+														"roles"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											]
+										}
+									},
+									"required": [
+										"roles",
+										"folder"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			}
+		},
 		"/api/{orgId}/roles/{roleId}/resources": {
 			"get": {
 				"operationId": "getRoleResources",
@@ -23729,6 +23903,358 @@
 									"required": [
 										"defaultedUserIds",
 										"deletedIds"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			}
+		},
+		"/api/{orgId}/roles/{roleId}/resources/{scope}/{resourceId}": {
+			"put": {
+				"operationId": "setRoleResource",
+				"tags": [
+					"Roles"
+				],
+				"summary": "Set a role's access to one resource",
+				"description": "Gives the role these permissions on one folder, grant, service key or BYOK credential, in place of the permissions it had there.",
+				"security": [
+					{
+						"accessToken": [
+							"write"
+						]
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					},
+					{
+						"name": "roleId",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid"
+						}
+					},
+					{
+						"name": "scope",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"enum": [
+								"folder",
+								"grant",
+								"key",
+								"credential"
+							]
+						}
+					},
+					{
+						"name": "resourceId",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"permissions": {
+										"minItems": 1,
+										"maxItems": 4,
+										"type": "array",
+										"items": {
+											"type": "string",
+											"enum": [
+												"view",
+												"use",
+												"manage",
+												"access"
+											]
+										},
+										"uniqueItems": true
+									}
+								},
+								"required": [
+									"permissions"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"id": {
+											"type": "string",
+											"minLength": 1
+										},
+										"isDefault": {
+											"type": "boolean"
+										},
+										"name": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 100
+										},
+										"assignedMemberCount": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 9007199254740991
+										},
+										"resourceScopeCount": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 9007199254740991
+										},
+										"capabilities": {
+											"maxItems": 19,
+											"type": "array",
+											"items": {
+												"type": "string",
+												"enum": [
+													"api_keys.read_all",
+													"api_keys.use_all",
+													"api_keys.manage_all",
+													"api_keys.manage_access",
+													"analytics.read_own",
+													"analytics.read_all",
+													"activity.read",
+													"billing.read",
+													"billing.manage",
+													"byok.read_all",
+													"byok.use_all",
+													"byok.manage_all",
+													"byok.manage_access",
+													"members.read",
+													"members.manage",
+													"organization.skip_sso",
+													"organization.use_access_tokens",
+													"organization.manage",
+													"roles.manage"
+												]
+											},
+											"uniqueItems": true
+										},
+										"canAssign": {
+											"type": "boolean"
+										},
+										"groupCount": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 9007199254740991
+										},
+										"groupNames": {
+											"maxItems": 3,
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										},
+										"createdAt": {
+											"type": "string",
+											"format": "date-time"
+										},
+										"updatedAt": {
+											"type": "string",
+											"format": "date-time"
+										}
+									},
+									"required": [
+										"id",
+										"isDefault",
+										"name",
+										"assignedMemberCount",
+										"resourceScopeCount",
+										"capabilities",
+										"canAssign",
+										"groupCount",
+										"groupNames",
+										"createdAt",
+										"updatedAt"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			},
+			"delete": {
+				"operationId": "removeRoleResource",
+				"tags": [
+					"Roles"
+				],
+				"summary": "Remove a role's access to one resource",
+				"security": [
+					{
+						"accessToken": [
+							"write"
+						]
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					},
+					{
+						"name": "roleId",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid"
+						}
+					},
+					{
+						"name": "scope",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"enum": [
+								"folder",
+								"grant",
+								"key",
+								"credential"
+							]
+						}
+					},
+					{
+						"name": "resourceId",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"id": {
+											"type": "string",
+											"minLength": 1
+										},
+										"isDefault": {
+											"type": "boolean"
+										},
+										"name": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 100
+										},
+										"assignedMemberCount": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 9007199254740991
+										},
+										"resourceScopeCount": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 9007199254740991
+										},
+										"capabilities": {
+											"maxItems": 19,
+											"type": "array",
+											"items": {
+												"type": "string",
+												"enum": [
+													"api_keys.read_all",
+													"api_keys.use_all",
+													"api_keys.manage_all",
+													"api_keys.manage_access",
+													"analytics.read_own",
+													"analytics.read_all",
+													"activity.read",
+													"billing.read",
+													"billing.manage",
+													"byok.read_all",
+													"byok.use_all",
+													"byok.manage_all",
+													"byok.manage_access",
+													"members.read",
+													"members.manage",
+													"organization.skip_sso",
+													"organization.use_access_tokens",
+													"organization.manage",
+													"roles.manage"
+												]
+											},
+											"uniqueItems": true
+										},
+										"canAssign": {
+											"type": "boolean"
+										},
+										"groupCount": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 9007199254740991
+										},
+										"groupNames": {
+											"maxItems": 3,
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										},
+										"createdAt": {
+											"type": "string",
+											"format": "date-time"
+										},
+										"updatedAt": {
+											"type": "string",
+											"format": "date-time"
+										}
+									},
+									"required": [
+										"id",
+										"isDefault",
+										"name",
+										"assignedMemberCount",
+										"resourceScopeCount",
+										"capabilities",
+										"canAssign",
+										"groupCount",
+										"groupNames",
+										"createdAt",
+										"updatedAt"
 									],
 									"additionalProperties": false
 								}
@@ -24392,7 +24918,7 @@
 										},
 										"sections": {
 											"minItems": 1,
-											"maxItems": 35,
+											"maxItems": 36,
 											"type": "array",
 											"items": {
 												"type": "string",
@@ -24430,6 +24956,7 @@
 													"routing.retries",
 													"routing.fallbacks",
 													"routing.credentialFallbacks",
+													"routing.fallbackOn",
 													"routing.missingEncryptionKeys",
 													"delegation"
 												]
@@ -24502,7 +25029,7 @@
 										},
 										"sections": {
 											"minItems": 1,
-											"maxItems": 35,
+											"maxItems": 36,
 											"type": "array",
 											"items": {
 												"type": "string",
@@ -24540,6 +25067,7 @@
 													"routing.retries",
 													"routing.fallbacks",
 													"routing.credentialFallbacks",
+													"routing.fallbackOn",
 													"routing.missingEncryptionKeys",
 													"delegation"
 												]
@@ -24596,7 +25124,7 @@
 										},
 										"sections": {
 											"minItems": 1,
-											"maxItems": 35,
+											"maxItems": 36,
 											"type": "array",
 											"items": {
 												"type": "string",
@@ -24634,6 +25162,7 @@
 													"routing.retries",
 													"routing.fallbacks",
 													"routing.credentialFallbacks",
+													"routing.fallbackOn",
 													"routing.missingEncryptionKeys",
 													"delegation"
 												]
@@ -28338,15 +28867,75 @@
 													"type": "integer",
 													"minimum": 0,
 													"maximum": 2,
-													"description": "Other deployment and credential pairs to try, in routing order, after a pair fails with an error that another pair can avoid. Defaults to 2. The smallest value that applies wins. Credential policies, and rules whose condition reads author, model, deployment, route or provider fields, cannot set it.",
-													"x-stogas-default": 2
+													"description": "Other deployment and credential pairs to try, in routing order, after a pair fails. Defaults to 0, so a request makes one call unless a policy sets this or retries. The smallest value that applies wins. Credential policies, and rules whose condition reads author, model, deployment, route or provider fields, cannot set it.",
+													"x-stogas-default": 0
 												},
 												"credentialFallbacks": {
 													"type": "integer",
 													"minimum": 0,
 													"maximum": 2,
-													"description": "How many fallbacks in a row may stay on one deployment and call its next credential. After that the request moves to the next deployment, and the deployment's other credentials are called only when no other deployment is left. 0 calls each deployment once before any second credential. Defaults to 1. The smallest value that applies wins. Credential policies, and rules whose condition reads author, model, deployment, route or provider fields, cannot set it.",
-													"x-stogas-default": 1
+													"description": "How many fallbacks in a row may stay on one deployment and call its next credential. After that the request moves to the next deployment, and the deployment's other credentials are called only when no other deployment is left. 0, the default, calls each deployment once before any second credential. The smallest value that applies wins. Credential policies, and rules whose condition reads author, model, deployment, route or provider fields, cannot set it.",
+													"x-stogas-default": 0
+												},
+												"fallbackOn": {
+													"type": "object",
+													"properties": {
+														"allow": {
+															"minItems": 1,
+															"type": "array",
+															"items": {
+																"type": "string",
+																"enum": [
+																	"authentication_error",
+																	"connection_error",
+																	"content_filter",
+																	"context_length_exceeded",
+																	"invalid_image",
+																	"invalid_request",
+																	"model_retired",
+																	"model_unavailable",
+																	"over_budget",
+																	"permission_error",
+																	"provider_error",
+																	"provider_overloaded",
+																	"provider_unavailable",
+																	"rate_limited",
+																	"request_too_large",
+																	"timeout"
+																]
+															},
+															"uniqueItems": true,
+															"description": "A fallback follows a failed call only with one of these statuses. Allow lists of several policies intersect."
+														},
+														"deny": {
+															"type": "array",
+															"items": {
+																"type": "string",
+																"enum": [
+																	"authentication_error",
+																	"connection_error",
+																	"content_filter",
+																	"context_length_exceeded",
+																	"invalid_image",
+																	"invalid_request",
+																	"model_retired",
+																	"model_unavailable",
+																	"over_budget",
+																	"permission_error",
+																	"provider_error",
+																	"provider_overloaded",
+																	"provider_unavailable",
+																	"rate_limited",
+																	"request_too_large",
+																	"timeout"
+																]
+															},
+															"uniqueItems": true,
+															"description": "No fallback follows a failed call with one of these statuses. Deny lists of several policies join."
+														}
+													},
+													"additionalProperties": false,
+													"description": "The failures of a provider call that a fallback may follow, by the status that request records give the call. Without it, a fallback follows every failed call that the provider did not run. Each call takes the lists of its own deployment and credential, so a rule can set them for some candidates. Retries don't read them."
 												},
 												"missingEncryptionKeys": {
 													"type": "string",
@@ -28607,7 +29196,7 @@
 								},
 								"replaced": {
 									"minItems": 1,
-									"maxItems": 35,
+									"maxItems": 36,
 									"type": "array",
 									"items": {
 										"type": "object",
@@ -28648,6 +29237,7 @@
 													"routing.retries",
 													"routing.fallbacks",
 													"routing.credentialFallbacks",
+													"routing.fallbackOn",
 													"routing.missingEncryptionKeys",
 													"delegation"
 												]
@@ -30040,7 +30630,7 @@
 					},
 					"setBy": {
 						"minItems": 1,
-						"maxItems": 1260,
+						"maxItems": 1296,
 						"type": "array",
 						"items": {
 							"type": "object",
@@ -30081,6 +30671,7 @@
 										"routing.retries",
 										"routing.fallbacks",
 										"routing.credentialFallbacks",
+										"routing.fallbackOn",
 										"routing.missingEncryptionKeys",
 										"delegation"
 									]
@@ -30129,7 +30720,7 @@
 										"type": "boolean"
 									},
 									{
-										"maxItems": 35,
+										"maxItems": 36,
 										"type": "array",
 										"items": {
 											"type": "string",
@@ -30167,6 +30758,7 @@
 												"routing.retries",
 												"routing.fallbacks",
 												"routing.credentialFallbacks",
+												"routing.fallbackOn",
 												"routing.missingEncryptionKeys",
 												"delegation"
 											]
@@ -30181,7 +30773,7 @@
 										"type": "boolean"
 									},
 									{
-										"maxItems": 35,
+										"maxItems": 36,
 										"type": "array",
 										"items": {
 											"type": "string",
@@ -30219,6 +30811,7 @@
 												"routing.retries",
 												"routing.fallbacks",
 												"routing.credentialFallbacks",
+												"routing.fallbackOn",
 												"routing.missingEncryptionKeys",
 												"delegation"
 											]
@@ -30233,7 +30826,7 @@
 										"type": "boolean"
 									},
 									{
-										"maxItems": 35,
+										"maxItems": 36,
 										"type": "array",
 										"items": {
 											"type": "string",
@@ -30271,6 +30864,7 @@
 												"routing.retries",
 												"routing.fallbacks",
 												"routing.credentialFallbacks",
+												"routing.fallbackOn",
 												"routing.missingEncryptionKeys",
 												"delegation"
 											]
@@ -30285,7 +30879,7 @@
 										"type": "boolean"
 									},
 									{
-										"maxItems": 35,
+										"maxItems": 36,
 										"type": "array",
 										"items": {
 											"type": "string",
@@ -30323,6 +30917,7 @@
 												"routing.retries",
 												"routing.fallbacks",
 												"routing.credentialFallbacks",
+												"routing.fallbackOn",
 												"routing.missingEncryptionKeys",
 												"delegation"
 											]
@@ -30337,7 +30932,7 @@
 										"type": "boolean"
 									},
 									{
-										"maxItems": 35,
+										"maxItems": 36,
 										"type": "array",
 										"items": {
 											"type": "string",
@@ -30375,6 +30970,7 @@
 												"routing.retries",
 												"routing.fallbacks",
 												"routing.credentialFallbacks",
+												"routing.fallbackOn",
 												"routing.missingEncryptionKeys",
 												"delegation"
 											]
@@ -30389,7 +30985,7 @@
 										"type": "boolean"
 									},
 									{
-										"maxItems": 35,
+										"maxItems": 36,
 										"type": "array",
 										"items": {
 											"type": "string",
@@ -30427,6 +31023,7 @@
 												"routing.retries",
 												"routing.fallbacks",
 												"routing.credentialFallbacks",
+												"routing.fallbackOn",
 												"routing.missingEncryptionKeys",
 												"delegation"
 											]
@@ -30441,7 +31038,7 @@
 										"type": "boolean"
 									},
 									{
-										"maxItems": 35,
+										"maxItems": 36,
 										"type": "array",
 										"items": {
 											"type": "string",
@@ -30478,6 +31075,7 @@
 												"routing.retries",
 												"routing.fallbacks",
 												"routing.credentialFallbacks",
+												"routing.fallbackOn",
 												"routing.missingEncryptionKeys"
 											]
 										},
@@ -31991,15 +32589,69 @@
 								"type": "integer",
 								"minimum": 0,
 								"maximum": 2,
-								"description": "Other deployment and credential pairs to try, in routing order, after a pair fails with an error that another pair can avoid. Defaults to 2. The smallest value that applies wins. Credential policies, and rules whose condition reads author, model, deployment, route or provider fields, cannot set it.",
-								"x-stogas-default": 2
+								"description": "Other deployment and credential pairs to try, in routing order, after a pair fails. Defaults to 0, so a request makes one call unless a policy sets this or retries. The smallest value that applies wins. Credential policies, and rules whose condition reads author, model, deployment, route or provider fields, cannot set it.",
+								"x-stogas-default": 0
 							},
 							"credentialFallbacks": {
 								"type": "integer",
 								"minimum": 0,
 								"maximum": 2,
-								"description": "How many fallbacks in a row may stay on one deployment and call its next credential. After that the request moves to the next deployment, and the deployment's other credentials are called only when no other deployment is left. 0 calls each deployment once before any second credential. Defaults to 1. The smallest value that applies wins. Credential policies, and rules whose condition reads author, model, deployment, route or provider fields, cannot set it.",
-								"x-stogas-default": 1
+								"description": "How many fallbacks in a row may stay on one deployment and call its next credential. After that the request moves to the next deployment, and the deployment's other credentials are called only when no other deployment is left. 0, the default, calls each deployment once before any second credential. The smallest value that applies wins. Credential policies, and rules whose condition reads author, model, deployment, route or provider fields, cannot set it.",
+								"x-stogas-default": 0
+							},
+							"fallbackOn": {
+								"type": "object",
+								"properties": {
+									"allow": {
+										"type": "array",
+										"items": {
+											"type": "string",
+											"enum": [
+												"authentication_error",
+												"connection_error",
+												"content_filter",
+												"context_length_exceeded",
+												"invalid_image",
+												"invalid_request",
+												"model_retired",
+												"model_unavailable",
+												"over_budget",
+												"permission_error",
+												"provider_error",
+												"provider_overloaded",
+												"provider_unavailable",
+												"rate_limited",
+												"request_too_large",
+												"timeout"
+											]
+										}
+									},
+									"deny": {
+										"type": "array",
+										"items": {
+											"type": "string",
+											"enum": [
+												"authentication_error",
+												"connection_error",
+												"content_filter",
+												"context_length_exceeded",
+												"invalid_image",
+												"invalid_request",
+												"model_retired",
+												"model_unavailable",
+												"over_budget",
+												"permission_error",
+												"provider_error",
+												"provider_overloaded",
+												"provider_unavailable",
+												"rate_limited",
+												"request_too_large",
+												"timeout"
+											]
+										}
+									}
+								},
+								"additionalProperties": false
 							},
 							"missingEncryptionKeys": {
 								"type": "string",
@@ -32441,7 +33093,7 @@
 												"type": "boolean"
 											},
 											{
-												"maxItems": 35,
+												"maxItems": 36,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -32479,6 +33131,7 @@
 														"routing.retries",
 														"routing.fallbacks",
 														"routing.credentialFallbacks",
+														"routing.fallbackOn",
 														"routing.missingEncryptionKeys",
 														"delegation"
 													]
@@ -32496,7 +33149,7 @@
 														"type": "boolean"
 													},
 													{
-														"maxItems": 35,
+														"maxItems": 36,
 														"type": "array",
 														"items": {
 															"type": "string",
@@ -32534,6 +33187,7 @@
 																"routing.retries",
 																"routing.fallbacks",
 																"routing.credentialFallbacks",
+																"routing.fallbackOn",
 																"routing.missingEncryptionKeys",
 																"delegation"
 															]
@@ -32563,7 +33217,7 @@
 															"type": "boolean"
 														},
 														{
-															"maxItems": 35,
+															"maxItems": 36,
 															"type": "array",
 															"items": {
 																"type": "string",
@@ -32601,6 +33255,7 @@
 																	"routing.retries",
 																	"routing.fallbacks",
 																	"routing.credentialFallbacks",
+																	"routing.fallbackOn",
 																	"routing.missingEncryptionKeys",
 																	"delegation"
 																]
@@ -32627,7 +33282,7 @@
 												"type": "boolean"
 											},
 											{
-												"maxItems": 35,
+												"maxItems": 36,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -32665,6 +33320,7 @@
 														"routing.retries",
 														"routing.fallbacks",
 														"routing.credentialFallbacks",
+														"routing.fallbackOn",
 														"routing.missingEncryptionKeys",
 														"delegation"
 													]
@@ -32682,7 +33338,7 @@
 														"type": "boolean"
 													},
 													{
-														"maxItems": 35,
+														"maxItems": 36,
 														"type": "array",
 														"items": {
 															"type": "string",
@@ -32720,6 +33376,7 @@
 																"routing.retries",
 																"routing.fallbacks",
 																"routing.credentialFallbacks",
+																"routing.fallbackOn",
 																"routing.missingEncryptionKeys",
 																"delegation"
 															]
@@ -32749,7 +33406,7 @@
 															"type": "boolean"
 														},
 														{
-															"maxItems": 35,
+															"maxItems": 36,
 															"type": "array",
 															"items": {
 																"type": "string",
@@ -32787,6 +33444,7 @@
 																	"routing.retries",
 																	"routing.fallbacks",
 																	"routing.credentialFallbacks",
+																	"routing.fallbackOn",
 																	"routing.missingEncryptionKeys",
 																	"delegation"
 																]
@@ -32813,7 +33471,7 @@
 												"type": "boolean"
 											},
 											{
-												"maxItems": 35,
+												"maxItems": 36,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -32851,6 +33509,7 @@
 														"routing.retries",
 														"routing.fallbacks",
 														"routing.credentialFallbacks",
+														"routing.fallbackOn",
 														"routing.missingEncryptionKeys",
 														"delegation"
 													]
@@ -32868,7 +33527,7 @@
 														"type": "boolean"
 													},
 													{
-														"maxItems": 35,
+														"maxItems": 36,
 														"type": "array",
 														"items": {
 															"type": "string",
@@ -32906,6 +33565,7 @@
 																"routing.retries",
 																"routing.fallbacks",
 																"routing.credentialFallbacks",
+																"routing.fallbackOn",
 																"routing.missingEncryptionKeys",
 																"delegation"
 															]
@@ -32935,7 +33595,7 @@
 															"type": "boolean"
 														},
 														{
-															"maxItems": 35,
+															"maxItems": 36,
 															"type": "array",
 															"items": {
 																"type": "string",
@@ -32973,6 +33633,7 @@
 																	"routing.retries",
 																	"routing.fallbacks",
 																	"routing.credentialFallbacks",
+																	"routing.fallbackOn",
 																	"routing.missingEncryptionKeys",
 																	"delegation"
 																]
@@ -32999,7 +33660,7 @@
 												"type": "boolean"
 											},
 											{
-												"maxItems": 35,
+												"maxItems": 36,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -33037,6 +33698,7 @@
 														"routing.retries",
 														"routing.fallbacks",
 														"routing.credentialFallbacks",
+														"routing.fallbackOn",
 														"routing.missingEncryptionKeys",
 														"delegation"
 													]
@@ -33054,7 +33716,7 @@
 														"type": "boolean"
 													},
 													{
-														"maxItems": 35,
+														"maxItems": 36,
 														"type": "array",
 														"items": {
 															"type": "string",
@@ -33092,6 +33754,7 @@
 																"routing.retries",
 																"routing.fallbacks",
 																"routing.credentialFallbacks",
+																"routing.fallbackOn",
 																"routing.missingEncryptionKeys",
 																"delegation"
 															]
@@ -33121,7 +33784,7 @@
 															"type": "boolean"
 														},
 														{
-															"maxItems": 35,
+															"maxItems": 36,
 															"type": "array",
 															"items": {
 																"type": "string",
@@ -33159,6 +33822,7 @@
 																	"routing.retries",
 																	"routing.fallbacks",
 																	"routing.credentialFallbacks",
+																	"routing.fallbackOn",
 																	"routing.missingEncryptionKeys",
 																	"delegation"
 																]
@@ -33185,7 +33849,7 @@
 												"type": "boolean"
 											},
 											{
-												"maxItems": 35,
+												"maxItems": 36,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -33223,6 +33887,7 @@
 														"routing.retries",
 														"routing.fallbacks",
 														"routing.credentialFallbacks",
+														"routing.fallbackOn",
 														"routing.missingEncryptionKeys",
 														"delegation"
 													]
@@ -33240,7 +33905,7 @@
 														"type": "boolean"
 													},
 													{
-														"maxItems": 35,
+														"maxItems": 36,
 														"type": "array",
 														"items": {
 															"type": "string",
@@ -33278,6 +33943,7 @@
 																"routing.retries",
 																"routing.fallbacks",
 																"routing.credentialFallbacks",
+																"routing.fallbackOn",
 																"routing.missingEncryptionKeys",
 																"delegation"
 															]
@@ -33307,7 +33973,7 @@
 															"type": "boolean"
 														},
 														{
-															"maxItems": 35,
+															"maxItems": 36,
 															"type": "array",
 															"items": {
 																"type": "string",
@@ -33345,6 +34011,7 @@
 																	"routing.retries",
 																	"routing.fallbacks",
 																	"routing.credentialFallbacks",
+																	"routing.fallbackOn",
 																	"routing.missingEncryptionKeys",
 																	"delegation"
 																]
@@ -33371,7 +34038,7 @@
 												"type": "boolean"
 											},
 											{
-												"maxItems": 35,
+												"maxItems": 36,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -33409,6 +34076,7 @@
 														"routing.retries",
 														"routing.fallbacks",
 														"routing.credentialFallbacks",
+														"routing.fallbackOn",
 														"routing.missingEncryptionKeys",
 														"delegation"
 													]
@@ -33426,7 +34094,7 @@
 														"type": "boolean"
 													},
 													{
-														"maxItems": 35,
+														"maxItems": 36,
 														"type": "array",
 														"items": {
 															"type": "string",
@@ -33464,6 +34132,7 @@
 																"routing.retries",
 																"routing.fallbacks",
 																"routing.credentialFallbacks",
+																"routing.fallbackOn",
 																"routing.missingEncryptionKeys",
 																"delegation"
 															]
@@ -33493,7 +34162,7 @@
 															"type": "boolean"
 														},
 														{
-															"maxItems": 35,
+															"maxItems": 36,
 															"type": "array",
 															"items": {
 																"type": "string",
@@ -33531,6 +34200,7 @@
 																	"routing.retries",
 																	"routing.fallbacks",
 																	"routing.credentialFallbacks",
+																	"routing.fallbackOn",
 																	"routing.missingEncryptionKeys",
 																	"delegation"
 																]
@@ -33555,7 +34225,7 @@
 										"type": "boolean"
 									},
 									{
-										"maxItems": 35,
+										"maxItems": 36,
 										"type": "array",
 										"items": {
 											"type": "string",
@@ -33592,6 +34262,7 @@
 												"routing.retries",
 												"routing.fallbacks",
 												"routing.credentialFallbacks",
+												"routing.fallbackOn",
 												"routing.missingEncryptionKeys"
 											]
 										},
@@ -36230,15 +36901,75 @@
 								"type": "integer",
 								"minimum": 0,
 								"maximum": 2,
-								"description": "Other deployment and credential pairs to try, in routing order, after a pair fails with an error that another pair can avoid. Defaults to 2. The smallest value that applies wins. Credential policies, and rules whose condition reads author, model, deployment, route or provider fields, cannot set it.",
-								"x-stogas-default": 2
+								"description": "Other deployment and credential pairs to try, in routing order, after a pair fails. Defaults to 0, so a request makes one call unless a policy sets this or retries. The smallest value that applies wins. Credential policies, and rules whose condition reads author, model, deployment, route or provider fields, cannot set it.",
+								"x-stogas-default": 0
 							},
 							"credentialFallbacks": {
 								"type": "integer",
 								"minimum": 0,
 								"maximum": 2,
-								"description": "How many fallbacks in a row may stay on one deployment and call its next credential. After that the request moves to the next deployment, and the deployment's other credentials are called only when no other deployment is left. 0 calls each deployment once before any second credential. Defaults to 1. The smallest value that applies wins. Credential policies, and rules whose condition reads author, model, deployment, route or provider fields, cannot set it.",
-								"x-stogas-default": 1
+								"description": "How many fallbacks in a row may stay on one deployment and call its next credential. After that the request moves to the next deployment, and the deployment's other credentials are called only when no other deployment is left. 0, the default, calls each deployment once before any second credential. The smallest value that applies wins. Credential policies, and rules whose condition reads author, model, deployment, route or provider fields, cannot set it.",
+								"x-stogas-default": 0
+							},
+							"fallbackOn": {
+								"type": "object",
+								"properties": {
+									"allow": {
+										"minItems": 1,
+										"type": "array",
+										"items": {
+											"type": "string",
+											"enum": [
+												"authentication_error",
+												"connection_error",
+												"content_filter",
+												"context_length_exceeded",
+												"invalid_image",
+												"invalid_request",
+												"model_retired",
+												"model_unavailable",
+												"over_budget",
+												"permission_error",
+												"provider_error",
+												"provider_overloaded",
+												"provider_unavailable",
+												"rate_limited",
+												"request_too_large",
+												"timeout"
+											]
+										},
+										"uniqueItems": true,
+										"description": "A fallback follows a failed call only with one of these statuses. Allow lists of several policies intersect."
+									},
+									"deny": {
+										"type": "array",
+										"items": {
+											"type": "string",
+											"enum": [
+												"authentication_error",
+												"connection_error",
+												"content_filter",
+												"context_length_exceeded",
+												"invalid_image",
+												"invalid_request",
+												"model_retired",
+												"model_unavailable",
+												"over_budget",
+												"permission_error",
+												"provider_error",
+												"provider_overloaded",
+												"provider_unavailable",
+												"rate_limited",
+												"request_too_large",
+												"timeout"
+											]
+										},
+										"uniqueItems": true,
+										"description": "No fallback follows a failed call with one of these statuses. Deny lists of several policies join."
+									}
+								},
+								"additionalProperties": false,
+								"description": "The failures of a provider call that a fallback may follow, by the status that request records give the call. Without it, a fallback follows every failed call that the provider did not run. Each call takes the lists of its own deployment and credential, so a rule can set them for some candidates. Retries don't read them."
 							},
 							"missingEncryptionKeys": {
 								"type": "string",
@@ -39014,15 +39745,75 @@
 											"type": "integer",
 											"minimum": 0,
 											"maximum": 2,
-											"description": "Other deployment and credential pairs to try, in routing order, after a pair fails with an error that another pair can avoid. Defaults to 2. The smallest value that applies wins. Credential policies, and rules whose condition reads author, model, deployment, route or provider fields, cannot set it.",
-											"x-stogas-default": 2
+											"description": "Other deployment and credential pairs to try, in routing order, after a pair fails. Defaults to 0, so a request makes one call unless a policy sets this or retries. The smallest value that applies wins. Credential policies, and rules whose condition reads author, model, deployment, route or provider fields, cannot set it.",
+											"x-stogas-default": 0
 										},
 										"credentialFallbacks": {
 											"type": "integer",
 											"minimum": 0,
 											"maximum": 2,
-											"description": "How many fallbacks in a row may stay on one deployment and call its next credential. After that the request moves to the next deployment, and the deployment's other credentials are called only when no other deployment is left. 0 calls each deployment once before any second credential. Defaults to 1. The smallest value that applies wins. Credential policies, and rules whose condition reads author, model, deployment, route or provider fields, cannot set it.",
-											"x-stogas-default": 1
+											"description": "How many fallbacks in a row may stay on one deployment and call its next credential. After that the request moves to the next deployment, and the deployment's other credentials are called only when no other deployment is left. 0, the default, calls each deployment once before any second credential. The smallest value that applies wins. Credential policies, and rules whose condition reads author, model, deployment, route or provider fields, cannot set it.",
+											"x-stogas-default": 0
+										},
+										"fallbackOn": {
+											"type": "object",
+											"properties": {
+												"allow": {
+													"minItems": 1,
+													"type": "array",
+													"items": {
+														"type": "string",
+														"enum": [
+															"authentication_error",
+															"connection_error",
+															"content_filter",
+															"context_length_exceeded",
+															"invalid_image",
+															"invalid_request",
+															"model_retired",
+															"model_unavailable",
+															"over_budget",
+															"permission_error",
+															"provider_error",
+															"provider_overloaded",
+															"provider_unavailable",
+															"rate_limited",
+															"request_too_large",
+															"timeout"
+														]
+													},
+													"uniqueItems": true,
+													"description": "A fallback follows a failed call only with one of these statuses. Allow lists of several policies intersect."
+												},
+												"deny": {
+													"type": "array",
+													"items": {
+														"type": "string",
+														"enum": [
+															"authentication_error",
+															"connection_error",
+															"content_filter",
+															"context_length_exceeded",
+															"invalid_image",
+															"invalid_request",
+															"model_retired",
+															"model_unavailable",
+															"over_budget",
+															"permission_error",
+															"provider_error",
+															"provider_overloaded",
+															"provider_unavailable",
+															"rate_limited",
+															"request_too_large",
+															"timeout"
+														]
+													},
+													"uniqueItems": true,
+													"description": "No fallback follows a failed call with one of these statuses. Deny lists of several policies join."
+												}
+											},
+											"additionalProperties": false,
+											"description": "The failures of a provider call that a fallback may follow, by the status that request records give the call. Without it, a fallback follows every failed call that the provider did not run. Each call takes the lists of its own deployment and credential, so a rule can set them for some candidates. Retries don't read them."
 										},
 										"missingEncryptionKeys": {
 											"type": "string",

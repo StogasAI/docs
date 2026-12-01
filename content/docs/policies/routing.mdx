@@ -227,37 +227,43 @@ The criteria of every policy apply, in this order:
 
 ## Retries and fallbacks
 
-When a call fails, the gateway can call the same candidate again, a **retry**, or call the next
-candidate in routing order, a **fallback**:
+A request makes one call unless a policy says otherwise. When a call fails, the gateway can call
+the same candidate again, a **retry**, or call the next candidate in routing order, a **fallback**:
 
-```json title="Retry each candidate up to twice, then try one other candidate"
+```json title="Retry each candidate once, then try up to two other candidates"
 {
 	"routing": {
-		"retries": 2,
-		"fallbacks": 1
+		"retries": 1,
+		"fallbacks": 2
 	}
 }
 ```
 
-By default, the gateway makes no retries and up to 2 fallbacks. The failure decides the next step:
+| Field                 | Values | Default | What it sets                                                                                          |
+| --------------------- | ------ | ------- | ----------------------------------------------------------------------------------------------------- |
+| `retries`             | 0 to 3 | 0       | Calls to the same candidate after a failure that can pass on a second call                            |
+| `fallbacks`           | 0 to 2 | 0       | Other candidates to call, in routing order                                                            |
+| `credentialFallbacks` | 0 to 2 | 0       | How many fallbacks in a row stay on one deployment and call its next credential                       |
+| `fallbackOn`          | lists  | any     | The [statuses](#choose-the-failures-that-a-fallback-follows) of a failed call that a fallback follows |
 
-| Failure                                | Examples                                                                                                                                                                                                                                                        | Next step                                  |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| The provider refuses the call for now  | A `409` or `429` response, or a connection that fails before the provider receives the request                                                                                                                                                                  | A retry. With no retries left, a fallback. |
-| The provider fails the call            | A lost connection, a timeout, or a `408` or `5xx` response after the gateway sent the request                                                                                                                                                                   | A retry. With no retries left, a fallback. |
-| The candidate cannot serve the request | A `401`, `402`, `403`, `404` or `410` response, a retired model, a provider account out of credit or past its spend limit, a provider account that refuses the deployment's region, or a prompt, body or image beyond the deployment's context window or limits | A fallback.                                |
-| The gateway refuses the candidate      | A [limit](/docs/policies/limits), your balance, or a credential that is disabled, expired or unavailable                                                                                                                                                        | A fallback, which can cost less.           |
-| The request cannot succeed             | Other `4xx` responses, such as an invalid request or a content filter                                                                                                                                                                                           | The request ends with the error.           |
+The failure decides the next step:
 
+| Failure                           | Examples                                                                                                                                                                    | Next step                                  |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| The call can pass on a second try | A `409` or `429` response, a lost connection, a timeout, or a `408` or `5xx` response                                                                                       | A retry. With no retries left, a fallback. |
+| The provider refuses the request  | Any other `4xx` response: a refused credential, a provider account out of credit, a retired model, a prompt beyond the context window, a content filter, an invalid request | A fallback.                                |
+| The gateway refuses the candidate | A [limit](/docs/policies/limits), your balance, or a credential that is disabled, expired or unavailable                                                                    | A fallback, which can cost less.           |
+| The provider ran the request      | A response that reports usage, a response that started, or an answer that the gateway cannot read                                                                           | The request ends with the error.           |
+| The request ended on your side    | You disconnected, or a [timeout](/docs/policies/timeouts) expired                                                                                                           | The request ends.                          |
+
+- A provider's refusal is its own reading of the request, so another candidate can accept what one
+  refused, such as a prompt that one provider's content filter blocks.
 - Before a retry, the gateway waits about half a second, doubled for each retry up to 8 seconds,
   or longer when the provider asks with `Retry-After`. If the provider asks for more than 8
   seconds, or the wait would pass a [timeout](/docs/policies/timeouts), the gateway uses a
   fallback at once.
 - When a provider's error carries an `x-should-retry` header, the header decides whether the gateway
   retries, and a fallback can still follow.
-- The gateway makes no further call after you disconnect, after a timeout expires, or after a
-  provider starts a successful response or reports usage. A failure in the gateway also ends the
-  request.
 - A candidate that the gateway refuses before its call counts as a fallback.
 - When a provider asks for more than 8 seconds on your own credential, the gateway node that got
   the answer makes no call with that credential and deployment until the wait ends. It does so
@@ -267,33 +273,100 @@ By default, the gateway makes no retries and up to 2 fallbacks. The failure deci
   candidate's error unless a later one passes sooner when you wait. See
   [Retries](/docs/reference/errors#retries).
 - Each call is one of the request's [provider attempts](/docs/request-records), with its start
-  time and duration. A request makes at most twelve calls: three candidates with four calls each.
+  time, duration and status. A request makes at most twelve calls: three candidates with four
+  calls each.
 
-### Requests that must not run twice
+When several policies set a count, the smallest value applies.
 
-A provider that fails a call after the gateway sent the request may still have run it, in part or
-in full. A failed call that reports no usage costs you nothing here, and a retry or a fallback
-follows it, as the providers' own SDKs retry it. For requests where a second run is not
-acceptable, such as requests whose tools act on other systems, allow one call:
+### Choose the failures that a fallback follows
 
-```json title="Never run a request with a remote MCP server twice"
+`fallbackOn` lists statuses of a failed call, as [request records](/docs/request-records) name
+them. A fallback follows a failure only when its status is in every `allow` list and in no `deny`
+list:
+
+```json title="Fall back only when the provider is busy"
 {
+	"routing": {
+		"fallbacks": 2,
+		"fallbackOn": { "allow": ["rate_limited", "provider_overloaded", "provider_unavailable"] }
+	}
+}
+```
+
+```json title="Never send a prompt to a second provider after a content filter"
+{
+	"routing": {
+		"fallbacks": 2,
+		"fallbackOn": { "deny": ["content_filter"] }
+	}
+}
+```
+
+| Status                                                          | The failed call                                             |
+| --------------------------------------------------------------- | ----------------------------------------------------------- |
+| `rate_limited`, `provider_overloaded`, `provider_unavailable`   | The provider or the provider account is busy                |
+| `connection_error`, `timeout`, `provider_error`                 | The call failed, and the provider may have run it           |
+| `authentication_error`, `permission_error`, `over_budget`       | The provider account refused the call                       |
+| `model_unavailable`, `model_retired`                            | The deployment does not serve the model                     |
+| `context_length_exceeded`, `request_too_large`, `invalid_image` | The request is beyond the deployment's limits               |
+| `content_filter`, `invalid_request`                             | The provider refused the content or the form of the request |
+
+- Each call takes the lists of its own candidate, so a rule can set them for some candidates:
+
+```json title="Show a broken key of your own instead of moving to managed access"
+{
+	"routing": { "fallbacks": 1 },
 	"rules": {
-		"mcp_once": {
-			"when": "size(request.mcpServers) > 0",
-			"routing": { "fallbacks": 0, "retries": 0 }
+		"own_key": {
+			"when": "credential.kind != 'managed'",
+			"routing": {
+				"fallbackOn": { "deny": ["authentication_error", "permission_error", "over_budget"] }
+			}
 		}
 	}
 }
 ```
 
-- The request then ends with the first call's error. Set your SDK's own retries to zero as well,
-  because it retries a `5xx` and a lost connection by itself.
+- The lists decide fallbacks only. A retry follows the first row of the table above while
+  `retries` allows.
+- No list brings back a call that the provider ran. That request always ends.
+- A rule cannot read the failure of an earlier call, because the order of a request's calls is
+  fixed before the first call.
+
+### Requests that must not run twice
+
+A provider that fails a call after the gateway sent the request may still have run it, in part or
+in full. A failed call that reports no usage costs you nothing here. Without `retries` and
+`fallbacks` a request runs once. To allow fallbacks and still never call again after such a
+failure, deny its statuses:
+
+```json title="Fall back only after a failure that proves the provider ran nothing"
+{
+	"routing": {
+		"fallbacks": 2,
+		"fallbackOn": {
+			"deny": [
+				"connection_error",
+				"timeout",
+				"provider_error",
+				"provider_unavailable",
+				"provider_overloaded"
+			]
+		}
+	}
+}
+```
+
+- Set your SDK's own retries to zero as well, because it retries a `5xx` and a lost connection
+  by itself.
 - The provider can bill your own credential for a failed call that it ran.
 
-When several policies set a field, the smallest value applies. Credential policies, and rules
-whose `when` reads `author`, `model`, `deployment`, `route` or `provider` fields, can set `retries`
-but not `fallbacks` or `credentialFallbacks`, because both counts apply to the whole request:
+### Settings for some candidates
+
+Credential policies, and rules whose `when` reads `author`, `model`, `deployment`, `route`,
+`provider` or `credential` fields, apply to the candidates that they match. They can set `retries`
+and `fallbackOn`, which belong to one candidate, but not `fallbacks` or `credentialFallbacks`,
+which belong to the whole request:
 
 ```json title="Retry Chutes TEE deployments up to three times"
 {
@@ -313,32 +386,78 @@ request. Those calls count as retries.[^instance-retries]
 
 A fallback calls the next candidate in routing order, whatever the failure was. The order is fixed
 before the first call, and the [routing simulation](/docs/policies/editing#simulate-routing) shows
-it.
+it with the retries of each candidate.
 
 `routing.sort` orders the deployments, and your key's credential list orders the credentials of one
 deployment. `credentialFallbacks` sets how many fallbacks in a row stay on one deployment and call
 its next credential:
 
-| `credentialFallbacks` | Calls with three credentials on deployment A and one on deployment B |
-| --------------------- | -------------------------------------------------------------------- |
-| `0`                   | A with credential 1, then B, then A with credential 2                |
-| `1`, the default      | A with credential 1, A with credential 2, then B                     |
-| `2`                   | A with credential 1, A with credential 2, A with credential 3        |
-
-```json title="Call each deployment once before a second credential"
-{
-	"routing": { "credentialFallbacks": 0 }
-}
-```
+| `credentialFallbacks` | Calls with two fallbacks, three credentials on deployment A and one on deployment B |
+| --------------------- | ----------------------------------------------------------------------------------- |
+| `0`, the default      | A with credential 1, then B, then A with credential 2                               |
+| `1`                   | A with credential 1, A with credential 2, then B                                    |
+| `2`                   | A with credential 1, A with credential 2, A with credential 3                       |
 
 - A second credential helps when the failure belongs to the provider account, such as a rate limit
   or a spent quota. Another deployment helps when the failure belongs to the deployment, such as a
   prompt beyond its context window.
 - A deployment's later credentials follow the other deployments, so a request with fallbacks left
-  still calls them.
-- The smallest value that applies wins, and the same policies that can set `fallbacks` can set it.
-- Each [provider attempt](/docs/request-records) records the provider's status, so you can see
-  which calls failed and change the order.
+  still calls them. A request with fewer candidates than its counts allow calls the ones it has.
+- The same policies that can set `fallbacks` can set it.
+
+### Everything together
+
+```json title="Every routing setting of one policy at once"
+{
+	"routing": {
+		"providers": { "deny": ["azure"] },
+		"filter": "deployment.dataHandling.zeroDataRetention == true",
+		"sort": [
+			{ "providers": ["anthropic", "google-cloud"] },
+			{ "by": "credential.kind == 'managed' ? 1 : 0" },
+			{ "by": "blendedPrice(3, 1)" },
+			{ "by": "deployment.id" }
+		],
+		"retries": 1,
+		"fallbacks": 2,
+		"credentialFallbacks": 1,
+		"fallbackOn": { "deny": ["invalid_request"] }
+	},
+	"rules": {
+		"tee_retries": {
+			"when": "deployment.dataHandling.tee == true",
+			"routing": { "retries": 3 }
+		},
+		"own_key": {
+			"when": "credential.kind != 'managed'",
+			"routing": { "fallbackOn": { "deny": ["authentication_error", "over_budget"] } }
+		},
+		"tools_once": {
+			"when": "size(request.mcpServers) > 0",
+			"routing": { "retries": 0, "fallbacks": 0 }
+		},
+		"big_requests": {
+			"when": "request.bodyBytes > 1000000",
+			"routing": { "filter": "deployment.contextWindowTokens >= 1000000" },
+			"timeouts": { "outputIdleSeconds": 120 }
+		}
+	}
+}
+```
+
+With this policy:
+
+1. The lists and the filter decide the candidates: no Azure deployment, and only deployments with
+   zero data retention. Requests over 1 MB keep only deployments with a large context window.
+2. The sort orders them: Anthropic first, then Google Cloud, then the rest. Your own credentials
+   come before managed access, then the cheapest deployment, and the deployment ID decides what is
+   left.
+3. A request calls up to three candidates. The second call stays on the first deployment when it
+   has a second credential, and the third call moves to the next deployment.
+4. Each candidate gets one retry, and three on a TEE deployment.
+5. A fallback follows any failed call except an invalid request. After a call with your own
+   credential, it also does not follow a refused key or a spent provider account.
+6. A request with a remote MCP server makes one call.
 
 ## Missing encryption keys
 
