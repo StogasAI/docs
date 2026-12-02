@@ -144,7 +144,7 @@ Some Claude models can write a short update before a tool call during long work.
 
 ## Tools
 
-- A request can use one hosted tool type.
+- A request can use `web_search` or `web_fetch`, not both, beside [remote MCP servers](#remote-mcp-servers).
 - `web_search` runs as `web_search_20250305` and `web_fetch` as `web_fetch_20250910`. You can also
   name either version. A request that names another version gets a 400 error.
 - `web_search` searches only the live web, so `external_web_access` must be `true` or left out.
@@ -155,11 +155,48 @@ Some Claude models can write a short update before a tool call during long work.
 - A `required` or named `tool_choice` makes Claude call the tool without reasoning first, and
   returns a 400 error together with a reasoning token budget. Some models take only `auto` and
   `none`, and return a 400 error for the other choices.
-- `custom` tools and remote MCP servers are not available.
+- `custom` tools are not available.
 - Claude gets only the tools that an `allowed_tools` choice lists. A list that changes between
   requests changes the start of the prompt, so Claude reads less of it from its cache.
 - Claude gets each tool of a [namespace](/docs/model-tools#group-tools-in-namespaces) as a
   function, so a call in `input` must name a tool that `tools` declares in its namespace.
+
+### Remote MCP servers
+
+```jsonc title="Responses"
+{
+	"model": "claude-sonnet-5-5",
+	"input": "Which pull requests wait for my review?",
+	"tools": [
+		{
+			"type": "mcp",
+			"server_label": "tracker",
+			"server_url": "https://mcp.example.com/mcp",
+			"authorization": "<the server's token>",
+			"require_approval": "never", // Claude calls the server without asking you.
+			"allowed_tools": ["list_pull_requests"] // Optional. Claude can call only these tools.
+		}
+	]
+}
+```
+
+Anthropic's [MCP connector](https://platform.claude.com/docs/en/agents-and-tools/mcp-connector)
+calls the server on the deployments whose catalog entry lists the `mcp` hosted tool.
+
+- `require_approval` must be `"never"`, and `allowed_tools` must be a list of tool names.
+- `connector_id`, `tunnel_id`, `headers`, `server_description`, `allowed_callers`,
+  `defer_loading` and `max_tool_calls` return a 400 error, and so does a `tool_choice` that selects
+  a server.
+- Each call is an `mcp_call` item with the server's result in `output`, or in `error` when the
+  server failed. Send the items back unchanged.
+- When Claude calls one of your functions and a server's tool in the same response, the server's
+  call waits for your function's result: the response ends with the `mcp_call` in progress, and the
+  call runs when you send the response back with the function's output. Its result then opens the
+  next response as an `mcp_call` with the same `id`. The [hold](/docs/model-tools#holds-for-mcp)
+  reserves 8,000 input tokens for that call, as for an approved call.
+- On the Messages API, send `mcp_servers` with one `mcp_toolset` in `tools` for each server, and
+  the `anthropic-beta` value `mcp-client-2025-11-20`. A toolset that sets `defer_loading` returns
+  a 400 error.
 
 ### Bash and text editor
 
