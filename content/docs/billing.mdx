@@ -88,11 +88,12 @@ person on Stripe's payment page.
   Google Pay are not available.
 - A card payment can add only the credit that the [prepaid limits](#prepaid-limits) allow when you
   start it, less credit that is still pending. If other payments use that room before your bank
-  approves the payment, or the organization is deleted or restricted, we cancel it and your card
-  isn't charged.
+  approves the payment, its credit waits until the limits allow it. If the organization is deleted
+  or restricted first, we cancel the payment and your card isn't charged.
 - Each account can start 10 card payments in any 24 hours, and all accounts on one IP address or
   IPv6 /48 together 20. One card can add at most $10,000 of credit in any 24 hours across all
-  accounts.
+  accounts. A payment above that waits with your bank's approval until the card has room, and we
+  cancel it if the approval would expire first.
 - The payment page closes after 31 minutes.
 - Your bank holds the amount on your card until we take the payment. We check some payments first,
   and if we decline one or don't take it within 7 days, your bank releases the hold.
@@ -108,40 +109,58 @@ person on Stripe's payment page.
 | ---------------------------- | ----------------------------------------------------- |
 | Credit that each reload adds | $10 or more, and at least the balance that starts one |
 | Both amounts together        | At most $2,000, the [balance limit](#prepaid-limits)  |
-| 30-day limit                 | At least the credit of one reload                     |
+| Cards                        | Up to 3, charged in the order that you set            |
 
-A saved card pays for credit each time a prepaid organization's balance falls below the amount
-that you set. Each reload costs what a [card payment](#cards) of that credit costs.
+Saved cards pay for credit each time a prepaid organization's balance falls below the amount that
+you set. Each reload costs what a [card payment](#cards) of that credit costs. Reloads follow
+spending, so a [spending limit](/docs/policies/limits#spending) in the organization's policy also
+limits what they add.
 
-- You save the card with a first card payment of the reload's credit, which needs a person on
-  Stripe's payment page. That page states what you authorize.
-- A [billing email](#billing-emails) gets a copy of what you authorize and a notice whenever
-  automatic reload pauses. Without one, the Balance page and Activity show them.
+- You add each card with a card payment of the reload's credit, which needs a person on Stripe's
+  payment page. That page states what you authorize.
+- A card is the organization's or your own. Any member who can manage billing agrees to new
+  settings for the organization's cards. Only you agree for your own card, and it is removed when
+  you can no longer manage billing.
+- When a card's bank declines a reload, the next card pays at once. Adding a card that is already
+  saved replaces it.
+- Any member who can manage billing can remove a card, which deletes it at Stripe, or turn
+  automatic reload off, which keeps the cards.
+- A [billing email](#billing-emails) gets a copy of what you authorize, a notice when a reload
+  skips a card, and a notice whenever automatic reload pauses. Without one, the Balance page and
+  Activity show them.
 - Before the card fee rises, the [Notices](https://stogas.ai/notices) page states the new fee 30
   days ahead.
-- Only the member who saved the card can change what it pays, or turn it on again after it
-  pauses. Any member who can manage billing can turn it off, which deletes the saved card.
-- A reload waits while the [prepaid limits](#prepaid-limits) have no room for its credit and while
-  the organization is restricted.
+- When the [prepaid limits](#prepaid-limits) have no room, a reload's credit waits like any
+  payment's, and no other reload starts until it loads.
 - An organization with [invoiced billing](#invoiced-billing) has no automatic reload.
+
+Reloads skip a card until you fix what the Balance page shows on it:
+
+| Shown on the card                    | What to do                                                             |
+| ------------------------------------ | ---------------------------------------------------------------------- |
+| Your bank declined the card          | Agree to the settings again after your bank allows it.                 |
+| Your bank asked to confirm a payment | Add the card again.                                                    |
+| The card is no longer available      | Add the card again, or add another card.                               |
+| Agree to the current settings        | Agree to the settings that changed since the card's owner last agreed. |
 
 Automatic reload pauses, and charges nothing until you turn it on again, when one of these
 happens:
 
-| Reason shown                                               | What happened                                               |
-| ---------------------------------------------------------- | ----------------------------------------------------------- |
-| The bank declined the card                                 | Your bank refused a reload.                                 |
-| The bank asked to confirm the payment                      | Your bank wants 3D Secure, so save the card again.          |
-| The 30-day limit was reached                               | The next reload would pass your limit.                      |
-| The card was charged 10 times in 24 hours                  | The balance fell below your amount again after each reload. |
-| A card payment was canceled, refunded or disputed          | A reload was canceled, or a payment refunded or disputed.   |
-| The saved card is no longer available                      | The card is gone, or its bank accepts it no more.           |
-| The member who saved the card can no longer manage billing | That member left or lost the permission.                    |
+| Reason shown                                      | What happened                                                  |
+| ------------------------------------------------- | -------------------------------------------------------------- |
+| No saved card can pay                             | Reloads skip every card.                                       |
+| Reloads were charged 10 times in 24 hours         | The balance fell below your amount again after each reload.    |
+| A card payment was canceled, refunded or disputed | A reload was canceled, or a payment refunded or disputed.      |
+| Organization restricted                           | We restricted the organization's payments.                     |
+| Billing details are incomplete                    | The billing details no longer state where the organization is. |
 
-A program can [read](/docs/reference/dashboard/balance/getAutomaticReload) and
-[turn off](/docs/reference/dashboard/balance/deleteAutomaticReload) the automatic reload through
-the [Dashboard API](/docs/reference/dashboard). Only the member who saved the card can change what
-it pays, on the Balance page, because the change takes their agreement.
+A program can [read](/docs/reference/dashboard/balance/getAutomaticReload) the automatic reload,
+[add](/docs/reference/dashboard/balance/addAutomaticReloadCard),
+[order](/docs/reference/dashboard/balance/orderAutomaticReloadCards) and
+[remove](/docs/reference/dashboard/balance/removeAutomaticReloadCard) cards, and
+[turn it off](/docs/reference/dashboard/balance/turnOffAutomaticReload) through the
+[Dashboard API](/docs/reference/dashboard). New settings, and turning automatic reload on again,
+take a member's agreement on the Balance page.
 
 ### Bank transfers
 
@@ -204,8 +223,8 @@ Balance changes are every change to your organization's credit except spending, 
 
 A saved billing email gets each invoice and receipt with its PDF. On payment terms of 7 days
 or more, it also gets a reminder 3 days before an unpaid invoice is due. It gets a notice when
-an invoice becomes overdue, and when [automatic reload](#automatic-reload) turns on, changes or
-pauses. Reply to any of them to reach us.
+an invoice becomes overdue, and when [automatic reload](#automatic-reload) turns on, changes,
+skips a card or pauses. Reply to any of them to reach us.
 
 ## Refunds
 
