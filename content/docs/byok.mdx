@@ -104,18 +104,17 @@ A request that could use the credential but doesn't send its key fails with
 
 ### Require customer encryption
 
-An external organization can turn off **Allow members to store credentials without their own
-encryption key** to keep every provider secret of
-its own unreadable to us. Members can then add only customer-encrypted credentials. Turning it off
-needs **Organization → Manage** and works only once the organization has no stored credentials.
-Personal organizations always allow them. To move an organization over:
+An external organization can turn on **Require customer-encrypted credentials** to keep every
+provider secret of its own unreadable to us. Members can then add only customer-encrypted
+credentials. Turning it on needs **Organization → Manage** and works only once the organization has
+no stored credentials. Personal organizations have no such setting. To move an organization over:
 
 1. Save each account again as a customer-encrypted credential.
 2. Put it in place of the stored credential in each key's [list](#order-credentials).
-3. Delete the stored credentials, then turn the setting off.
+3. Delete the stored credentials, then turn the setting on.
 
 After that, the dashboard takes a provider secret only as `stogas encrypt` prints it. A call to the
-dashboard API that sends a secret in plain text gets `409 STORED_CREDENTIALS_NOT_ALLOWED`, and we
+dashboard API that sends a secret in plain text gets `409 CUSTOMER_ENCRYPTION_REQUIRED`, and we
 neither store that secret nor send it to the provider. That request still carried the secret to
 us, so replace it at the provider if your rules forbid that.
 
@@ -198,6 +197,31 @@ Requests that send its key then use your account, and the others use Stogas mana
   the credential to stop them all.
 - If a key's policies and credentials grow too large, requests fail with
   `key_configuration_too_large`.
+
+### Balance credentials
+
+A balanced list gives each credential a weight from 0 to 1,000, and each request draws its own
+order by weight:
+
+| Credential | Weight | First in              |
+| ---------- | ------ | --------------------- |
+| Team A     | 3      | 60% of requests       |
+| Team B     | 2      | 40% of requests       |
+| Spare      | 0      | Only after the others |
+
+- The drawn order takes the place of the list order: the first credential that can serve the
+  deployment takes the call, and a
+  [credential fallback](/docs/policies/routing#the-candidate-that-a-fallback-calls) calls the next
+  one.
+- Credentials with weight 0 come after the others, in list order.
+- On a deployment that [caches prompts](/docs/prompt-caching), requests with the same
+  `prompt_cache_key`, or else the same [session](/docs/request-records#sessions), draw the same
+  order, so they keep reaching the account that holds their cache. A credential that you add takes
+  requests only from the others' shares.
+- A [routing simulation](/docs/policies/editing#simulate-routing) lists the credentials by weight,
+  with the share of requests that each one serves first.
+- In the [Dashboard API](/docs/reference/dashboard), every credential of a balanced list has a
+  `weight`, and every credential of an ordered list has `"weight": null`.
 
 ## Allowlist the gateway's IP address
 

@@ -212,14 +212,47 @@ Send the request again later. The gateway did not send these requests to a model
 ## Retries
 
 The gateway retries and tries other deployments as your
-[routing policy](/docs/policies/routing#retries-and-fallbacks) allows. If every call fails, the
-response has the error that ended the request, such as `upstream_outcome_unknown`. Otherwise it
-has the first deployment's error, unless a later error
-passes sooner when you wait: a rate limit with a shorter wait, or a call that never reached its
-provider. An error that says a deployment no longer serves the model gives way to any other error.
-Each deployment counts with its last call, and a refusal by the gateway, such as a limit, counts
-like a call. A deployment that the gateway passes over while its provider's wait lasts counts with
-that provider error.
+[routing policy](/docs/policies/routing#retries-and-fallbacks) allows. When one deployment was
+tried and failed, the response has its error. When the request fell back and every deployment
+failed, the error has the code `fallbacks_exhausted`, and `failures` lists the error and status that
+each deployment alone would have returned, in the order of the calls:
+
+```json title="Every deployment failed"
+{
+	"error": {
+		"message": "Each deployment that the gateway tried for this request failed. failures lists their errors in the order of the calls.",
+		"type": "rate_limit_error",
+		"code": "fallbacks_exhausted",
+		"param": null,
+		"failures": [
+			{
+				"status": 429,
+				"message": "…",
+				"type": "rate_limit_error",
+				"code": "upstream_rate_limit_error",
+				"param": null,
+				"provider": "openai"
+			},
+			{
+				"status": 400,
+				"message": "…",
+				"type": "invalid_request_error",
+				"code": "context_length_exceeded",
+				"param": null,
+				"provider": "anthropic"
+			}
+		]
+	}
+}
+```
+
+The status, `type` and `Retry-After` come from the error that passes soonest when you wait: a rate
+limit with a shorter wait, or a call that never reached its provider. Otherwise they come from the
+first deployment's error. An error that says a deployment no longer serves the model gives way to
+any other error. Each deployment counts with its last call, and a refusal by the gateway, such as a
+limit, counts like a call. A deployment that the gateway passes over while its provider's wait
+lasts counts with that provider error. When that error is the gateway's own, such as `insufficient_balance`,
+the response has that error instead of `fallbacks_exhausted`.
 
 A retry from your client is a new request, billed on its own. When a request ends with
 `upstream_outcome_unknown` or a provider's `5xx`, or your connection to the gateway drops, the model

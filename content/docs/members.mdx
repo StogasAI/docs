@@ -102,9 +102,25 @@ that it created stay.
 
 The setting for whose access tokens work, single sign-on and two-factor authentication apply to
 members' tokens and not to organization access tokens.
-[Allowed networks](#allow-only-chosen-networks) apply to both.
+[Network rules](#limit-where-connections-come-from) apply to both.
 
-## Allow only chosen networks
+## Limit where connections come from
+
+| Network rule               | Refuses a connection                                        |
+| -------------------------- | ----------------------------------------------------------- |
+| Block Tor                  | Through Tor, including our onion service                    |
+| Block VPNs                 | From a network that a VPN provider runs                     |
+| Block hosting providers    | From a hosting provider's network, which many proxies use   |
+| Only these countries       | From any other country, or from one that we can't determine |
+| All countries except these | From a listed country                                       |
+| Allow only these networks  | From an IP address outside the listed addresses and ranges  |
+
+A connection must pass every rule that you turn on. The rules cover the organization's dashboard,
+access tokens and the [Playground](/docs/playground), for everyone, and a refused request gets
+`403 NETWORK_NOT_ALLOWED` with a message that names the rule. API keys follow the
+[networks and countries in their policies](/docs/policies/access#networks) instead. Your identity
+provider's [SCIM requests](/docs/single-sign-on#provisioning) aren't affected, and a member can
+always leave.
 
 ```text title="Allowed networks"
 203.0.113.0/24    Office
@@ -112,21 +128,18 @@ members' tokens and not to organization access tokens.
 198.51.100.7
 ```
 
-While the rule is on, the organization's dashboard, members' access tokens and the
-[Playground](/docs/playground) work only from these IP addresses and CIDR ranges, for every member.
-Other requests get `403 NETWORK_NOT_ALLOWED`, and requests through the onion service have no IP
-address to match. API keys follow the [networks in their policies](/docs/policies/access#networks)
-instead. Your identity provider's [SCIM requests](/docs/single-sign-on#provisioning) aren't
-affected, and a member can always leave.
-
+- Saving a rule needs **Organization → Manage** and a passkey on your own account, and fails with
+  `409 PASSKEY_MISSING` without one.
+- A manager whom the rules refuse can still change them after confirming with a passkey that they
+  had when the rules were last saved. A passkey added after that doesn't count.
+- VPN and hosting providers are recognized by the networks (ASNs) that their addresses belong to,
+  so a VPN that uses home or mobile networks passes.
 - The list holds up to 100 networks. A range starts at its first address, and an IPv4 address takes
   its IPv4 form.
-- Turning the rule on, or changing the list while it's on, fails with `409 ADDRESS_NOT_ALLOWED`
-  unless the new list holds your own IP address.
-- The Playground checks the network each time it signs in, at least every 15 minutes, so a removed
-  network stops its requests within 15 minutes.
-- If no manager can reach an allowed network, email [ops@stogas.ai](mailto:ops@stogas.ai). We turn
-  the rule off once we confirm who you are, and Activity records it.
+- The Playground checks the rules each time it signs in, at least every 15 minutes, so a new rule
+  stops its requests within 15 minutes.
+- If no manager can change the rules, email [ops@stogas.ai](mailto:ops@stogas.ai). We turn them off
+  once we confirm who you are, and Activity records it.
 
 ## Pictures
 
