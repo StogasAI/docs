@@ -1,6 +1,6 @@
 ---
 title: Billing
-description: Fees, prepaid limits, payment methods, automatic reload, invoiced billing, transactions, billing emails and refunds.
+description: Fees, prepaid limits, payment methods, saved cards, automatic reload, invoiced billing, transactions, billing emails and refunds.
 icon: Wallet
 ---
 
@@ -83,25 +83,38 @@ person on Stripe's payment page.
 | $10.00  | $0.77 | $10.77                 |
 | $100.00 | $5.00 | $105.00                |
 
-- Adding credit by card costs 5% of the credit, or $0.77 when that is more.
-- Every card payment needs 3D Secure, so your bank may ask you to confirm it. Link, Apple Pay and
-  Google Pay are not available.
-- A card payment can add only the credit that the [prepaid limits](#prepaid-limits) allow when you
-  start it, less credit that is still pending. If other payments use that room before your bank
-  approves the payment, its credit waits until the limits allow it. If the organization is deleted
-  or restricted first, we cancel the payment and your card isn't charged.
-- Each account can start 10 card payments in any 24 hours, and all accounts on one IP address or
-  IPv6 /48 together 20. One card can add at most $10,000 of credit in any 24 hours across all
-  accounts. A payment above that waits with your bank's approval until the card has room, and we
-  cancel it if the approval would expire first.
+- Adding credit by card, Apple Pay or Google Pay costs 5% of the credit, or $0.77 when that is
+  more.
+- Your bank may ask you to confirm a payment with 3D Secure.
+- A card payment can add only the credit that the [prepaid limits](#prepaid-limits) allow, less
+  credit that is pending and credit that other card payments will add. One card can add at most
+  $10,000 of credit in any 24 hours across all accounts.
+- We take or cancel each payment as soon as your bank approves it. We cancel it, and your card
+  isn't charged, if the organization is deleted or restricted, if our fraud checks decline it, or
+  if other payments used the room under the limits first.
+- Each account can open 10 card payments and pages that save a card in any 24 hours, and all
+  accounts on one IP address or IPv6 /48 together 20.
 - The payment page closes after 31 minutes.
-- Your bank holds the amount on your card until we take the payment. We check some payments first,
-  and if we decline one or don't take it within 7 days, your bank releases the hold.
 - If a card payment is disputed with its bank, we take its credit out of the balance until the bank
   decides, and we restrict the organization. API requests are denied and payments stay pending until
   we lift the restriction. A dispute that the bank decides for the cardholder removes the credit, as
   a refund does, which can leave the balance below zero.
-- A card that its bank reports as stolen cannot pay again.
+- A card with a disputed payment, or one that its bank reports as fraud, cannot pay again.
+
+### Saved cards
+
+An organization can save up to 3 cards. A saved card belongs to the organization, so every member
+who can manage billing can pay with it, and [automatic reload](#automatic-reload) charges the cards
+in their order.
+
+- You save a card on Stripe's page, with a payment or alone. Saving a card that the organization
+  already saved replaces it.
+- When the bank renews a saved card, its new number and expiry date replace the old ones.
+- Removing a card deletes it at Stripe, after which nothing can charge it.
+- Automatic reload skips a card after its bank declines a reload or asks to confirm one. Paying
+  with the card once makes reloads use it again.
+- A card that expired, or whose bank says not to try it again, can't pay. Remove it and save
+  another card.
 
 ### Automatic reload
 
@@ -109,42 +122,27 @@ person on Stripe's payment page.
 | ---------------------------- | ----------------------------------------------------- |
 | Credit that each reload adds | $10 or more, and at least the balance that starts one |
 | Both amounts together        | At most $2,000, the [balance limit](#prepaid-limits)  |
-| Cards                        | Up to 3, charged in the order that you set            |
 
-Saved cards pay for credit each time a prepaid organization's balance falls below the amount that
-you set. Each reload costs what a [card payment](#cards) of that credit costs. Reloads follow
-spending, so a [spending limit](/docs/policies/limits#spending) in the organization's policy also
-limits what they add.
+Automatic reload charges the [saved cards](#saved-cards), in their order, for credit each time a
+prepaid organization's balance falls below the amount that you set. Each reload costs what a
+[card payment](#cards) of that credit costs. Reloads follow spending, so a
+[spending limit](/docs/policies/limits#spending) in the organization's policy also limits what they
+add.
 
-- You add each card with a card payment of the reload's credit, which needs a person on Stripe's
-  payment page. That page states what you authorize.
-- A card is the organization's or your own. Any member who can manage billing agrees to new
-  settings for the organization's cards. Only you agree for your own card, and it is removed when
-  you can no longer manage billing.
-- When a card's bank declines a reload, the next card pays at once. Adding a card that is already
-  saved replaces it.
-- Any member who can manage billing can remove a card, which deletes it at Stripe, or turn
-  automatic reload off, which keeps the cards.
-- A [billing email](#billing-emails) gets a copy of what you authorize, a notice when a reload
-  skips a card, and a notice whenever automatic reload pauses. Without one, the Balance page and
-  Activity show them.
+- When a card's bank declines a reload, the next card pays at once.
+- A member who can manage billing turns automatic reload on, or changes its settings, by agreeing to
+  them on the Balance page. Any such member can turn it off, which keeps the settings.
+- A [billing email](#billing-emails) gets a copy of what you agree to, a notice when a reload skips
+  a card, and a notice whenever automatic reload pauses. Without one, the Balance page and Activity
+  show them.
 - Before the card fee rises, the [Notices](https://stogas.ai/notices) page states the new fee 30
   days ahead.
-- When the [prepaid limits](#prepaid-limits) have no room, a reload's credit waits like any
-  payment's, and no other reload starts until it loads.
+- A reload waits while the [prepaid limits](#prepaid-limits), or the daily limit of every card, have
+  no room for its credit.
 - An organization with [invoiced billing](#invoiced-billing) has no automatic reload.
 
-Reloads skip a card until you fix what the Balance page shows on it:
-
-| Shown on the card                    | What to do                                                             |
-| ------------------------------------ | ---------------------------------------------------------------------- |
-| Your bank declined the card          | Agree to the settings again after your bank allows it.                 |
-| Your bank asked to confirm a payment | Add the card again.                                                    |
-| The card is no longer available      | Add the card again, or add another card.                               |
-| Agree to the current settings        | Agree to the settings that changed since the card's owner last agreed. |
-
-Automatic reload pauses, and charges nothing until you turn it on again, when one of these
-happens:
+Automatic reload pauses when one of these happens. A member turns it on again, except after **No
+saved card can pay**, when it resumes once a card can pay.
 
 | Reason shown                                      | What happened                                                  |
 | ------------------------------------------------- | -------------------------------------------------------------- |
@@ -154,13 +152,13 @@ happens:
 | Organization restricted                           | We restricted the organization's payments.                     |
 | Billing details are incomplete                    | The billing details no longer state where the organization is. |
 
-A program can [read](/docs/reference/dashboard/balance/getAutomaticReload) the automatic reload,
-[add](/docs/reference/dashboard/balance/addAutomaticReloadCard),
-[order](/docs/reference/dashboard/balance/orderAutomaticReloadCards) and
-[remove](/docs/reference/dashboard/balance/removeAutomaticReloadCard) cards, and
-[turn it off](/docs/reference/dashboard/balance/turnOffAutomaticReload) through the
-[Dashboard API](/docs/reference/dashboard). New settings, and turning automatic reload on again,
-take a member's agreement on the Balance page.
+A program can [read](/docs/reference/dashboard/balance/getSavedCards) the saved cards and automatic
+reload, [open the page that saves a card](/docs/reference/dashboard/balance/startCardSetup),
+[order](/docs/reference/dashboard/balance/orderSavedCards) and
+[remove](/docs/reference/dashboard/balance/removeSavedCard) cards, and
+[turn automatic reload off](/docs/reference/dashboard/balance/turnOffAutomaticReload) through the
+[Dashboard API](/docs/reference/dashboard). Paying with a saved card, new settings and turning
+automatic reload on take a member's agreement on the Balance page.
 
 ### Bank transfers
 
