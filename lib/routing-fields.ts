@@ -7,6 +7,7 @@ export type RoutingFieldGroup =
 	| 'deployment'
 	| 'capabilities'
 	| 'data-handling'
+	| 'inference-data-handling'
 	| 'companies'
 	| 'upstream'
 	| 'pricing'
@@ -17,6 +18,7 @@ export type RoutingFieldGroup =
 function groupOf(field: string): RoutingFieldGroup {
 	if (field.startsWith('deployment.capabilities.')) return 'capabilities';
 	if (field.startsWith('deployment.dataHandling.')) return 'data-handling';
+	if (field.startsWith('deployment.inferenceDataHandling.')) return 'inference-data-handling';
 	if (field === 'deployment.hosting' || field === 'deployment.companies') return 'companies';
 	if (field.startsWith('deployment.upstream.')) return 'upstream';
 	if (field.startsWith('deployment.pricing.')) return 'pricing';

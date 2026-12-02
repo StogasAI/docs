@@ -328,6 +328,11 @@ mounts files or skills in it. `request.hostedTools` lists the hosted tools that 
 }
 ```
 
+To accept a tool whose data handling a filter would refuse, such as a search that keeps the queries
+that the model writes, compare
+[`deployment.inferenceDataHandling`](/docs/policies/routing-fields#data-handling), the model
+call's own data handling, with `request.hostedTools`.
+
 ### Holds for hosted tools
 
 Hosted tools can make many calls in one request, so the [hold](/docs/usage#how-a-request-is-charged)
@@ -447,8 +452,9 @@ than the hold.
   [Redaction](/docs/pii-redaction) and [policies](/docs/policies) cover what you send, not what
   the server returns.
 - Your request names the server, so the catalog states every data handling fact of the `mcp` tool
-  as unknown. A [routing filter](/docs/policies/routing) on data handling refuses every request
-  that lists an `mcp` tool, whatever `tool_choice` says.
+  as unknown. A [routing filter](/docs/policies/routing) on data handling refuses a request that
+  lets the model call an `mcp` tool, or whose input approves a call or sends one back for the
+  provider to run.
 - To use a server under such a policy, connect to it in your application and pass its tools as
   [functions](#call-a-function). Redaction, [exports](/docs/export) and policies then cover its
   tools and results as they cover your other tools.
@@ -538,8 +544,9 @@ This one lets only one server run calls without your application's approval:
 - Where one address serves every account and the token selects the account, a filter cannot tell
   one account from another.
 - `tool_choice: "none"` empties `request.clientTools` and takes web tools, `file_search` and
-  `image_generation` out of `request.hostedTools`, because the model can call none of them. A
-  choice of one function still counts every function.
+  `image_generation` out of `request.hostedTools`, because the model can call none of them. A web
+  tool stays when the input sends back its unfinished call, which the provider runs before the
+  model writes. A choice of one function still counts every function.
 - An `mcp` tool, `code_interpreter` and a hosted `shell` count whenever the request lists them,
   whatever `tool_choice` says, because the provider can connect to a listed server or start a
   container before the model chooses a tool. A hosted `shell` counts in `request.hostedTools`, not
