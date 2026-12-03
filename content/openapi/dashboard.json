@@ -276,7 +276,9 @@
 				"description": "Returns the picture that organizations you create or join start with, a square WebP image of at most 128 pixels a side. getAccount names it by its version. With that version as v, a client may keep the answer for good, since a changed picture has a new version.",
 				"security": [
 					{
-						"accessToken": []
+						"accessToken": [
+							"all-organizations"
+						]
 					}
 				],
 				"parameters": [
@@ -836,6 +838,7 @@
 															"key.secret.revealed",
 															"key.secret.exposed",
 															"token.created",
+															"token.updated",
 															"token.rotated",
 															"token.revealed",
 															"token.deleted",
@@ -848,6 +851,9 @@
 															"billing.reload.updated",
 															"billing.cards.updated",
 															"activity.export.requested",
+															"activity_stream.updated",
+															"activity_stream.deleted",
+															"activity_stream.tested",
 															"requests.export.requested",
 															"balance.export.requested"
 														]
@@ -1210,6 +1216,7 @@
 												"key.secret.revealed",
 												"key.secret.exposed",
 												"token.created",
+												"token.updated",
 												"token.rotated",
 												"token.revealed",
 												"token.deleted",
@@ -1222,6 +1229,9 @@
 												"billing.reload.updated",
 												"billing.cards.updated",
 												"activity.export.requested",
+												"activity_stream.updated",
+												"activity_stream.deleted",
+												"activity_stream.tested",
 												"requests.export.requested",
 												"balance.export.requested"
 											]
@@ -1350,6 +1360,488 @@
 										"changes",
 										"policyVersions",
 										"deletedIds"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			}
+		},
+		"/api/{orgId}/activity-stream": {
+			"get": {
+				"operationId": "getActivityStream",
+				"tags": [
+					"Activity"
+				],
+				"summary": "Get the Activity stream",
+				"description": "The stream's format, the endpoint's host, the names of its headers and how delivery goes. The URL and header values are never returned.",
+				"security": [
+					{
+						"accessToken": []
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"stream": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"format": {
+															"type": "string",
+															"enum": [
+																"json",
+																"ndjson",
+																"splunk"
+															]
+														},
+														"host": {
+															"type": "string",
+															"description": "The endpoint's host. The rest of the URL is never returned."
+														},
+														"headerNames": {
+															"type": "array",
+															"items": {
+																"type": "string"
+															}
+														},
+														"createdAt": {
+															"type": "string",
+															"format": "date-time"
+														},
+														"updatedAt": {
+															"type": "string",
+															"format": "date-time"
+														},
+														"deliveredAt": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"format": "date-time"
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"failingSince": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"format": "date-time"
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"lastError": {
+															"type": [
+																"string",
+																"null"
+															]
+														},
+														"nextAttemptAt": {
+															"type": "string",
+															"format": "date-time"
+														}
+													},
+													"required": [
+														"format",
+														"host",
+														"headerNames",
+														"createdAt",
+														"updatedAt",
+														"deliveredAt",
+														"failingSince",
+														"lastError",
+														"nextAttemptAt"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											]
+										}
+									},
+									"required": [
+										"stream"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			},
+			"put": {
+				"operationId": "setActivityStream",
+				"tags": [
+					"Activity"
+				],
+				"summary": "Set the Activity stream",
+				"description": "Starts sending new Activity events to the endpoint, or changes the stream. Omit destination to keep the saved URL and headers, which are replaced together. Saving tries a failing endpoint again at once.",
+				"security": [
+					{
+						"accessToken": [
+							"write"
+						]
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"format": {
+										"type": "string",
+										"enum": [
+											"json",
+											"ndjson",
+											"splunk"
+										]
+									},
+									"destination": {
+										"description": "The endpoint and its headers, replaced together. Omit to keep the saved ones. Required to start a stream.",
+										"type": "object",
+										"properties": {
+											"url": {
+												"type": "string",
+												"maxLength": 2048,
+												"description": "The HTTPS address that receives the events."
+											},
+											"headers": {
+												"default": {},
+												"description": "Headers to send with each request, such as `Authorization`. They are never returned.",
+												"type": "object",
+												"propertyNames": {
+													"type": "string",
+													"pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"
+												},
+												"additionalProperties": {
+													"type": "string",
+													"pattern": "^[^\\x00-\\x08\\x0a-\\x1f\\x7f]*$"
+												}
+											}
+										},
+										"required": [
+											"url"
+										],
+										"additionalProperties": false
+									}
+								},
+								"required": [
+									"format"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"stream": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"format": {
+															"type": "string",
+															"enum": [
+																"json",
+																"ndjson",
+																"splunk"
+															]
+														},
+														"host": {
+															"type": "string",
+															"description": "The endpoint's host. The rest of the URL is never returned."
+														},
+														"headerNames": {
+															"type": "array",
+															"items": {
+																"type": "string"
+															}
+														},
+														"createdAt": {
+															"type": "string",
+															"format": "date-time"
+														},
+														"updatedAt": {
+															"type": "string",
+															"format": "date-time"
+														},
+														"deliveredAt": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"format": "date-time"
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"failingSince": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"format": "date-time"
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"lastError": {
+															"type": [
+																"string",
+																"null"
+															]
+														},
+														"nextAttemptAt": {
+															"type": "string",
+															"format": "date-time"
+														}
+													},
+													"required": [
+														"format",
+														"host",
+														"headerNames",
+														"createdAt",
+														"updatedAt",
+														"deliveredAt",
+														"failingSince",
+														"lastError",
+														"nextAttemptAt"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											]
+										}
+									},
+									"required": [
+										"stream"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			},
+			"delete": {
+				"operationId": "deleteActivityStream",
+				"tags": [
+					"Activity"
+				],
+				"summary": "Delete the Activity stream",
+				"description": "Stops sending Activity events and deletes the saved URL and headers.",
+				"security": [
+					{
+						"accessToken": [
+							"write"
+						]
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"stream": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"format": {
+															"type": "string",
+															"enum": [
+																"json",
+																"ndjson",
+																"splunk"
+															]
+														},
+														"host": {
+															"type": "string",
+															"description": "The endpoint's host. The rest of the URL is never returned."
+														},
+														"headerNames": {
+															"type": "array",
+															"items": {
+																"type": "string"
+															}
+														},
+														"createdAt": {
+															"type": "string",
+															"format": "date-time"
+														},
+														"updatedAt": {
+															"type": "string",
+															"format": "date-time"
+														},
+														"deliveredAt": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"format": "date-time"
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"failingSince": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"format": "date-time"
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"lastError": {
+															"type": [
+																"string",
+																"null"
+															]
+														},
+														"nextAttemptAt": {
+															"type": "string",
+															"format": "date-time"
+														}
+													},
+													"required": [
+														"format",
+														"host",
+														"headerNames",
+														"createdAt",
+														"updatedAt",
+														"deliveredAt",
+														"failingSince",
+														"lastError",
+														"nextAttemptAt"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											]
+										}
+									},
+									"required": [
+										"stream"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			}
+		},
+		"/api/{orgId}/activity-stream/test": {
+			"post": {
+				"operationId": "testActivityStream",
+				"tags": [
+					"Activity"
+				],
+				"summary": "Test the Activity stream",
+				"description": "Records an `activity_stream.tested` event and sends it to the endpoint at once, which the stream also sends later. A failing stream that passes the test tries again at once.",
+				"security": [
+					{
+						"accessToken": [
+							"write"
+						]
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"error": {
+											"type": [
+												"string",
+												"null"
+											]
+										}
+									},
+									"required": [
+										"error"
 									],
 									"additionalProperties": false
 								}
@@ -6902,7 +7394,7 @@
 					"API keys"
 				],
 				"summary": "Replace an API key secret",
-				"description": "The old secret stops working at once. The response contains the new secret if you may use the key.",
+				"description": "The old secret stops working at once. The response contains the new secret if you may use the key. Without expiresAt, the key keeps its expiry. Under the organization's keyLifetimeDays, a new expiry may be at most that many days away, and a later one or none gets 400 KEY_LIFETIME_EXCEEDED.",
 				"security": [
 					{
 						"accessToken": [
@@ -6927,6 +7419,30 @@
 						}
 					}
 				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"expiresAt": {
+										"anyOf": [
+											{
+												"type": "string",
+												"format": "date-time"
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								},
+								"additionalProperties": false
+							}
+						}
+					}
+				},
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -15243,6 +15759,7 @@
 								"vpn",
 								"hosting",
 								"country",
+								"key_lifetime",
 								"sso",
 								"two_factor"
 							]
@@ -15298,6 +15815,7 @@
 																	"vpn",
 																	"hosting",
 																	"country",
+																	"key_lifetime",
 																	"sso",
 																	"two_factor"
 																]
@@ -15522,6 +16040,18 @@
 													"requireTwoFactor": {
 														"type": "boolean"
 													},
+													"keyLifetimeDays": {
+														"anyOf": [
+															{
+																"type": "integer",
+																"minimum": 1,
+																"maximum": 366
+															},
+															{
+																"type": "null"
+															}
+														]
+													},
 													"capabilities": {
 														"maxItems": 19,
 														"type": "array",
@@ -15674,6 +16204,7 @@
 																	"vpn",
 																	"hosting",
 																	"country",
+																	"key_lifetime",
 																	"sso",
 																	"two_factor"
 																]
@@ -15693,6 +16224,7 @@
 													"allowPlaygroundAssistant",
 													"requireCustomerEncryption",
 													"requireTwoFactor",
+													"keyLifetimeDays",
 													"capabilities",
 													"scopedApiAccess",
 													"displayName",
@@ -20350,9 +20882,6 @@
 										"organization": {
 											"type": "object",
 											"properties": {
-												"freshAuthRequired": {
-													"type": "boolean"
-												},
 												"restricted": {
 													"type": "boolean"
 												},
@@ -20370,7 +20899,6 @@
 												}
 											},
 											"required": [
-												"freshAuthRequired",
 												"restricted",
 												"hasFinancialHistory",
 												"isActive",
@@ -25213,7 +25741,7 @@
 					"Organizations"
 				],
 				"summary": "Change organization settings",
-				"description": "Changing name, accessTokens, allowPlaygroundAssistant, requireCustomerEncryption or requireTwoFactor needs organization management. displayName is your name in this organization. accessTokens decides whose access tokens act in this organization: all members' tokens, only those of members whose roles include organization.use_access_tokens (roles), or none. Any other token gets 403 ACCESS_TOKENS_NOT_ALLOWED for this organization at once. allowPlaygroundAssistant lets members turn on the Playground assistant, which reads the organization as them and sends what it reads to the model through their own API key. With requireCustomerEncryption true, the organization keeps only provider credentials that its own encryption keys encrypt: adding a stored credential gets 409 CUSTOMER_ENCRYPTION_REQUIRED, and turning it on gets 409 STORED_CREDENTIALS_EXIST while any stored credential remains. With requireTwoFactor true, a member whose account has no passkey or authenticator app gets 403 TWO_FACTOR_REQUIRED for this organization, unless its identity provider signed the session in or authorized the access token. Turning it on needs a passkey or an authenticator app on your own account, and gets 409 TWO_FACTOR_MISSING without one.",
+				"description": "Changing name, accessTokens, allowPlaygroundAssistant, requireCustomerEncryption or requireTwoFactor needs organization management. displayName is your name in this organization. accessTokens decides whose access tokens act in this organization: all members' tokens, only those of members whose roles include organization.use_access_tokens (roles), or none. Any other token gets 403 ACCESS_TOKENS_NOT_ALLOWED for this organization at once. allowPlaygroundAssistant lets members turn on the Playground assistant, which reads the organization as them and sends what it reads to the model through their own API key. With requireCustomerEncryption true, the organization keeps only provider credentials that its own encryption keys encrypt: adding a stored credential gets 409 CUSTOMER_ENCRYPTION_REQUIRED, and turning it on gets 409 STORED_CREDENTIALS_EXIST while any stored credential remains. With requireTwoFactor true, a member whose account has no passkey or authenticator app gets 403 TWO_FACTOR_REQUIRED for this organization, unless its identity provider signed the session in or authorized the access token. Turning it on needs a passkey or an authenticator app on your own account, and gets 409 TWO_FACTOR_MISSING without one. keyLifetimeDays, from 1 to 366 or null for no limit, is the most days that a secret of the organization's API keys and access tokens may stay valid after it was made or rotated: a new or rotated secret with a later expiry or none gets 400 KEY_LIFETIME_EXCEEDED, setting or lowering it moves the organization's keys and access tokens that expire later to expire that many days from now, and a member's access token that lasts longer gets 403 KEY_LIFETIME_EXCEEDED in this organization.",
 				"security": [
 					{
 						"accessToken": [
@@ -25262,6 +25790,18 @@
 									},
 									"requireTwoFactor": {
 										"type": "boolean"
+									},
+									"keyLifetimeDays": {
+										"anyOf": [
+											{
+												"type": "integer",
+												"minimum": 1,
+												"maximum": 366
+											},
+											{
+												"type": "null"
+											}
+										]
 									}
 								},
 								"additionalProperties": false
@@ -25303,6 +25843,18 @@
 										},
 										"requireTwoFactor": {
 											"type": "boolean"
+										},
+										"keyLifetimeDays": {
+											"anyOf": [
+												{
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 366
+												},
+												{
+													"type": "null"
+												}
+											]
 										}
 									},
 									"required": [
@@ -25311,7 +25863,8 @@
 										"requireCustomerEncryption",
 										"displayName",
 										"name",
-										"requireTwoFactor"
+										"requireTwoFactor",
+										"keyLifetimeDays"
 									],
 									"additionalProperties": false
 								}
@@ -27375,6 +27928,11 @@
 											"minimum": 0,
 											"maximum": 9007199254740991
 										},
+										"filteredOthersCount": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 9007199254740991
+										},
 										"items": {
 											"maxItems": 100,
 											"type": "array",
@@ -27532,6 +28090,7 @@
 									},
 									"required": [
 										"filteredCount",
+										"filteredOthersCount",
 										"items",
 										"memberCount",
 										"membersManagerCount",

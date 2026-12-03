@@ -44,8 +44,9 @@ see those settings, even after they change.
 
 ## Recorded changes
 
-Activity covers organization and member names, membership, invitations, roles, folders, grants,
-API keys, credentials, single sign-on, billing details, and saved policies. A policy edit shows the
+Activity covers organization settings, member names, membership, invitations, roles, folders,
+grants, API keys, credentials, single sign-on, the Activity stream, billing details, and saved
+policies. A policy edit shows the
 changed fields, their values before and after, and the policy version. Literal dictionaries and
 custom redaction expressions show only rule counts and whether the rules changed. An edit whose
 values pass 16 KiB is recorded without them, and its policy versions show the edit. An inherited
@@ -75,3 +76,39 @@ spreadsheet would run as a formula, such as `=SUM(A1)`. For a change that happen
 We keep every version of every policy while your organization exists, so an event or a request
 record always shows the policies that it names. The
 [policy history limit](/docs/policies/editing#save-a-policy) bounds how much that is.
+
+## Stream events to your log system
+
+```http title="A request in NDJSON"
+POST /ingest HTTP/1.1
+Host: siem.example.com
+Authorization: Bearer <your token>
+Content-Type: application/x-ndjson
+
+{"id":"…","organizationId":"…","action":"key.updated","createdAt":"2026-12-03T10:15:02.114Z",…}
+{"id":"…","organizationId":"…","action":"member.removed","createdAt":"2026-12-03T10:15:09.870Z",…}
+```
+
+An Activity stream sends each new event to an HTTPS endpoint that you choose, with the headers
+that you enter, such as the endpoint's credentials. Events have the fields of
+[Get an Activity event](/docs/reference/dashboard/activity/getActivityEvent) without `deletedIds`.
+
+| Format                      | Content type           | Body                                                                                      |
+| --------------------------- | ---------------------- | ----------------------------------------------------------------------------------------- |
+| JSON array                  | `application/json`     | One array of events                                                                       |
+| NDJSON                      | `application/x-ndjson` | One event on each line                                                                    |
+| Splunk HTTP Event Collector | `application/json`     | One `{"time", "source": "stogas", "sourcetype": "stogas:activity", "event"}` on each line |
+
+- Events go out in the order that they were stored, at least one minute after, with up to 1,000
+  events and 1 MB in a request. A larger event goes alone.
+- An event can arrive more than once, such as after a timeout, so discard repeated `id` values.
+- The endpoint must answer with a `2xx` status within 10 seconds. A redirect counts as a failure,
+  so enter the final address.
+- After a failure, the stream tries again after 1, 2, 4 and up to 60 minutes, from the first event
+  that the endpoint did not accept. Saving the stream, or a test event that the endpoint accepts,
+  tries again at once.
+- The URL needs a domain name outside stogas.ai, and credentials go in headers. You can't read
+  the URL or header values back, so a new URL needs its headers entered again.
+- A test event is an `activity_stream.tested` event, which the stream sends again with the others.
+
+Setting up, changing and removing the stream need **Organization → Manage**.
