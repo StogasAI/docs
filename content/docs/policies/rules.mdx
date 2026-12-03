@@ -12,6 +12,7 @@ Settings at the top level of a policy apply to every request. Put settings in a 
 | Conditional     | `when`              | Only to requests and deployments that match a condition     |
 | With exclusions | `exclude`           | To every key except the ones that the rule lists            |
 | Default         | `"mode": "default"` | Only when no other policy requires the same kind of setting |
+| Report          | `"mode": "report"`  | Never. The request record names the rule instead            |
 
 ```json title="Organization policy"
 {
@@ -180,12 +181,59 @@ another policy:
 | Prompt caching          | `"promptCaching": "off"`                       |
 | Classification          | `"classification": []`                         |
 
+## Report rules
+
+```json title="Organization policy"
+{
+	"rules": {
+		"eu_only": {
+			"mode": "report",
+			"access": { "countries": { "allow": ["DE", "FR", "NL"] } }
+		}
+	}
+}
+```
+
+A rule with `"mode": "report"` changes no request. When its settings would have refused a request,
+the [request record](/docs/request-records) lists the rule in `report_refusals`, with the code of
+the error that its settings would have caused:
+
+```json title="Request record"
+"report_refusals": [
+	{
+		"scope": "organization",
+		"id": "019cadd2-42e0-7534-9c4f-8b78b86a3daf",
+		"rule": "eu_only",
+		"code": "country_denied"
+	}
+]
+```
+
+Filter [Analytics](/docs/analytics#filters) by `report_rule:eu_only` to see the requests that the rule
+would refuse, or group by report rule to compare rules. When the rule refuses only the requests that
+you expect, remove `mode` to require it.
+
+- A report rule can set only `access`, `routing.filter`, `routing.authors`, `routing.models`,
+  `routing.deployments`, `routing.routes` and `routing.providers`. Other settings change how a
+  request runs rather than whether it runs, and limits refuse only with the counts of required
+  limits.
+- A record lists the rule only when the rule alone would have removed every deployment and
+  credential that could serve the request. A rule that would only move the request to another
+  deployment is not listed.
+- A condition that is undecided or fails lists the rule with the code that the condition would have
+  caused. A report rule's expressions have a work [bound](/docs/policies/expressions#bounds) of
+  their own, so they never fail a request.
+- A record lists at most 32 report rules, and requests that the gateway rejected before routing list
+  none.
+
 ## What rules can contain
 
 - Rules can contain `access`, `input`, `timeouts`, `limits`, `plugins` and `routing`. They cannot
   contain other rules, `delegation` or `encryption`.
 - A rule can set `routing.sort` only with `"mode": "default"` and no `when`. See
   [Orders from several policies](/docs/policies/routing#orders-from-several-policies).
+- A rule with `"mode": "report"` can set only access settings, the routing filter and the lists of
+  catalog IDs. See [Report rules](#report-rules).
 - A rule that sets `routing.fallbacks` or `timeouts.totalSeconds` can read only `request` fields,
   because one fallback count and one total wait apply to the whole request.
 - Rules have no order. A name identifies a rule and its limits. Names use 1–48 lowercase letters,
