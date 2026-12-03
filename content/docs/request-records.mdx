@@ -214,9 +214,10 @@ The sections below explain the ones that need more than a line.
 
 Each `policy_versions` entry's `sha512` is the SHA-512 of the policy revision as saved, in RFC 8785
 canonical JSON without a final newline. An encrypted section is hashed as its ciphertext, and a
-policy with no settings is hashed as `{}`. A later edit gets a new revision and a new hash, so a
-record always names the exact policies that applied. The dashboard shows each version that a record
-names, and we keep every version while your organization exists.
+policy with no settings is hashed as `{}`.
+
+A later edit gets a new revision and a new hash, so a record always names the exact policies that
+applied. We keep every version while your organization exists.
 
 A [request policy](/docs/policies/request-policies) is the last entry, with the scope `request`
 and `null` for `id` and `revision`. We store no copy of it, so keep it yourself when you need to
@@ -342,11 +343,13 @@ account reserved ahead, such as Provisioned Throughput, ran the call. The reques
 ```
 
 `data_handling` states where the call sent and kept content, in the fields of
-[data handling](/docs/policies/routing-fields#data-handling): the deployment's facts with the
-attempt's account options, what the provider stored for the request, and each
-[hosted tool](/docs/model-tools#hosted-tools) that the request's content could reach. Your policies
-read these facts before the call. For a whole reply to a Responses request, only the hosted tools
-that the reply called count, so a tool that the model could call but did not changes nothing.
+[data handling](/docs/policies/routing-fields#data-handling). It joins three sources:
+
+- The deployment's facts with the attempt's account options, which your policies read before the
+  call.
+- What the provider stored for the request.
+- Each [hosted tool](/docs/model-tools#hosted-tools) that the request's content could reach. For a
+  whole reply to a Responses request, only the hosted tools that the reply called count.
 
 ## Request settings
 
@@ -612,11 +615,15 @@ backpressure. `rate_limit_wait_ms` is how long the
 The rest of the time is gateway preparation and response processing, which analytics shows as
 gateway duration.
 
-Only streams record `first_output_ms` and `ttft_ms`. A response that is not streamed arrives whole
-when its call ends, and both are `null`. `first_output_ms` is when the provider's first output
-reached the gateway, and `ttft_ms` is when the gateway passed the first generated output on to your
-client, such as text, a tool call, audio or an image. Output that the model did not generate, such as
-a citation, can come first. A policy that
+Only streams record these two fields. A response that is not streamed arrives whole when its call
+ends, and both are `null`.
+
+| Field             | Time when                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| `first_output_ms` | The provider's first output reached the gateway.                                                               |
+| `ttft_ms`         | The gateway passed the first generated output on to your client, such as text, a tool call, audio or an image. |
+
+Output that the model did not generate, such as a citation, can come before `ttft_ms`. A policy that
 [redacts responses](/docs/pii-redaction#a-redaction-of-the-response-holds-the-stream) holds the
 stream until the provider ends it, so `ttft_ms` then comes near the end of the call.
 
@@ -639,10 +646,11 @@ names, arguments or results.
 
 For a call that your app runs, `latency_ms` is the time the model took to write the call. Your
 app's time with it runs from the end of the request until a later request sends its result, and
-that request lists the same hash in `answered_calls`. Those hashes come from the results in the
-latest turn of the input, by the call ID that each result names, and from `mcp_approval_response`
-items, by the ID of the approval request. A turn ends at an assistant message or reasoning item,
-and at a message that your app adds after results.
+that request lists the same hash in `answered_calls`.
+
+Those hashes come from the results in the latest turn of the input, by the call ID that each result
+names, and from `mcp_approval_response` items, by the ID of the approval request. A turn ends at an
+assistant message or reasoning item, and at a message that your app adds after results.
 
 A record keeps the first 32 calls of a response and the last 32 results of a request. To find the
 hash of a call ID:

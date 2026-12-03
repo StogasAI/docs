@@ -16,35 +16,13 @@ Browse the [model catalog](https://stogas.ai/catalog), or list models from the A
 curl https://api.stogas.ai/v1/models
 ```
 
-[`/v1/models`](/docs/reference/catalog/listModels) lists every model ID, alias and deployment ID that
-you can send, and each group in the form `group:claude`. [`/v1/catalog`](/docs/reference/catalog/getCatalog) returns the catalog's root:
-authors, groups and providers, a summary of every model, route and deployment, current or retired,
-and scheduled changes. [`/v1/catalog/parts/{sha256}`](/docs/reference/catalog/getCatalogPart)
-returns the parts that the root names, which hold models, routes and deployments in full with their
-prices. These endpoints are public, and the [SDK](/docs/sdk-overview) reads them from the verified
-gateway.
+| Endpoint                                                               | Returns                                                                                                                                      |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`/v1/models`](/docs/reference/catalog/listModels)                     | Every model ID, alias and deployment ID that you can send, and each group in the form `group:claude`                                         |
+| [`/v1/catalog`](/docs/reference/catalog/getCatalog)                    | The catalog's root: authors, groups and providers, a summary of every model, route and deployment, current or retired, and scheduled changes |
+| [`/v1/catalog/parts/{sha256}`](/docs/reference/catalog/getCatalogPart) | A part that the root names. The parts hold models, routes and deployments in full, with their prices                                         |
 
-A deployment, a route or a provider can have a retirement date, which the provider names for the
-shutdown of a model, an API or its whole service. Requests continue until that date has ended in
-every time zone, at 12:00 UTC the next day. A deployment retires with its last route, and a model
-with its last deployment. A request whose `model` field selects only what has retired gets
-`model_retired` with the date. Examples are a retired deployment, a group whose models have all
-retired, and `provider:azure` with a model that Azure no longer serves. A request that reaches a
-provider after its shutdown can
-[fall back](/docs/policies/routing#retries-and-fallbacks) to the next deployment. Policies keep
-retired IDs, which match nothing.
-
-The catalog lists the whole market, so it also lists what we do not support, such as batch APIs.
-Each deployment states `stogasByok`, which is `true` when we serve it with
-[your own credential](/docs/byok), and `stogasManaged`, which is `true` when we serve it with our
-own provider account. A credential reaches only the deployments that we serve with its kind, and a
-request whose `model` field selects only deployments that we serve in neither way gets
-`model_unavailable`.
-
-Some deployments work only for accounts that the provider has approved. The catalog lists the
-[account options](/docs/byok#account-options) that open such a deployment in
-`requiredAccountOptions`, and a credential reaches it only when its account has one of them. The
-routing filter `!deployment.approvalRequired` excludes these deployments.
+These endpoints are public, and the [SDK](/docs/sdk-overview) reads them from the verified gateway.
 
 ### Search the catalog
 
@@ -96,12 +74,23 @@ group ID alone, such as `gpt-6`, returns `invalid_request` with a message that s
 `group:gpt-6`. The text before a slash is always an author: `azure/gpt-5.6-sol` returns
 `invalid_request` with a message that suggests `provider:azure gpt-5.6-sol`.
 
-An alias is another name for one model. It is a name that the author's API accepts for it, such as
-`gpt-5.5` for `gpt-5.5-2026-04-23` or `claude-haiku-4-5-20251001` for `claude-haiku-4-5`, or the
-model ID with its version moved one word, such as `claude-4.5-haiku`. No alias only respells an ID
-with dots, underscores or capitals, because every ID already matches those spellings. When the
-author points a name at a newer model, a catalog update moves the alias. To stay on one model, send
-its model ID.
+An alias is another name for one model:
+
+- A name that the author's API accepts for it, such as `gpt-5.5` for `gpt-5.5-2026-04-23` or
+  `claude-haiku-4-5-20251001` for `claude-haiku-4-5`.
+- The model ID with its version moved one word, such as `claude-4.5-haiku`.
+
+No alias only respells an ID with dots, underscores or capitals, because every ID already matches
+those spellings. When the author points a name at a newer model, a catalog update moves the alias.
+To stay on one model, send its model ID.
+
+A request that names a deployment ID stays on that deployment: the gateway never moves it to
+another tier, region or provider.
+
+The response's `model` field names the model that served the request by its model ID, such as
+`gpt-5.6-sol`, whichever form you sent and whichever provider served it. Each attempt's
+[`catalog_chain_hash`](/docs/request-records#catalog-history) in the request record identifies the
+deployment.
 
 ### Renamed IDs
 
@@ -109,15 +98,6 @@ A catalog ID never stops naming its record. When we rename a model, deployment, 
 provider or author, the catalog lists the old ID in the record's `formerIds`, and requests and
 policies that name it keep reaching the same record. `/v1/models`, responses and request records use
 the new ID.
-
-A deployment ID stays fixed: the gateway never moves the request to another tier, region or
-provider.
-
-The response's `model` field names the model that served the request by its model ID, such as
-`gpt-5.6-sol`, whichever form you sent and whichever provider served it. You can send that ID to
-select the same model again. Each attempt's
-[`catalog_chain_hash`](/docs/request-records#catalog-history) in the request record identifies the
-deployment.
 
 ### Groups
 
@@ -175,7 +155,7 @@ Chat Completions and Responses requests can leave out `model`. The gateway then 
 Standard tier, or the tier in `service_tier`, of every model that your credentials and policies
 allow. The sort criteria choose the model. With the default order, that is the newest model.
 
-There is no automatic preference for the model author's own provider. To limit or order providers
+The gateway does not prefer the model author's own provider. To limit or order providers
 for one request, add `provider`:
 
 ```jsonc
@@ -214,3 +194,36 @@ To select one:
 - Set `reasoning.mode` to choose [Pro mode](/docs/reasoning#select-pro-mode) of a model ID.
 - Filter on `deployment.upstream` or `deployment.dataHandling.processingLocation` in a
   [routing policy](/docs/policies/routing).
+
+## What a request cannot reach
+
+### Retired models
+
+A provider names a retirement date for the shutdown of a model, an API or its whole service, and
+the catalog states it on the deployment, route or provider. Requests continue until that date has
+ended in every time zone, at 12:00 UTC the next day. A deployment retires with its last route, and
+a model with its last deployment.
+
+A request whose `model` field selects only what has retired gets `model_retired` with the date.
+Examples are a retired deployment, a group whose models have all retired, and `provider:azure` with
+a model that Azure no longer serves. A request that reaches a provider after its shutdown can
+[fall back](/docs/policies/routing#retries-and-fallbacks) to the next deployment. Policies keep
+retired IDs, which match nothing.
+
+### Deployments that we do not serve
+
+The catalog lists the whole market, so it also lists what we do not support, such as batch APIs.
+Each deployment states how we serve it:
+
+- `stogasByok` is `true` when we serve it with [your own credential](/docs/byok).
+- `stogasManaged` is `true` when we serve it with our own provider account.
+
+A credential reaches only the deployments that we serve with its kind, and a request whose `model`
+field selects only deployments that we serve in neither way gets `model_unavailable`.
+
+### Deployments that need approval
+
+Some deployments work only for accounts that the provider has approved. The catalog lists the
+[account options](/docs/byok#account-options) that open such a deployment in
+`requiredAccountOptions`, and a credential reaches it only when its account has one of them. The
+routing filter `!deployment.approvalRequired` excludes these deployments.

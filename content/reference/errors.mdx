@@ -247,12 +247,16 @@ each deployment alone would have returned, in the order of the calls:
 }
 ```
 
-The status, `type` and `Retry-After` come from the error that passes soonest when you wait: a rate
-limit with a shorter wait, or a call that never reached its provider. Otherwise they come from the
-first deployment's error. An error that says a deployment no longer serves the model gives way to
-any other error. Each deployment counts with its last call, and a refusal by the gateway, such as a
-limit, counts like a call. A deployment that the gateway passes over while its provider's wait
-lasts counts with that provider error. When that error is the gateway's own, such as `insufficient_balance`,
+The status, `type` and `Retry-After` come from one of the failures:
+
+- The error that passes soonest when you wait: a rate limit with a shorter wait, or a call that
+  never reached its provider.
+- Otherwise the first deployment's error. An error that says a deployment no longer serves the
+  model gives way to any other error.
+
+Each deployment counts with its last call, and a refusal by the gateway, such as a limit, counts
+like a call. A deployment that the gateway passes over while its provider's wait lasts counts with
+that provider error. When the chosen error is the gateway's own, such as `insufficient_balance`,
 the response has that error instead of `fallbacks_exhausted`.
 
 A retry from your client is a new request, billed on its own. When a request ends with
@@ -262,10 +266,14 @@ acceptable.
 
 When a provider answers `429`, `503` or `529` with a wait, the gateway passes on what remains of it
 in `Retry-After`. It follows the rules of the gateway's own waits: whole seconds, and up to a second
-apart for requests refused together. A response that a retry cannot pass, or that a retry could run
-twice, has `X-Should-Retry: false`. These are a `424`, an error that only another deployment avoids,
-a wait longer than a minute, and any error after a provider ran the request. Examples of the last
-are `upstream_outcome_unknown` and a `request_timeout` while generation continues. A
-response that a retry can pass, although its status is one that clients do not retry, has
-`X-Should-Retry: true`. The OpenAI and Anthropic SDKs read both headers, and E2EE responses carry
-them too.
+apart for requests refused together.
+
+`X-Should-Retry` says what a retry would do:
+
+- `false` when a retry cannot pass or could run the request twice. These are a `424`, an error that
+  only another deployment avoids, a wait longer than a minute, and any error after a provider ran
+  the request, such as `upstream_outcome_unknown` and a `request_timeout` while generation
+  continues.
+- `true` when a retry can pass, although the status is one that clients do not retry.
+
+The OpenAI and Anthropic SDKs read both headers, and E2EE responses carry them too.

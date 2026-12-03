@@ -4,7 +4,7 @@ description: Let a model call your functions, or use web tools that the provider
 icon: Wrench
 ---
 
-A request can give the model two kinds of tools:
+A request can give the model three kinds of tools:
 
 - **Your tools** run in your application. `function` tools work on both endpoints and every
   provider. `custom` tools take free-form text input and work on Responses[^custom]. Some models
@@ -233,12 +233,11 @@ With `"execution": "client"`, your app runs the search. Give the tool a `descrip
 | `google_maps`           | Responses[^google-tools]             |
 
 [Compare providers](/docs/providers) shows which providers run each tool, and the
-[catalog](https://stogas.ai/catalog) lists the hosted tools of each route. A request that lists a
-hosted tool goes only to deployments that run it, even when `tool_choice` lets the model call no
-tool. When no deployment for the request runs a tool, the gateway returns `400` with
-`unsupported_tool`. For example, when only one of a provider's deployments of a model runs
-`web_fetch`, a request for that provider and model with `web_fetch` goes to that deployment and
-never to the others.
+[catalog](https://stogas.ai/catalog) lists the hosted tools of each route.
+
+A request that lists a hosted tool goes only to deployments that run it, even when `tool_choice`
+lets the model call no tool. When no deployment for the request runs the tool, the gateway returns
+`400` with `unsupported_tool`.
 
 ```jsonc title="Responses"
 {
@@ -256,12 +255,15 @@ unknown version. Each provider's page lists its prices and versions.
 
 On Responses, a reply returns each hosted call as a `web_search_call`, `web_fetch_call`,
 `file_search_call` or `code_interpreter_call` item, or as a hosted shell's `shell_call` and
-`shell_call_output`. Send these items back in `input` with the rest of the reply. Each
-deployment gets only the calls that it can read: calls of a tool that its route runs, in the form
-that its provider returns them[^replay]. The gateway leaves the other calls out and keeps the rest
-of the conversation, so a conversation can move to another model. An `image_generation_call` is
-different: OpenAI reads its image from a stored response, so a request that sends one back goes
-only to [OpenAI's models](/docs/providers/openai#image-generation).
+`shell_call_output`. Send these items back in `input` with the rest of the reply.
+
+Each deployment gets only the calls that it can read: calls of a tool that its route runs, in the
+form that its provider returns them[^replay]. The gateway leaves the other calls out and keeps the
+rest of the conversation, so a conversation can move to another model.
+
+An `image_generation_call` is different. OpenAI reads its image from a stored response, so a
+request that sends one back goes only to
+[OpenAI's models](/docs/providers/openai#image-generation).
 
 ### Domain filters
 
@@ -293,15 +295,15 @@ only to [OpenAI's models](/docs/providers/openai#image-generation).
 
 ### Data handling of hosted tools
 
-A hosted tool can send request content to services other than the model. A search or a fetch
-can run in a place that the provider does not name, and a fetched site's owner can keep the URLs
-that the tool fetches.
-Your [routing policies](/docs/policies/routing) read a deployment's [data
-handling](/docs/policies/routing-fields#data-handling) joined with that of each hosted tool that
-the request lets the model call. The catalog shows each tool's data handling with its route. For
-example, this filter keeps only deployments that process content in the US. A request that lets
-the model call a `web_search` whose processing location is unknown then goes to none of that
-route's deployments:
+A hosted tool can send request content to services other than the model. A search or a fetch can
+run in a place that the provider does not name, and a fetched site's owner can keep the URLs that
+the tool fetches.
+
+Your [routing policies](/docs/policies/routing) read a deployment's
+[data handling](/docs/policies/routing-fields#data-handling) joined with that of each hosted tool
+that the request lets the model call. The catalog shows each tool's data handling with its route.
+This filter keeps only deployments that process content in the US, so a request that lets the model
+call a `web_search` whose processing location is unknown goes to none of that route's deployments:
 
 ```json title="policy.json"
 {
@@ -311,14 +313,18 @@ route's deployments:
 }
 ```
 
-`tool_choice: "none"` lets the model call no tool, and an `allowed_tools` choice only the tools that
-it lists, so the other tools' data handling does not count. A tool still counts when the input
-approves its call or sends back its call without a result, such as an
-[`mcp` call](#your-data-and-the-server) or a search that a reply left unfinished, because the
-provider runs that call before the model writes. A
-[container](/docs/providers/openai#code-interpreter-and-hosted-shells) still counts when the request
-mounts files or skills in it. `request.hostedTools` lists the hosted tools that count, and every
-`mcp`, `code_interpreter` and `shell` tool, so a policy can also refuse a tool by name:
+A tool counts when the request lets the model call it:
+
+- `tool_choice: "none"` lets the model call no tool, and an `allowed_tools` choice only the tools
+  that it lists, so the other tools' data handling does not count.
+- A tool still counts when the input approves its call or sends back its call without a result,
+  such as an [`mcp` call](#your-data-and-the-server) or a search that a reply left unfinished,
+  because the provider runs that call before the model writes.
+- A [container](/docs/providers/openai#code-interpreter-and-hosted-shells) still counts when the
+  request mounts files or skills in it.
+
+`request.hostedTools` lists the hosted tools that count, and every `mcp`, `code_interpreter` and
+`shell` tool, so a policy can also refuse a tool by name:
 
 ```json title="policy.json"
 {

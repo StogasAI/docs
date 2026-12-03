@@ -38,19 +38,23 @@ ML-KEM key.
 ### Encrypt the request
 
 The gateway encrypts the request to that key with ML-KEM-768 and ChaCha20-Poly1305. The instance
-encrypts its response, including usage, with a fresh key. The gateway accepts only authenticated
-output and usage. The call's entry in the request record's
-[`provider_attempts`](/docs/request-records#provider-attempts) names the instance in
-`provider_instance_id`, the SHA-256 of that key in `provider_encryption_key_sha256`, and the
-measurement that the instance matched in `provider_measurement_sha256`: the SHA-256 of the 240
-bytes of `mrtd` and `rtmr0` to `rtmr3`, in that order, of one entry in Chutes'
-[published measurements](https://api.chutes.ai/servers/tdx/measurements).
+encrypts its response, including usage, with a fresh key, and the gateway accepts only
+authenticated output and usage.
 
 </Step>
 </Steps>
 
 If no verified instance is available, the request fails. A TEE deployment never falls back to
 plaintext.
+
+The call's entry in the request record's
+[`provider_attempts`](/docs/request-records#provider-attempts) names what the gateway checked:
+
+| Field                            | Value                                                                                                                                                                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `provider_instance_id`           | The instance                                                                                                                                                                                                              |
+| `provider_encryption_key_sha256` | The SHA-256 of the instance's ML-KEM key                                                                                                                                                                                  |
+| `provider_measurement_sha256`    | The measurement that the instance matched: the SHA-256 of the 240 bytes of `mrtd` and `rtmr0` to `rtmr3`, in that order, of one entry in Chutes' [published measurements](https://api.chutes.ai/servers/tdx/measurements) |
 
 - Chutes' relay sees the model and instance, timing, sizes and usage.
 - The Chutes API key and that metadata travel only under the outer TLS connection, which prefers
@@ -69,12 +73,13 @@ depending on the GPU generation, and Chutes' evidence does not cover the switche
 ## Standard models
 
 Chutes' terms call some of its models Standard models. They do not run in a Chutes TEE, so the
-gateway sends their requests without end-to-end encryption. The requests go to Chutes'
-OpenAI-compatible API at `https://llm.chutes.ai/v1/chat/completions` over post-quantum TLS, with
-the same API key. Chutes forwards each request to inference platforms that it does not name, and
-their staff and systems can access content while they process it. Their IDs contain
-`-unknown-hosted`, such as `chutes-glm-5.2-unknown-hosted`, because
-[hosting](/docs/policies/routing-fields#companies) is `unknown`.
+gateway sends their requests without end-to-end encryption, to Chutes' OpenAI-compatible API at
+`https://llm.chutes.ai/v1/chat/completions` over post-quantum TLS, with the same API key.
+
+Chutes forwards each request to inference platforms that it does not name, and their staff and
+systems can access content while they process it. [Hosting](/docs/policies/routing-fields#companies)
+is therefore `unknown`, and the IDs of these deployments contain `-unknown-hosted`, such as
+`chutes-glm-5.2-unknown-hosted`.
 
 These fields differ between TEE and Standard deployments:
 
