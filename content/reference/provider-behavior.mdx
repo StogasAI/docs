@@ -102,6 +102,49 @@ of settings works for every model and a fallback never fails over one of them.
   values its model accepts.
 - `stop_sequences` is another name for `stop` on Chat Completions.
 
+## See what the provider receives
+
+Send `Stogas-Dry-Run: ?1` to get the body that each provider call of a request would send, without
+calling a provider:
+
+```bash
+curl https://api.stogas.ai/v1/chat/completions \
+  -H "Authorization: Bearer $STOGAS_API_KEY" \
+  -H "Stogas-Dry-Run: ?1" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "gpt-5.6-sol", "messages": [{"role": "user", "content": "Name three rivers."}]}'
+```
+
+```json title="Response"
+{
+	"object": "dry_run",
+	"calls": [
+		{
+			"deployment": "openai-gpt-5.6-sol",
+			"provider": "openai",
+			"byok": "019a3a6b-8c1d-7e2f-9a3b-4c5d6e7f8a9b",
+			"body": {
+				"model": "gpt-5.6-sol",
+				"service_tier": "default",
+				"store": false,
+				"messages": [{ "role": "user", "content": "Name three rivers." }]
+			}
+		}
+	]
+}
+```
+
+- `calls` lists the deployments in the order that the gateway would try them if each call failed.
+  Each body is what the provider would receive after your policies, redaction and the conversion to
+  the provider's format. A deployment that the gateway would skip has an `error` instead.
+- `byok` names your credential, and is `null` for a Stogas-managed one.
+- `headers` lists the headers that the request itself adds, such as `anthropic-beta`. The headers
+  that sign in to the provider and the provider's address depend on your credential and are never
+  shown.
+- A dry run places no hold, costs nothing, doesn't count toward your [limits](/docs/policies/limits)
+  and leaves no request record. An [encrypted policy or credential](/docs/customer-encryption) still
+  needs its key in `encryption_keys`.
+
 ## Conversation state
 
 The gateway keeps no conversation state, so each request must contain the whole conversation. Every
