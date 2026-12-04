@@ -183,8 +183,8 @@ When a request names no model, the criteria choose the model:
 
 ### Random order
 
-`random()` as the last criterion puts deployments in a random order, which spreads requests evenly.
-`random(weight)` gives each deployment a chance to come first in proportion to an integer weight:
+`random()` as the last criterion spreads requests evenly across deployments. `random(weight)` gives
+each deployment a share of first places in proportion to an integer weight:
 
 ```json title="Azure three times as often as each other provider"
 {
@@ -197,7 +197,16 @@ When a request names no model, the criteria choose the model:
 With one Azure and one OpenAI deployment, Azure comes first in about three of four requests, and
 the other deployment is its fallback.
 
-- Each deployment draws once, so its number of credentials does not change its chance.
+The order follows the request, so the same request always gets the same order. The gateway hashes
+the request's `prompt_cache_key`, or else its [session](/docs/request-records#sessions) ID, or else
+the whole request body, with each deployment's ID.
+
+- Requests with the same `prompt_cache_key` or session reach the same deployment first, so a
+  conversation keeps its provider's prompt cache. Send one of them on every turn to keep a
+  conversation together.
+- Requests without either spread by weight, and requests with the same body get the same order.
+- Every gateway computes the same order without shared state.
+- A deployment's share does not depend on how many credentials reach it.
 - A weight below 1 puts the deployment after the others.
 - `random` takes no `direction`, and filters and rule conditions cannot use it.
 - Criteria before `random()` come first:
@@ -205,8 +214,8 @@ the other deployment is its fallback.
   deployments in random order, then the others in random order.
 - No two deployments tie after `random()`, so criteria after it, from other policies, change
   nothing.
-- Requests that alternate between providers do not share a provider's prompt cache.
-- Each gateway draws on its own, without shared state.
+- A [routing simulation](/docs/policies/editing#simulate-routing) has no request, so it lists
+  deployments by weight, the heaviest first.
 - To spread requests across your credentials for one provider instead, give the key a
   [balanced credential list](/docs/byok#balance-credentials).
 
