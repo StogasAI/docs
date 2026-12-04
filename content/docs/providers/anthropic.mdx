@@ -183,8 +183,9 @@ Some Claude models can write a short update before a tool call during long work.
 ## Tools
 
 - A request can use `web_search` or `web_fetch`, not both, beside [remote MCP servers](#remote-mcp-servers).
-- `web_search` runs as `web_search_20250305` and `web_fetch` as `web_fetch_20250910`. You can also
-  name either version. A request that names another version gets a 400 error.
+- `web_search` and `web_fetch` run as Anthropic's basic versions. Name a dated version in `type` to
+  run that version. A version that the gateway does not take returns a 400 error that lists the
+  versions it takes.
 - `web_search` searches only the live web, so `external_web_access` must be `true` or left out.
   Codex sends `false` unless you set `web_search = "live"`.
 - Claude reads an earlier `web_search_call` only with the `encrypted_content` of each of its
@@ -198,6 +199,38 @@ Some Claude models can write a short update before a tool call during long work.
   requests changes the start of the prompt, so Claude reads less of it from its cache.
 - Claude gets each tool of a [namespace](/docs/model-tools#group-tools-in-namespaces) as a
   function, so a call in `input` must name a tool that `tools` declares in its namespace.
+
+### Web tools that Claude's code calls
+
+```jsonc title="Responses"
+{
+	"model": "claude-sonnet-5-5",
+	"input": "Which plan on https://example.com/pricing costs least?",
+	"tools": [
+		{
+			"type": "web_fetch_20260209", // Claude's code can call this version.
+			"max_uses": 2
+			// "allowed_callers": ["direct"] runs the version without code.
+		}
+	]
+}
+```
+
+Some dated versions of `web_search` and `web_fetch` let Claude write code that calls the tool and
+filters its results, which Anthropic calls
+[dynamic filtering](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool).
+Anthropic runs that code in its code execution container.
+
+- The request goes only to deployments whose catalog entry lists the `code_interpreter` hosted tool
+  beside the web tool.
+- `request.hostedTools` lists `code_interpreter` beside the web tool, and the request's
+  [data handling](/docs/model-tools#data-handling-of-hosted-tools) includes the container's.
+- `allowed_callers: ["direct"]` lets only Claude call the tool, so no code runs and
+  `code_interpreter` does not count.
+- A basic version takes no code caller in `allowed_callers`.
+- The response has a `container`, a `code_interpreter_call` item for the code, and a `tool_caller`
+  on each call that the code made. Send the items back unchanged.
+- Code execution as a tool of its own and `container` in a request return a 400 error.
 
 ### Remote MCP servers
 
