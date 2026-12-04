@@ -1,13 +1,13 @@
 ---
 title: Access and expiration
-description: Enable or disable a scope, expire access, allow and deny requests by the time of the week, client networks and countries, or require connection modes.
+description: Enable or disable a scope, expire access, allow and deny requests by the time of the week, client networks and countries, or require connection modes and key exchanges.
 icon: CalendarClock
 ---
 
 Every resource that applies to a request must be enabled and unexpired. Enabled state and
-expiration are settings of the resource. Weekly periods, networks, countries and connection modes
-are in its policy, under `access.schedule`, `access.networks`, `access.countries` and
-`access.transports`.
+expiration are settings of the resource. Weekly periods, networks, countries, connection modes and
+key exchanges are in its policy, under `access.schedule`, `access.networks`, `access.countries`,
+`access.transports` and `access.keyExchanges`.
 
 ## Enable or disable access
 
@@ -305,6 +305,38 @@ policy sets `access.transports`. To replace them without a restriction, set an e
 Modes in a [conditional rule](/docs/policies/rules#conditional-rules) or a credential's policy
 block only the deployments and credentials it applies to. The gateway tries the others, and fails
 with `transport_denied` when none remain.
+
+## Key exchanges
+
+This policy refuses requests whose key exchange a quantum computer could break:
+
+```json title="policy.json"
+{
+	"access": {
+		"keyExchanges": { "deny": ["x25519", "secp256r1", "secp384r1"] }
+	}
+}
+```
+
+| Key exchange                                                | Requests                                                                          |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `x25519mlkem768`, `secp256r1mlkem768`, `secp384r1mlkem1024` | TLS with a hybrid post-quantum key exchange.                                      |
+| `x25519`, `secp256r1`, `secp384r1`                          | Ordinary HTTPS from a client without a hybrid post-quantum key exchange.          |
+| `x-wing`, `x-wing-frodokem-1344`                            | E2EE, by the [key exchange](/docs/connection-modes#key-exchanges) of its session. |
+
+`allow` and `deny` work as they do for [connection modes](#connection-modes), and lists from
+several policies [combine the same way](#how-connection-modes-combine).
+
+- A refused request fails with `403 key_exchange_denied` before it reaches a provider, and the
+  message names the key exchange that the gateway saw.
+- An `allow` list also refuses the key exchanges of later releases until you add them. To retire
+  one key exchange for your organization, add it to `deny`.
+- Attested TLS always uses `secp384r1mlkem1024`, so an `allow` list without it refuses every
+  attested TLS request.
+- An E2EE request has the key exchange of its session, whichever one the HTTPS connection around
+  it used.
+- [Request history](/docs/analytics) shows the key exchange of each request, so you can find the
+  clients that still use one before you deny it.
 
 ## Timestamps and time zones
 

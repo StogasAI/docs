@@ -7,12 +7,12 @@ icon: Split
 Settings at the top level of a policy apply to every request. Put settings in a named rule under
 `rules` to change that:
 
-| Rule            | Field               | Settings apply                                              |
-| --------------- | ------------------- | ----------------------------------------------------------- |
-| Conditional     | `when`              | Only to requests and deployments that match a condition     |
-| With exclusions | `exclude`           | To every key except the ones that the rule lists            |
-| Default         | `"mode": "default"` | Only when no other policy requires the same kind of setting |
-| Report          | `"mode": "report"`  | Never. The request record names the rule instead            |
+| Rule            | Field                  | Settings apply                                              |
+| --------------- | ---------------------- | ----------------------------------------------------------- |
+| Conditional     | `when`                 | Only to requests and deployments that match a condition     |
+| With exclusions | `exclude`              | To every key except the ones that the rule lists            |
+| Default         | `"mode": "default"`    | Only when no other policy requires the same kind of setting |
+| Report-only     | `"mode": "reportOnly"` | Never. The request record names the rule instead            |
 
 ```json title="Organization policy"
 {
@@ -135,7 +135,7 @@ replace defaults of the same kind:
 
 | Kind               | Includes                                                            |
 | ------------------ | ------------------------------------------------------------------- |
-| Each access field  | `schedule`, `networks`, `countries` or `transports`                 |
+| Each access field  | `schedule`, `networks`, `countries`, `transports` or `keyExchanges` |
 | Each input field   | `asciiOnly` or `mediaTypes`                                         |
 | Each timeout       | `totalSeconds` or `outputIdleSeconds`                               |
 | Each routing field | One field, except `sort`, whose criteria add up                     |
@@ -169,6 +169,7 @@ another policy:
 | Networks                | `"access": { "networks": { "deny": [] } }`     |
 | Countries               | `"access": { "countries": { "deny": [] } }`    |
 | Connection modes        | `"access": { "transports": { "deny": [] } }`   |
+| Key exchanges           | `"access": { "keyExchanges": { "deny": [] } }` |
 | Each timeout            | `3600`                                         |
 | Routing filter          | `"filter": "true"`                             |
 | Each catalog ID list    | `"providers": { "deny": [] }`, or another kind |
@@ -181,26 +182,26 @@ another policy:
 | Prompt caching          | `"promptCaching": "off"`                       |
 | Classification          | `"classification": []`                         |
 
-## Report rules
+## Report-only rules
 
 ```json title="Organization policy"
 {
 	"rules": {
 		"eu_only": {
-			"mode": "report",
+			"mode": "reportOnly",
 			"access": { "countries": { "allow": ["DE", "FR", "NL"] } }
 		}
 	}
 }
 ```
 
-A rule with `"mode": "report"` changes no request. When its settings would have refused a request,
-the [request record](/docs/request-records) lists the rule in `report_refusals`, with the code of
+A rule with `"mode": "reportOnly"` changes no request. When its settings would have refused a request,
+the [request record](/docs/request-records) lists the rule in `report_only_refusals`, with the code of
 the error that its settings would have caused:
 
 ```json title="Request record"
 {
-	"report_refusals": [
+	"report_only_refusals": [
 		{
 			"scope": "organization",
 			"id": "019cadd2-42e0-7534-9c4f-8b78b86a3daf",
@@ -211,11 +212,11 @@ the error that its settings would have caused:
 }
 ```
 
-Filter [Analytics](/docs/analytics#filters) by `report_rule:eu_only` to see the requests that the rule
-would refuse, or group by report rule to compare rules. When the rule refuses only the requests that
+Filter [Analytics](/docs/analytics#filters) by `report_only:eu_only` to see the requests that the rule
+would refuse, or group by report-only rule to compare rules. When the rule refuses only the requests that
 you expect, remove `mode` to require it.
 
-- A report rule can set only `access`, `routing.filter`, `routing.authors`, `routing.models`,
+- A report-only rule can set only `access`, `routing.filter`, `routing.authors`, `routing.models`,
   `routing.deployments`, `routing.routes` and `routing.providers`. Other settings change how a
   request runs rather than whether it runs, and limits refuse only with the counts of required
   limits.
@@ -223,9 +224,10 @@ you expect, remove `mode` to require it.
   credential that could serve the request. A rule that would only move the request to another
   deployment is not listed.
 - A condition that is undecided or fails lists the rule with the code that the condition would have
-  caused. A report rule's expressions have a work [bound](/docs/policies/expressions#bounds) of
-  their own, so they never fail a request.
-- A record lists at most 32 report rules, and requests that the gateway rejected before routing list
+  caused.
+- Report-only rules share a work [bound](/docs/policies/expressions#bounds) of their own, so they
+  never fail a request. A rule that would pass it lists with `policy_work_limit_exceeded`.
+- A record lists at most 32 report-only rules, and requests that the gateway rejected before routing list
   none.
 
 ## What rules can contain
@@ -234,8 +236,8 @@ you expect, remove `mode` to require it.
   contain other rules, `delegation` or `encryption`.
 - A rule can set `routing.sort` only with `"mode": "default"` and no `when`. See
   [Orders from several policies](/docs/policies/routing#orders-from-several-policies).
-- A rule with `"mode": "report"` can set only access settings, the routing filter and the lists of
-  catalog IDs. See [Report rules](#report-rules).
+- A rule with `"mode": "reportOnly"` can set only access settings, the routing filter and the lists of
+  catalog IDs. See [Report-only rules](#report-only-rules).
 - A rule that sets `routing.fallbacks` or `timeouts.totalSeconds` can read only `request` fields,
   because one fallback count and one total wait apply to the whole request.
 - Rules have no order. A name identifies a rule and its limits. Names use 1–48 lowercase letters,
