@@ -41,8 +41,8 @@ CDN or proxy, but the inner encryption ends inside the verified gateway.
   metadata.
 - Records are binary, so bodies are not base64-encoded. Responses stream as they arrive. Browser
   uploads are encrypted in full before they are sent, because of Fetch limits.
-- Session setup uses X-Wing HPKE (X25519 and ML-KEM-768), bound to the gateway's evidence, and can
-  add [FrodoKEM](#key-exchanges). After that, a Double Ratchet mixes in fresh X25519 and ML-KEM-768
+- Session setup uses HPKE with P-384 and ML-KEM-1024, bound to the gateway's evidence, and can add
+  [FrodoKEM](#key-exchanges). After that, a Double Ratchet mixes in fresh P-384 and ML-KEM-1024
   secrets as traffic flows in both directions.
 - Every record uses its own AES-256-GCM key, which is deleted after use.
 - The first record in each direction has a fixed-size encrypted header that hides the ratchet
@@ -56,7 +56,7 @@ CDN or proxy, but the inner encryption ends inside the verified gateway.
 | Where encryption ends        | TLS ends at the verified gateway                            | E2EE ends at the verified gateway, inside ordinary HTTPS                                     |
 | What a network observer sees | Addresses, timing and encrypted traffic sizes               | The same. An HTTPS terminator also sees outer HTTP requests, session IDs and request numbers |
 | Credentials and content      | Encrypted by TLS                                            | Encrypted inside the HTTPS body, including the API key and inner HTTP headers                |
-| New key material             | Key updates derive from current secrets                     | Fresh X25519 and ML-KEM secrets as traffic flows in both directions                          |
+| New key material             | Key updates derive from current secrets                     | Fresh P-384 and ML-KEM secrets as traffic flows in both directions                           |
 | Setup cost                   | Fresh attestation per connection, then ordinary TLS records | Fresh attestation per session, plus record framing and encryption inside HTTPS               |
 
 After a key leaks, TLS recovers only on a new verified connection. E2EE recovers once the attacker
@@ -65,14 +65,14 @@ loses access, as later exchanges add fresh secrets, provided those exchanges arr
 ## Key exchanges
 
 ```console
-stogas serve --security e2ee --key-exchange x-wing-frodokem-1344
+stogas serve --security e2ee --key-exchange mlkem1024-p384-frodokem-1344
 ```
 
-| Name                   | Mode         | Default | Algorithms                           |
-| ---------------------- | ------------ | ------- | ------------------------------------ |
-| `secp384r1mlkem1024`   | Attested TLS | Yes     | P-384 and ML-KEM-1024                |
-| `x-wing`               | E2EE         | Yes     | X25519 and ML-KEM-768                |
-| `x-wing-frodokem-1344` | E2EE         | No      | X25519, ML-KEM-768 and FrodoKEM-1344 |
+| Name                           | Mode         | Default | Algorithms                           |
+| ------------------------------ | ------------ | ------- | ------------------------------------ |
+| `secp384r1mlkem1024`           | Attested TLS | Yes     | P-384 and ML-KEM-1024                |
+| `mlkem1024-p384`               | E2EE         | Yes     | P-384 and ML-KEM-1024                |
+| `mlkem1024-p384-frodokem-1344` | E2EE         | No      | P-384, ML-KEM-1024 and FrodoKEM-1344 |
 
 Each connection or session uses the key exchange that its transport names, and the name is part of
 every key that the exchange produces. The SDK does not fall back to another key exchange. If the
@@ -82,7 +82,7 @@ A later SDK release can change a mode's default. Set `key_exchange` to keep a tr
 key exchange across releases.
 
 FrodoKEM does not use the structured lattices that ML-KEM depends on. With
-`x-wing-frodokem-1344`, a session stays secret while any one of its three algorithms holds. Each
+`mlkem1024-p384-frodokem-1344`, a session stays secret while any one of its three algorithms holds. Each
 session setup sends 43 KB more, which takes 1.3 seconds on a 256 kbit/s connection.
 
 ## Sessions

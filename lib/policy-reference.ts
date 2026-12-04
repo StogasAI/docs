@@ -62,6 +62,10 @@ const documentFields = {
 		description: 'Require ASCII-only prompt text before redaction.',
 		href: '/docs/pii-redaction#ascii-only-input'
 	},
+	output: {
+		description: 'Pad replies so that their sizes do not show the length of a token or an answer.',
+		href: '/docs/policies/padding'
+	},
 	plugins: {
 		description: 'Extract or redact request text, and export request JSON to your own webhook.',
 		href: '/docs/policies#plugins'
