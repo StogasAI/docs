@@ -631,8 +631,9 @@ stream until the provider ends it, so `ttft_ms` then comes near the end of the c
 ### Tool calls
 
 `performance.tool_calls` lists the tool calls in the response, in output order.
-`performance.answered_calls` lists the calls whose results the request sent. A function, custom tool
-or MCP call has the tool's `name`. Records keep no tool arguments or results.
+`performance.answered_calls` lists the IDs of the calls whose results the request sent. A function,
+custom tool or MCP call has the tool's `name`, and a call that your app answers has its `call_id`.
+Records keep no tool arguments or results.
 
 | `type`                                                                           | Who runs it                                                                                                                |
 | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -647,21 +648,17 @@ or MCP call has the tool's `name`. Records keep no tool arguments or results.
 
 For a call that your app runs, `latency_ms` is the time the model took to write the call. Your
 app's time with it runs from the end of the request until a later request sends its result, and
-that request lists the same hash in `answered_calls`.
+that request lists the same ID in `answered_calls`.
 
-Those hashes come from the results in the latest turn of the input, by the call ID that each result
+Those IDs come from the results in the latest turn of the input, by the call ID that each result
 names, and from `mcp_approval_response` items, by the ID of the approval request. A turn ends at an
 assistant message or reasoning item, and at a message that your app adds after results.
 
-A record keeps the first 32 calls of a response and the last 32 results of a request. To find the
-hash of a call ID:
-
-```sh
-printf %s call_1 | sha256sum | cut -c1-16
-```
-
-This prints `74196fe72e4cdc13`. The analytics filter `tool_call:` takes a call ID or its hash and
-finds both the request that made the call and the one that sent its result.
+A record keeps the first 32 calls of a response and the last 32 results of a request. It keeps the
+first 128 characters of a name and the first 40 of a call ID, and writes `?` for each character
+outside printable ASCII and for each quotation mark and backslash. The analytics filter
+`tool_call:` takes a whole call ID and finds both the request that made the call and the one that
+sent its result.
 
 ## Plugin metrics
 

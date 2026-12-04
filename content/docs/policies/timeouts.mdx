@@ -58,8 +58,9 @@ field, and permitted [request policies](/docs/policies/request-policies) can set
 ## When a timeout expires
 
 On your own [BYOK](/docs/byok) credential, the gateway stops a call that sends no useful output
-within `outputIdleSeconds` when a [retry or a fallback](/docs/policies/routing#retries-and-fallbacks)
-can follow it, and makes the next call within `totalSeconds`:
+within `outputIdleSeconds` of its start. A [retry or a fallback](/docs/policies/routing#retries-and-fallbacks)
+follows when one is left, within `totalSeconds`, and otherwise the request ends with
+`output_timeout`:
 
 ```json title="Give each call 30 seconds to start its output, then try the next candidate"
 {
@@ -70,12 +71,12 @@ can follow it, and makes the next call within `totalSeconds`:
 
 You receive nothing from the stopped call. It is one of the request's
 [provider attempts](/docs/request-records), with the status `timeout`, and your provider can bill
-your credential for the work that it did before the stop. An error that reports it has the code
-`output_timeout`.
+your credential for the work that it did before the stop.
 
-Every other timeout ends the response with `request_timeout`: HTTP 504 before the response starts,
-or an error event in a stream that has started. The gateway does not retry or try another
-deployment then. A provider's own `408` or `504` response is a failed call, which a retry or a
+Every other timeout ends the response with `request_timeout`: `totalSeconds`, and
+`outputIdleSeconds` once the response has started or on a Stogas-managed credential. That is HTTP
+504 before the response starts, or an error event in a stream that has started, and no retry or
+fallback follows it. A provider's own `408` or `504` response is a failed call, which a retry or a
 fallback follows as your [routing policy](/docs/policies/routing#retries-and-fallbacks) allows.
 
 A `request_timeout` ends only your wait. Once the gateway has called the provider, the provider
