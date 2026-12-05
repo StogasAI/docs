@@ -37,12 +37,13 @@ shutdown. In async native applications, start and close it away from the event l
 | `proxy`           |         | A [proxy](#connect-through-a-proxy-or-tor) for every connection, as `socks5h://host:port` or `http://host:port`                        |
 | `onion`           | `false` | `true` reaches Stogas at its [onion address](#connect-through-a-proxy-or-tor) through `proxy`                                          |
 | `encryption_keys` |         | Your [organization keys](/docs/customer-encryption#send-the-key-with-a-request) by label, sent with each request that sends none       |
+| `requirements`    |         | [Requirements of your own](#add-your-own-requirements) that every gateway must meet                                                    |
 
 Each language spells the names its own way, such as `MaxConnections` in Go and .NET and
 `maxConnections` in Swift. [`stogas serve`](/docs/cli#serve) takes them as flags.
 
-JavaScript always uses E2EE. Its `baseURL` ends in `/v1`, and these options replace `proxy` and
-`onion`:
+JavaScript always uses E2EE. Its `baseURL` ends in `/v1`, it takes `requirements` too, and these
+options replace `proxy` and `onion`:
 
 | Option       | Effect                                                                                                                                                        |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -70,6 +71,49 @@ method, such as `refresh_evidence()` in Python.
   A request to another path fails before your API key leaves your process.
 - The SDK refuses a query, apart from the two that the gateway ignores, which it leaves out: that of
   a model or catalog read, and the `beta=true` that Anthropic's SDKs add to a Messages request.
+
+## Add your own requirements
+
+```json
+{
+	"measurements": ["3f1c…"],
+	"platforms": [
+		{
+			"product": "Genoa",
+			"minimum_tcb": { "bootloader": 10, "tee": 0, "snp": 25, "microcode": 84 }
+		}
+	]
+}
+```
+
+The `requirements` option names what you require of a gateway's hardware report. A gateway must
+meet your requirements and those of the signed evidence, so yours can refuse a gateway that the
+evidence approves and never approve one that it refuses. A request to a gateway that fails them
+fails with `invalid_attestation` before your API key leaves your process.
+
+| Field                                  | Requires                                                                      |
+| -------------------------------------- | ----------------------------------------------------------------------------- |
+| `measurements`                         | A launch measurement in this list                                             |
+| `id_key_digests`, `author_key_digests` | A launch signing key in each list                                             |
+| `host_data`, `family_id`, `image_id`   | This exact value                                                              |
+| `minimum_guest_svn`                    | At least this guest version number                                            |
+| `guest_policy`                         | Guest policy bits in `require` set, bits in `forbid` clear, and `minimum_abi` |
+| `platforms`                            | A processor that one of these rules admits                                    |
+| `signers`                              | A report signed by `vcek` or `vlek`                                           |
+| `csp_ids`                              | A cloud provider in this list, for a report that names one                    |
+
+A rule in `platforms` names processors by `product`, by `cpuid_family`, `cpuid_model` and
+`cpuid_stepping`, or by `chip_ids`. It can set `minimum_tcb`, `minimum_launch_tcb`,
+`minimum_firmware_version`, and masks of platform information and mitigation bits. A rule refuses a
+processor that runs firmware it has not committed unless `permit_provisional_firmware` is `true`.
+
+Bytes are lowercase hexadecimal, and a mask is `0x` followed by 16 hexadecimal digits. An absent
+field or an empty list requires nothing. The SDK refuses `report_data` and `require_crl` with
+`invalid_requirements`, because it checks both on every connection.
+
+A list of measurements refuses every gateway of a release that the list does not name. Add a new
+release's measurement, which its [release manifest](/docs/reproducible-builds#rebuild-a-release)
+gives, before that release replaces the one you named.
 
 ## Connect through a proxy or Tor
 
@@ -137,7 +181,8 @@ change.
 | `invalid_evidence`          | The evidence is malformed, or a signature or transparency log entry does not verify.                                      |
 | `newer_format`              | The evidence, receipt or proof uses a newer format than this version reads. Update the SDK.                               |
 | `retired_format`            | The evidence, receipt or proof uses a format that this version no longer reads. Check it with an earlier version.         |
-| `invalid_attestation`       | The gateway's hardware attestation does not verify.                                                                       |
+| `invalid_attestation`       | The gateway's hardware attestation does not verify, or does not meet your [requirements](#add-your-own-requirements).     |
+| `invalid_requirements`      | Your [requirements](#add-your-own-requirements) are malformed, or set a value that the SDK checks on every connection.    |
 | `not_approved`              | The gateway's release, hardware or key is not in the signed evidence.                                                     |
 | `wrong_authority`           | The evidence belongs to another environment, such as staging.                                                             |
 | `key_rejected`              | The evidence's signing key is not active.                                                                                 |

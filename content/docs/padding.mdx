@@ -1,0 +1,78 @@
+---
+title: Padding
+description: Hide the length and the timing of tokens, answers and prompts from an observer of the network.
+icon: RulerDimensionLine
+---
+
+```json title="policy.json"
+{
+	"plugins": {
+		"padding": { "response": true, "providerRequest": true, "intervalMilliseconds": 200 }
+	}
+}
+```
+
+An encrypted connection hides the text of a request and of a reply, but not their sizes or the
+time of each write. A streamed reply sends each token in its own event, so the sizes and the
+timing of the encrypted events can show which words the model wrote. Padding is off by default.
+
+| Setting                | What it does                                                                |
+| ---------------------- | --------------------------------------------------------------------------- |
+| `response`             | Sends each reply, and each write of a stream, in blocks of 512 bytes        |
+| `providerRequest`      | Sends the body of each provider request in blocks of 512 bytes              |
+| `intervalMilliseconds` | Sends the events of a stream together once in each interval, 50 to 2,000 ms |
+
+Padding applies to streamed and buffered requests, over ordinary HTTPS and both
+[verified connection modes](/docs/connection-modes).
+
+## What the gateway sends
+
+- **To you, with `response`.** After the events of each write of a stream, one comment line of
+  spaces. After a JSON reply, spaces.
+- **To the provider, with `providerRequest`.** Spaces after the JSON body. They are outside the
+  prompt, so they add no tokens.
+- **To you, with `intervalMilliseconds`.** Nothing until the interval ends, then every event that
+  arrived in it in one write. An interval without an event sends nothing.
+
+OpenAI clients, SSE parsers and JSON parsers skip the padding. If you
+[parse SSE directly](/docs/streaming#parse-sse-directly), ignore lines that start with `:`.
+
+Padding changes no event and no JSON value. Token counts, prices, [receipts](/docs/receipts) and
+exports are those of the same request without padding.
+
+## What an observer still sees
+
+- The size of a reply and of a provider request to the nearest 512 bytes.
+- Which intervals of a stream held events, and so about how long the answer took.
+- Without an interval, the number of events in a stream and the time between them.
+- The size of the request that you send. Only the client can pad that request.
+- An error that the gateway returns before it reads your policies, such as `401` for an unknown
+  key, which is not padded.
+
+## What padding costs
+
+Padding adds no tokens and no charge. Each write of a stream takes at least 512 bytes on the
+network, and an interval delays each event by up to its length.
+
+The [request record](/docs/request-records#plugin-metrics) states the bytes that padding added:
+
+```json title="Request record"
+{
+	"plugins": {
+		"padding": { "response_bytes": 4608, "provider_request_bytes": 311 }
+	}
+}
+```
+
+The other sizes in a record are those of the content without padding. The analytics filter
+`padding_bytes>0` finds the requests that padding added bytes to.
+
+## How policies combine
+
+Each setting that any policy turns on applies, and the longest interval wins. A policy that sets
+`false` removes nothing, so a key cannot turn off the padding that its organization requires.
+
+- A permitted [request policy](/docs/policies/request-policies) can turn padding on for one
+  request. The permission is `plugins.padding`.
+- One reply answers the whole request. Credential policies, and rules whose condition reads more
+  than `request` fields, cannot set padding.
