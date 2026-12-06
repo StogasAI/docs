@@ -28,6 +28,15 @@ export default function Layout({ children }: LayoutProps<'/'>) {
 				{/* Native light/dark themes must not be recolored while the page loads. */}
 				<meta name="darkreader-lock" />
 				<meta name="color-scheme" content="dark light only" />
+				{/* The wordmark starts from the hue that the clock gives, so a page load continues its
+				    40-second cycle and a visit starts at a different hue each time. An inline script
+				    sets it before the first paint. */}
+				<script
+					dangerouslySetInnerHTML={{
+						__html:
+							"document.documentElement.style.setProperty('--holographic-clock',`${(((Date.now()-performance.now())%40000)/40000)*360}deg`)"
+					}}
+				/>
 			</head>
 			<body className="flex min-h-screen flex-col">
 				<DocsProvider>{children}</DocsProvider>
