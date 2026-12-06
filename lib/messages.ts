@@ -19,6 +19,7 @@ export const messages = {
 		'The playground sends real requests to {origin}, and inference is charged to your key.',
 	searchFailed: 'Search could not load. Check your connection and reload the page to try again.',
 	copyMarkdown: 'Copy Markdown',
+	askInPlayground: 'Ask in Playground',
 	copying: 'Copying…',
 	copied: 'Copied',
 	copyFailed: 'Copy failed — retry',

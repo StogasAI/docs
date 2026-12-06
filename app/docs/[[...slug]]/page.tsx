@@ -9,6 +9,7 @@ import {
 	apiSource
 } from '@/lib/source';
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from 'fumadocs-ui/layouts/docs/page';
+import { AskInPlayground } from '@/components/ask-in-playground';
 import { MarkdownCopyButton } from '@/components/markdown-copy-button';
 import { PageOutline } from '@/components/page-outline';
 import { TOC, TOCProvider } from 'fumadocs-ui/layouts/docs/page/slots/toc';
@@ -79,6 +80,8 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
 					jsonUrl={jsonUrl}
 					githubUrl={githubUrl}
 				/>
+				{/* The agent reads the dashboard API through its own tool, not through these pages. */}
+				{!isReference && <AskInPlayground path={page.url.replace(/^\/docs/, '') || '/'} />}
 			</div>
 			<DocsBody>
 				<MDX
