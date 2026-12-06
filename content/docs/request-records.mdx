@@ -217,8 +217,7 @@ Each `policy_versions` entry's `sha512` is the SHA-512 of the policy revision as
 canonical JSON without a final newline. An encrypted section is hashed as its ciphertext, and a
 policy with no settings is hashed as `{}`.
 
-A later edit gets a new revision and a new hash, so a record always names the exact policies that
-applied. We keep every version while your organization exists.
+We keep every version of a policy while your organization exists.
 
 A [request policy](/docs/policies/request-policies) is the last entry, with the scope `request`
 and `null` for `id` and `revision`. We store no copy of it, so keep it yourself when you need to
@@ -250,9 +249,8 @@ the file's settings. Formatting and key order in the file do not matter.
 [retry and fallback](/docs/policies/routing#retries-and-fallbacks), in call order. A candidate that
 the gateway refused before it called the provider has no entry.
 
-`provider_request_id` is the ID that the provider gave the call, also when it answered with an
-error, so you can ask the provider about the call. Some providers give none, and then the field is
-`null`.[^no-request-id]
+`provider_request_id` is the provider's ID for the call, also when it answered with an error. Some
+providers give none.[^no-request-id]
 
 `provider_attempts` and `gateway_error` record different failures:
 
@@ -411,7 +409,13 @@ identifiers such as `user`. It also leaves out a text value that is longer than 
 not printable ASCII, a list with more than 16 entries, and an integer above 9007199254740991 or
 below -9007199254740991.
 
-## Metadata
+## Labels
+
+Labels group requests and find them in Analytics. The gateway sends none of them to the provider,
+and [PII redaction](/docs/pii-redaction) does not scan them, so keep personal data out of them. A
+record of a rejected request has no metadata, session, agent or app.
+
+### Metadata
 
 Send a `metadata` object with a Chat Completions or Responses request to label it, for example by
 team or feature:
@@ -424,9 +428,9 @@ team or feature:
 }
 ```
 
-The record keeps the metadata. You can find these requests with the analytics filter
-[`metadata.team:support`](/docs/analytics#filters), compare the values of a key in
-[analytics groups](/docs/analytics#groups), and get it in downloads and exports.
+Find these requests with the analytics filter
+[`metadata.team:support`](/docs/analytics#filters), and compare the values of a key in
+[analytics groups](/docs/analytics#groups).
 
 A client that can add headers but not body fields, such as a coding agent, can send the same
 object as JSON in the `Stogas-Request-Metadata` header:
@@ -435,7 +439,7 @@ object as JSON in the `Stogas-Request-Metadata` header:
 Stogas-Request-Metadata: {"team": "support", "agent": "codex"}
 ```
 
-The record keeps the keys of both. A key in the body replaces the same key in the header, and the
+A key in the body replaces the same key in the header, and the
 limits below apply to the keys of both together.
 
 | Part       | Limit                                      |
@@ -447,11 +451,8 @@ limits below apply to the keys of both together.
 
 - The gateway rejects other metadata with `invalid_request`, as it does a header that is not a
   JSON object or that is sent twice.
-- The gateway never sends metadata to the provider. [PII redaction](/docs/pii-redaction) does not
-  scan it, so keep personal data out of it.
-- Rejection records have no metadata.
 
-## Sessions
+### Sessions
 
 Send a session ID to group the requests of one conversation or task, then find them with the
 analytics filter [`session:`](/docs/analytics#filters):
@@ -475,10 +476,8 @@ The gateway reads the first of these sources that has a value:
 
 - A session ID has up to 256 bytes of UTF-8 and no control characters, such as line breaks.
 - OpenCode sends `X-Session-Id` without any setup.
-- The gateway never sends the session ID to the provider, and PII redaction does not scan it.
-- Rejection records have no session ID.
 
-## Agents
+### Agents
 
 Name the agent that sends each request of a session, so the session page shows which agent made
 each call and Analytics can split spend by agent:
@@ -513,10 +512,8 @@ a session started, and [`agent:`](/docs/analytics#filters) and the agent breakdo
 - An agent or parent ID that equals the session ID names the main conversation.
 - OpenCode names only the parent of each child session, so the requests of a subagent's own
   subagents form a session named by that subagent's ID.
-- The gateway never sends the headers to the provider.
-- Rejection records have no agent.
 
-## Traces
+### Traces
 
 OpenTelemetry clients name the trace of each request in a
 [W3C `traceparent` header](https://www.w3.org/TR/trace-context/#traceparent-header):
@@ -532,10 +529,9 @@ the analytics filter [`trace:`](/docs/analytics#filters) finds the requests of a
   ID.
 - An [export in the trace format](/docs/export#send-traces-to-an-opentelemetry-receiver) adds the
   request to that trace as a child of your span.
-- The gateway never sends the header to the provider.
 - Records that count [repeated rejections](#grouped-rejections) have no trace ID.
 
-## Apps
+### Apps
 
 Send these headers to name the app that makes a request:
 
@@ -560,8 +556,6 @@ URL when a request has no title.
   repeated, and leaves the field empty.
 - To group requests by app without sending headers, give each app its own API key and group
   analytics by API key.
-- The gateway never sends the headers to the provider.
-- Rejection records have no app.
 
 ## Encryption keys
 
