@@ -8,22 +8,10 @@ import { apiShiki } from '@/lib/api-highlight';
 import { OpenAPIRequestBody } from './openapi-request-body';
 import { codeThemes } from '@/lib/highlight';
 import { OpenAPICodeBlock } from './openapi-code-block';
-import { useTranslations } from '@fuma-translate/react';
-import { messages } from '@/lib/messages';
 import { useStogasOrigin } from './stogas-link';
 import { useMemo } from 'react';
 
 const PRODUCTION = { api: 'https://api.stogas.ai', app: 'https://app.stogas.ai' };
-
-function PlaygroundEndpoint() {
-	const t = useTranslations();
-	const origin = useStogasOrigin('api');
-	return (
-		<p className="text-fd-muted-foreground mb-3 text-sm">
-			{t(messages.apiPlaygroundEndpoint, { variables: { origin } })}
-		</p>
-	);
-}
 
 /**
  * The document with the gateway and the dashboard of the page's own environment as its servers,
@@ -48,11 +36,10 @@ const options = {
 	generateTypeScriptDefinitions: false,
 	components: { CodeBlock: OpenAPICodeBlock, SchemaUI: Schema },
 	content: {
-		renderOperationLayout: (slots, { ctx }) => (
+		renderOperationLayout: (slots) => (
 			<div className="stogas-api-operation-layout">
 				<div className="stogas-api-operation-main">
 					{slots.header}
-					{ctx.playground?.enabled !== false && <PlaygroundEndpoint />}
 					{slots.apiPlayground}
 					{slots.description}
 					{slots.authSchemes}
