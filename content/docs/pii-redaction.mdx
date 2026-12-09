@@ -359,16 +359,31 @@ Done. li@contoso.com has the note.
 - A match that a stricter redaction replaces or restores counts for that redaction only.
 - The [redaction limits](#errors) still apply.
 
-### A redaction of the response holds the stream
+### A redaction of the response delays the stream
 
-A redaction that replaces or refuses in `response` changes the response after the model finishes,
-because a match can span two stream events. With `stream: true`:
+A redaction that replaces in `response` can decide a match only after it has read the text that
+follows, because a value can span two stream events. With `stream: true`:
 
-- Events arrive when the provider's stream ends. Until then the gateway sends
-  [keepalive comments](/docs/streaming).
-- A text that changed arrives in one delta. Its other deltas are empty.
-- A response that `refuse` matches is discarded. The request fails with `redaction_refused`, and
-  the provider's usage is charged.
+- The end of each text, up to 512 bytes, waits until more text follows it or the text ends. Text
+  leaves in steps of 128 bytes or more.
+- A [custom pattern](#custom-pattern) whose longest match is over 127 characters makes the wait
+  as long as that match, counted at 4 bytes for each character.
+- The text is the same as in a response without `stream`. A placeholder arrives whole in one
+  delta, so some deltas are empty.
+- Tool call arguments, JSON output and reasoning arrive when their output item or content block
+  ends. On Chat Completions they arrive when the stream ends, with every event after them.
+
+Three redactions hold every event until the provider's stream ends, and the gateway sends
+[keepalive comments](/docs/streaming) until then:
+
+| Redaction of `response`                                                            | Reason                                         |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `refuse`                                                                           | A refused response gives your client no text.  |
+| The `api_keys_and_secrets` preset                                                  | A secret has no length limit.                  |
+| A custom pattern with `*`, `+` or `{n,}`, or a longest match over 1,023 characters | The wait would be most or all of the response. |
+
+A response that `refuse` matches fails with `redaction_refused`, and the provider's usage is
+charged.
 
 Signed or encrypted reasoning, images, audio, citations and log probabilities stay as the provider
 wrote them. A request that asks for log probabilities fails with `400` while a redaction replaces
@@ -441,8 +456,8 @@ the budget, so a valid pattern can still exceed it. To fix a `413`, narrow the p
 text. Retry a `503` with backoff.
 
 These errors happen before the provider receives the request, and they are not charged. The one
-exception is a [response that a redaction refuses](#a-redaction-of-the-response-holds-the-stream). The gateway never
-sends a request without its required redaction.
+exception is a [response that a redaction refuses](#a-redaction-of-the-response-delays-the-stream).
+The gateway never sends a request without its required redaction.
 
 ## Check results
 
