@@ -329,8 +329,7 @@ itself.
 
 Credential policies, and rules whose `when` reads `author`, `model`, `deployment`, `route`,
 `provider` or `credential` fields, apply to the candidates that they match. They can set `retries`,
-which belongs to one candidate, but not `fallbacks` or `credentialFallbacks`, which belong to the
-whole request:
+which belongs to one candidate, but not `fallbacks`, which belongs to the whole request:
 
 ```json title="Retry Chutes TEE deployments up to three times"
 {
@@ -368,7 +367,26 @@ stay on one deployment and call its next credential:
   prompt beyond its context window.
 - A deployment's later credentials follow the other deployments, so a request with fallbacks left
   still calls them. A request with fewer candidates than its counts allow calls the ones it has.
-- The same policies that can set `fallbacks` can set it.
+- Every policy except a credential policy can set it.
+
+### Credential fallbacks for one provider
+
+```json title="Try every OpenAI account before another provider"
+{
+	"routing": { "fallbacks": 2 },
+	"rules": {
+		"openai_accounts": {
+			"when": "provider.id == 'openai'",
+			"routing": { "credentialFallbacks": 2 }
+		}
+	}
+}
+```
+
+A rule whose `when` reads `author`, `model`, `deployment`, `route` or `provider` fields sets
+`credentialFallbacks` for the deployments that it matches, and the other deployments keep the
+request's value. The condition cannot read `credential` fields, because the credentials of a
+deployment share one count.
 
 ### Everything together
 
