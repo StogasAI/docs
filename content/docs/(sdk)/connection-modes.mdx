@@ -42,8 +42,8 @@ CDN or proxy, but the inner encryption ends inside the verified gateway.
 - Records are binary, so bodies are not base64-encoded. Responses stream as they arrive. Browser
   uploads are encrypted in full before they are sent, because of Fetch limits.
 - Session setup uses HPKE with P-384 and ML-KEM-1024, bound to the gateway's evidence, and can add
-  [FrodoKEM](#key-exchanges). After that, a Double Ratchet mixes in fresh P-384 and ML-KEM-1024
-  secrets as traffic flows in both directions.
+  [FrodoKEM and X448](#key-exchanges). After that, a Double Ratchet mixes in fresh P-384 and
+  ML-KEM-1024 secrets as traffic flows in both directions.
 - Every record uses its own AES-256-GCM key, which is deleted after use.
 - The first record in each direction has a fixed-size encrypted header that hides the ratchet
   counters, public keys and key changes.
@@ -65,14 +65,14 @@ loses access, as later exchanges add fresh secrets, provided those exchanges arr
 ## Key exchanges
 
 ```console
-stogas serve --security e2ee --key-exchange mlkem1024-p384-frodokem-1344
+stogas serve --security e2ee --key-exchange mlkem1024-p384-frodokem-1344-x448
 ```
 
-| Name                           | Mode         | Default | Algorithms                           |
-| ------------------------------ | ------------ | ------- | ------------------------------------ |
-| `secp384r1mlkem1024`           | Attested TLS | Yes     | P-384 and ML-KEM-1024                |
-| `mlkem1024-p384`               | E2EE         | Yes     | P-384 and ML-KEM-1024                |
-| `mlkem1024-p384-frodokem-1344` | E2EE         | No      | P-384, ML-KEM-1024 and FrodoKEM-1344 |
+| Name                                | Mode         | Default | Algorithms                                 |
+| ----------------------------------- | ------------ | ------- | ------------------------------------------ |
+| `secp384r1mlkem1024`                | Attested TLS | Yes     | P-384 and ML-KEM-1024                      |
+| `mlkem1024-p384`                    | E2EE         | Yes     | P-384 and ML-KEM-1024                      |
+| `mlkem1024-p384-frodokem-1344-x448` | E2EE         | No      | P-384, ML-KEM-1024, FrodoKEM-1344 and X448 |
 
 Each connection or session uses the key exchange that its transport names, and the name is part of
 every key that the exchange produces. The SDK does not fall back to another key exchange. If the
@@ -81,9 +81,11 @@ gateway does not accept the one you chose, the request fails.
 A later SDK release can change a mode's default. Set `key_exchange` to keep a transport on one
 key exchange across releases.
 
-FrodoKEM does not use the structured lattices that ML-KEM depends on. With
-`mlkem1024-p384-frodokem-1344`, a session stays secret while any one of its three algorithms holds. Each
-session setup sends 43 KB more, which takes 1.3 seconds on a 256 kbit/s connection.
+`mlkem1024-p384-frodokem-1344-x448` adds a second exchange that uses no NIST design. FrodoKEM does
+not use the structured lattices that ML-KEM depends on, and X448 is a curve with other parameters
+and a larger field than P-384. A session stays secret while any one of the four algorithms holds.
+A quantum computer breaks both curves, and the session then stays secret while ML-KEM or FrodoKEM
+holds. Each session setup sends 43 KB more, which takes 1.3 seconds on a 256 kbit/s connection.
 
 ## Sessions
 
