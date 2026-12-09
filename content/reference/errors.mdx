@@ -226,8 +226,8 @@ Send the request again later. The gateway did not send these requests to a model
 The gateway retries and tries other deployments as your
 [routing policy](/docs/policies/routing#retries-and-fallbacks) allows. When one deployment was
 tried and failed, the response has its error. When the request fell back and every deployment
-failed, the error has the code `fallbacks_exhausted`, and `failures` lists the error and status that
-each deployment alone would have returned, in the order of the calls:
+failed, the error has the code `fallbacks_exhausted`, and `failures` lists the deployment, error and
+status of each one, in the order that the gateway tried them:
 
 ```json title="Every deployment failed"
 {
@@ -243,7 +243,8 @@ each deployment alone would have returned, in the order of the calls:
 				"type": "rate_limit_error",
 				"code": "upstream_rate_limit_error",
 				"param": null,
-				"provider": "openai"
+				"provider": "openai",
+				"deployment": "openai-gpt-5.6-sol"
 			},
 			{
 				"status": 400,
@@ -251,7 +252,8 @@ each deployment alone would have returned, in the order of the calls:
 				"type": "invalid_request_error",
 				"code": "context_length_exceeded",
 				"param": null,
-				"provider": "anthropic"
+				"provider": "anthropic",
+				"deployment": "anthropic-claude-sonnet-5-5"
 			}
 		]
 	}
@@ -265,10 +267,17 @@ The status, `type` and `Retry-After` come from one of the failures:
 - Otherwise the first deployment's error. An error that says a deployment no longer serves the
   model gives way to any other error.
 
-Each deployment counts with its last call, and a refusal by the gateway, such as a limit, counts
-like a call. A deployment that the gateway passes over while its provider's wait lasts counts with
-that provider error. When the chosen error is the gateway's own, such as `insufficient_balance`,
-the response has that error instead of `fallbacks_exhausted`.
+Each deployment counts with its last call, and a refusal by the gateway for one deployment, such as
+a limit of its credential, counts like a call. A deployment that the gateway passes over while its
+provider's wait lasts counts with that provider error.
+
+Two cases keep another code:
+
+- When every deployment failed with the same code, the error keeps that code, message and `type`
+  and adds `failures`. A client that acts on a code, such as `context_length_exceeded`, still
+  does.
+- When the gateway refuses the whole request, such as with `gateway_capacity_exceeded`, the
+  response has that error alone.
 
 A retry from your client is a new request, billed on its own. When a request ends with
 `upstream_outcome_unknown` or a provider's `5xx`, or your connection to the gateway drops, the model
@@ -287,4 +296,6 @@ apart for requests refused together.
   continues.
 - `true` when a retry can pass, although the status is one that clients do not retry.
 
-The OpenAI and Anthropic SDKs read both headers, and E2EE responses carry them too.
+The OpenAI and Anthropic SDKs read both headers, and E2EE responses carry them too. A client that
+does not read `X-Should-Retry` retries by status alone, so turn off its retries for a request that
+must not run twice.
