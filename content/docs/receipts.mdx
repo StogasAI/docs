@@ -109,28 +109,49 @@ without the header are not affected.
 
 ## Check which policies applied
 
-`policy_versions_sha512` is the SHA-512 of the RFC 8785 canonical JSON of the request record's
-[`policy_versions`](/docs/request-records#policy-hashes). Each entry there names a policy revision
-and the hash of its content, so the signature covers the exact policies that applied while the
-receipt stays small. To check it, hash the canonical form of that list and compare.
+```json
+[
+	{ "scope": "organization", "id": "0199c1f0-...", "sha512": "6dd1..." },
+	{ "scope": "key", "id": "0199c1f4-...", "sha512": "27c7..." }
+]
+```
+
+`policy_versions_sha512` is the SHA-512 of this list in RFC 8785 canonical JSON. The list has one
+entry for each of the request record's [`policy_versions`](/docs/request-records#policy-hashes), in
+order, with the entry's `scope`, `id` and `sha512`. To check a receipt, build the list from the
+record, hash its canonical form and compare.
+
+The value names the content of every policy and the resource that holds it. It leaves out the
+revision, so a policy that you save again with the same content keeps its value.
 
 ## Refuse other policies
 
 ```http
-Stogas-Policy-Versions: 6a0f..., 91c2...
+Stogas-Accept-Policies: chain=6a0f..., policy=91c2..., policy=5be0...
 ```
 
-Send the `policy_versions_sha512` of each policy list that you reviewed. When the policies that
-apply to the request are any other list, the gateway refuses it with a `412`
-[`policy_versions_mismatch`](/docs/reference/errors#412-precondition-failed) error before a
-provider or an [export destination](/docs/export) receives anything. The error message gives the
-value of the list that applies.
+Send the hashes of the policies that you reviewed. When other policies apply, the gateway refuses
+the request with a `412` error before a provider or an [export destination](/docs/export) receives
+anything. Each member says what its hash is:
 
-Every saved change to a policy that applies changes the value, at every
-[scope](/docs/policies/scopes). The header takes 1 to 16 values, so you can send the old and the
-new value while a change reaches your clients. A [request policy](/docs/policies/request-policies)
-is part of its list, and a key whose [credentials](/docs/byok) have policies of their own has one
-list for each credential.
+- **`chain`** takes a `policy_versions_sha512`. The request's policies must be exactly that chain:
+  the same content, in the same order, on the same resources. Any other chain fails with
+  [`policy_chain_mismatch`](/docs/reference/errors#412-precondition-failed), and the message gives
+  the value of the chain that applies.
+- **`policy`** takes the [hash of one policy](/docs/request-records#policy-hashes), which
+  [`stogas policy hash`](/docs/cli#hash-a-policy) computes from your own copy. Every saved policy
+  that applies must be one that you name, on whichever resource it is saved. Another policy fails
+  with [`policy_not_accepted`](/docs/reference/errors#412-precondition-failed), and the message
+  gives the hash of each policy that you did not name.
+
+A `policy` member cannot tell that a policy was removed, because a resource without a policy needs
+no entry. Send a `chain` when a missing policy matters, such as one that redacts.
+
+The header takes 1 to 36 members, at most once, and each kind that you send must hold. A request
+passes when its chain is any `chain` that you sent, so send the old and the new value while a
+change reaches your clients. A [request policy](/docs/policies/request-policies) is part of its
+chain and needs no `policy` member. A key whose [credentials](/docs/byok) have policies of their own
+has one chain for each credential.
 
 ## Check a receipt later
 
