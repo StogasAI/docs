@@ -439,27 +439,21 @@ With this policy:
 
 A [customer-encrypted credential](/docs/byok#customer-encryption) and an
 [encrypted export or redaction](/docs/customer-encryption#encrypt-plugin-settings) need their key in
-each request that uses them. By default, a request that could use such a candidate but doesn't send
-its key fails with `encryption_key_required` before any provider call. An app that forgets a key
-then finds out at once, instead of quietly using another credential that may bill you differently.
+each request that uses them. A request uses only the candidates whose keys it sends. Leaving out a
+candidate for its key doesn't use one of the fallbacks.
 
-To let those requests use their other candidates instead, set `missingEncryptionKeys` to `skip`.
-The gateway then leaves out each candidate whose key the request doesn't send, which doesn't use one
-of the fallbacks:
-
-```json title="Use the key's other credentials when a request doesn't send an encryption key"
+```json title="Use only your own credentials, so that a request without its key fails"
 {
-	"routing": { "missingEncryptionKeys": "skip" }
+	"routing": { "filter": "credential.kind != 'managed'" }
 }
 ```
 
-- When every candidate is left out, the request fails with `encryption_key_required`, which names
-  the keys it needs.
+- When no candidate is left, the request fails with `encryption_key_required`, which names the keys
+  it needs, before any provider call.
 - A key sent under the wrong label, or one that doesn't match its label's registered identifier,
-  still fails the request.
-- When policies differ, `fail` applies. A credential policy, or a rule whose `when` reads the
-  candidate, sets the field for its own candidates only. A credential policy with `skip` lets
-  requests without its key use the key's other credentials.
+  fails the request.
+- A request that doesn't send a credential's key uses the API key's other credentials. The filter
+  above removes Stogas managed from them.
 
 ## Field reference
 
