@@ -395,7 +395,7 @@ keeps only its type:
 | Reasoning        | `reasoning_enabled`, `reasoning_effort`, `reasoning_max_tokens`, `reasoning_summary`, `reasoning_display` |
 | Sampling         | `temperature`, `top_p`, `top_k`, `frequency_penalty`, `presence_penalty`, `repetition_penalty`, `seed`    |
 | Response content | `response_format`, `include`, `logprobs`, `top_logprobs`                                                  |
-| Tools            | `tool_choice`, `parallel_tool_calls`, `max_tool_calls`, `hosted_tools`                                    |
+| Tools            | `tools`, `tool_count`, `tool_choice`, `parallel_tool_calls`, `max_tool_calls`, `hosted_tools`             |
 | Context          | `truncation`, `provider_state`                                                                            |
 | Service tier     | `service_tier`, the tier that the request asked for                                                       |
 | Access programs  | `cyber_access_program`, the OpenAI program that the request chose                                         |
@@ -408,6 +408,19 @@ Other fields record the remaining settings:
 | Tier that ran, speed and region | Each attempt's [catalog chain](#catalog-history)                                                                                                                                |
 | Caching                         | `prompt_caching`, the cache lifetime that [the gateway asked for](/docs/prompt-caching#cache-requests-that-mark-nothing), and the cache meters in [`usage`](/docs/usage#meters) |
 
+`tools` lists every tool that the request offered, once each and in its order, by its `type` and
+its `name`, or the label of an MCP server. A function in a namespace keeps only its own name, as its
+calls do:
+
+```json
+"tools": [
+	{ "type": "function", "name": "read_file" },
+	{ "type": "web_search" },
+	{ "type": "mcp", "name": "calendar" }
+]
+```
+
+The record names the first 128 tools. When the request offered more, `tool_count` says how many.
 `hosted_tools` lists the [hosted tools](/docs/model-tools#hosted-tools) that the request let the
 model call, such as `["web_search"]`, and is missing when there were none. `provider_state` names
 the fields that kept or read content in your provider account, such as
@@ -417,7 +430,7 @@ the fields that kept or read content in your provider account, such as
 [generated image](/docs/providers/openai#image-generation) back, and is missing when there were
 none. See [Stored responses](/docs/providers/openai#stored-responses).
 
-The record never keeps prompts, instructions, stop sequences, tool definitions, schemas or
+The record never keeps prompts, instructions, stop sequences, tool descriptions, schemas or
 identifiers such as `user`. It also leaves out a text value that is longer than 64 characters or
 not printable ASCII, a list with more than 16 entries, and an integer above 9007199254740991 or
 below -9007199254740991.
@@ -641,8 +654,8 @@ event.
 
 `performance.tool_calls` lists the tool calls in the response, in output order.
 `performance.answered_calls` lists the IDs of the calls whose results the request sent. A function,
-custom tool or MCP call has the tool's `name`, and a call that your app answers has its `call_id`.
-Records keep no tool arguments or results.
+custom tool or MCP call has the tool's `name`, an MCP item has its server's label in `server`, and a
+call that your app answers has its `call_id`. Records keep no tool arguments or results.
 
 | `type`                                                                           | Who runs it                                                                                                                |
 | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -664,8 +677,8 @@ names, and from `mcp_approval_response` items, by the ID of the approval request
 assistant message or reasoning item, and at a message that your app adds after results.
 
 A record keeps the first 32 calls of a response and the last 32 results of a request. It keeps the
-first 128 characters of a name and the first 40 of a call ID, and writes `?` for each character
-outside printable ASCII and for each quotation mark and backslash. The analytics filter
+first 128 characters of a name or label and the first 40 of a call ID, and writes `?` for each
+character outside printable ASCII and for each quotation mark and backslash. The analytics filter
 `tool_call:` takes a whole call ID and finds both the request that made the call and the one that
 sent its result.
 
