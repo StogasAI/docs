@@ -13,7 +13,7 @@ request later. You can prove the response without revealing the request, or the 
 Send this header with an inference request:
 
 ```http
-Stogas-Metadata: v2
+Stogas-Metadata: v1
 ```
 
 The response then ends with a `stogas` object. It has the parts of the
@@ -41,7 +41,7 @@ salts:
 		"usage": { "billed_cost_usd": "0.022952", "meters": { ... } },
 		"policy_versions_sha512": "6a0f...", // The policies that applied.
 		"receipt": {
-			"schema": "stogas.receipt.v2",
+			"schema": "stogas.receipt.v1",
 			"boot_sha256": "9f2c...", // The gateway boot that signed it.
 			"request_commitment": "41d7...",
 			"response_commitment": "c08e...",
@@ -52,8 +52,16 @@ salts:
 }
 ```
 
-A stream sends the `stogas` object in a `: stogas {...}` SSE comment before the last event.
-Ordinary SSE parsers ignore it.
+A stream sends the `stogas` object in its last event:
+
+| API              | Where the `stogas` object arrives                                 |
+| ---------------- | ----------------------------------------------------------------- |
+| Chat Completions | One more chunk with empty `choices`, right before `data: [DONE]`  |
+| Responses        | A `stogas` field of `response.completed` or `response.incomplete` |
+| Messages         | A `stogas` field of `message_stop`                                |
+
+OpenAI and Anthropic clients keep fields that they don't know, so you can read `stogas` from that
+chunk or event.
 
 Every field above `policy_versions_sha512` is the request record's field of that name with the
 same value, so one parser reads both. Two fields are shorter than the record's: an entry of
@@ -252,11 +260,10 @@ stogas proof --response response.json --record request-<request_id>-proof.json
 The command checks the receipt and the record's proof, and fails unless the record holds that
 receipt's commitments.
 
+- A gateway stores no record, and charges for no request, without the signature that covers the
+  record. A record keeps its proof when its gateway stops without warning.
 - A batch reaches Analytics within 10 minutes of its records. Until then, its records have no
   proof.
-- A record whose `log_batch` is `null` has no proof.
-- A gateway signs each record before it stores it, so a record keeps its proof when its gateway
-  stops without warning.
 - A proof shows how many records that gateway signed in the same minute, and nothing else about
   them.
 - A proof covers one record. It doesn't show that Analytics holds every record that a gateway

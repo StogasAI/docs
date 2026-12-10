@@ -495,7 +495,7 @@
 							"text/event-stream": {
 								"schema": {
 									"type": "string",
-									"description": "Server-Sent Events stream. Each `data:` frame contains a chat completion chunk. When a receipt is requested, a `: stogas {...}` comment appears before `data: [DONE]`. SSE clients ignore the comment."
+									"description": "Server-Sent Events stream. Each `data:` frame contains a chat completion chunk. When a receipt is requested, one more chunk with empty `choices` carries the `stogas` object right before `data: [DONE]`."
 								},
 								"example": "data: {\"id\":\"8ee3487c-e5b1-4fe0-9dd6-84bc23ddd5f7\",\"object\":\"chat.completion.chunk\",\"created\":1714343120,\"model\":\"gpt-5.5\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hello\"},\"finish_reason\":null}]}\n\ndata: [DONE]\n\n"
 							}
@@ -597,7 +597,7 @@
 							"text/event-stream": {
 								"schema": {
 									"type": "string",
-									"description": "Server-Sent Events stream. Each `data:` frame contains a Responses API event. When a receipt is requested, a `: stogas {...}` comment appears before `response.completed` or `response.incomplete`. SSE clients ignore the comment."
+									"description": "Server-Sent Events stream. Each `data:` frame contains a Responses API event. When a receipt is requested, `response.completed` or `response.incomplete` carries the `stogas` object in a `stogas` field."
 								},
 								"example": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"8ee3487c-e5b1-4fe0-9dd6-84bc23ddd5f7\",\"object\":\"response\",\"created_at\":1714343120,\"status\":\"in_progress\",\"model\":\"gpt-5.5\",\"output\":[]}}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg_0192f217-35b0-7e2c-9be7-f4cc24f2a4b0\",\"output_index\":0,\"content_index\":0,\"delta\":\"Hello\"}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"sequence_number\":2,\"response\":{\"id\":\"8ee3487c-e5b1-4fe0-9dd6-84bc23ddd5f7\",\"object\":\"response\",\"created_at\":1714343120,\"status\":\"completed\",\"model\":\"gpt-5.5\",\"output\":[]}}\n\n"
 							}
@@ -732,7 +732,7 @@
 							"text/event-stream": {
 								"schema": {
 									"type": "string",
-									"description": "Claude's events, as Anthropic's API sends them, with the served model in `message_start`. When a receipt is requested, a `: stogas {...}` comment appears before `message_stop`. SSE clients ignore the comment."
+									"description": "Claude's events, as Anthropic's API sends them, with the served model in `message_start`. When a receipt is requested, `message_stop` carries the `stogas` object in a `stogas` field."
 								},
 								"example": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_01XFDUDYJgAACzvnptvVoYEL\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sonnet-5-5\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":12,\"output_tokens\":1}}}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hello\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":2}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
 							}
@@ -5223,6 +5223,87 @@
 										"string",
 										"null"
 									]
+								},
+								"data_handling": {
+									"default": null,
+									"description": "Where the call sent and kept content, as the catalog states [data handling](/docs/policies/routing-fields#data-handling): the deployment's facts with the credential's account options, what the provider stored and the [hosted tools](/docs/model-tools#hosted-tools) that the request's content reached. For a whole reply to a Responses request, only the hosted tools that the reply called count. `null` for a call without a deployment.",
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"processingLocation": {
+													"type": "string",
+													"pattern": "^(?:[A-Z]{2}(?:-[A-Z0-9]{1,3})?|[a-z][a-z0-9]*(?:-[a-z0-9]+)*)$"
+												},
+												"storageLocation": {
+													"type": "string",
+													"pattern": "^(?:[A-Z]{2}(?:-[A-Z0-9]{1,3})?|[a-z][a-z0-9]*(?:-[a-z0-9]+)*)$"
+												},
+												"endToEndEncrypted": {
+													"type": "boolean"
+												},
+												"retentionDays": {
+													"anyOf": [
+														{
+															"type": "integer",
+															"minimum": 0,
+															"maximum": 9007199254740991
+														},
+														{
+															"type": "null"
+														}
+													]
+												},
+												"trainingUse": {
+													"type": [
+														"boolean",
+														"null"
+													]
+												},
+												"zeroDataRetention": {
+													"type": "boolean"
+												},
+												"tee": {
+													"type": "boolean"
+												},
+												"teeVerified": {
+													"type": "boolean"
+												},
+												"isolatedPromptCache": {
+													"type": "boolean"
+												},
+												"sharedWith": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													}
+												},
+												"certifications": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													}
+												}
+											},
+											"required": [
+												"processingLocation",
+												"storageLocation",
+												"endToEndEncrypted",
+												"retentionDays",
+												"trainingUse",
+												"zeroDataRetention",
+												"tee",
+												"teeVerified",
+												"isolatedPromptCache",
+												"sharedWith",
+												"certifications"
+											],
+											"additionalProperties": false
+										},
+										{
+											"type": "null"
+										}
+									]
 								}
 							},
 							"required": [
@@ -5239,18 +5320,19 @@
 								"provider_response_id",
 								"provider_model",
 								"provider_attestation",
-								"finish_reason"
+								"finish_reason",
+								"data_handling"
 							],
 							"additionalProperties": false
 						},
-						"description": "The request record's [provider calls](/docs/request-records#provider-attempts), in call order, without `byok`, `reserved_capacity`, `account_options` and `data_handling`. The last call served the response."
+						"description": "The request record's [provider calls](/docs/request-records#provider-attempts), in call order, without `byok`, `reserved_capacity` and `account_options`. The last call served the response."
 					},
 					"receipt": {
 						"type": "object",
 						"properties": {
 							"schema": {
 								"type": "string",
-								"const": "stogas.receipt.v2"
+								"const": "stogas.receipt.v1"
 							},
 							"boot_sha256": {
 								"type": "string",
@@ -5259,11 +5341,11 @@
 							},
 							"request_commitment": {
 								"type": "string",
-								"pattern": "^[0-9a-f]{64}$"
+								"pattern": "^[0-9a-f]{128}$"
 							},
 							"response_commitment": {
 								"type": "string",
-								"pattern": "^[0-9a-f]{64}$"
+								"pattern": "^[0-9a-f]{128}$"
 							},
 							"signature": {
 								"type": "string",
@@ -5314,7 +5396,7 @@
 					"salts"
 				],
 				"additionalProperties": false,
-				"description": "Added to the response when the request sends `Stogas-Metadata: v2`. Every field except `policy_versions_sha512`, `receipt` and `salts` is the [request record](/docs/request-records)'s field of that name. The receipt signs a commitment to the request, a commitment to the response and the rest of this object without its `salts`. See [Receipts](/docs/receipts)."
+				"description": "Added to the response when the request sends `Stogas-Metadata: v1`. Every field except `policy_versions_sha512`, `receipt` and `salts` is the [request record](/docs/request-records)'s field of that name. The receipt signs a commitment to the request, a commitment to the response and the rest of this object without its `salts`. See [Receipts](/docs/receipts)."
 			},
 			"ChatInputMessageContent": {
 				"description": "Text, or a list of content blocks. See [Images and files](/docs/input-files).",

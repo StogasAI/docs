@@ -80,11 +80,12 @@ See [Connection modes](/docs/connection-modes).
 
 ## Receipt format
 
-Send `Stogas-Metadata: v2` to get a final `stogas` object with usage, routing and provider details,
-a receipt and its salts. A buffered response adds the object to the JSON. A stream sends it in a
-`: stogas {...}` SSE comment before the last event.
+Send `Stogas-Metadata: v1` to get a final `stogas` object with usage, routing and provider details,
+a receipt and its salts. A buffered response adds the object to the JSON. A Chat Completions stream
+sends it in one more chunk, with empty `choices`, before `data: [DONE]`. A Responses or Messages
+stream adds it as a `stogas` field of its terminal event.
 
-The `receipt` field has the schema `stogas.receipt.v2`:
+The `receipt` field has the schema `stogas.receipt.v1`:
 
 | Field                 | Value                                          |
 | --------------------- | ---------------------------------------------- |
@@ -96,13 +97,15 @@ The `receipt` field has the schema `stogas.receipt.v2`:
 `salts.request` and `salts.response` are 32 random bytes each, as lowercase hex. Only the client
 receives them.
 
-Each side's commitment is the SHA-256 of `stogas.receipt.v2.commitment`, a zero byte, `request` or
+Each side's commitment is the SHA-512 of `stogas.receipt.v1.commitment`, a zero byte, `request` or
 `response`, a zero byte, the side's salt and the SHA-512 of the side's content as RFC 8785 JSON.
 Content is one JSON object without duplicate keys or invalid Unicode, at most 128 levels deep, whose
 integers are from -9007199254740991 to 9007199254740991:
 
 - A request is its body without the top-level `encryption_keys`.
 - A buffered response is its body without the top-level `stogas`.
+- A stream is read without the `stogas` object and without the Chat Completions chunk that carries
+  it.
 - A Responses stream is the `response` of its `response.completed` or `response.incomplete` event.
 - A Chat Completions stream is the `chat.completion` that its chunks assemble to. `id`, `created`,
   `model` and `system_fingerprint` come from the first chunk that sets them, where `""` and `0` set
@@ -126,9 +129,9 @@ integers are from -9007199254740991 to 9007199254740991:
   `message_stop`, are set on the message. `ping` carries nothing, and any other event, delta type
   or delta field cannot be assembled.
 
-Comment lines, such as keepalives and the `stogas` comment, are not part of a stream's content.
+Comment lines, such as keepalives, are not part of a stream's content.
 
-The signature covers `stogas.receipt.v2`, a zero byte, the request commitment, the response
+The signature covers `stogas.receipt.v1`, a zero byte, the request commitment, the response
 commitment and the SHA-512 of the RFC 8785 `stogas` object without its `receipt` and `salts`.
 That object's `policy_versions_sha512` is the SHA-512 of the RFC 8785 canonical JSON of the request
 record's `policy_versions`. See [Receipts](/docs/receipts).
