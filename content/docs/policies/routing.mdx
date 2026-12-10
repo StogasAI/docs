@@ -108,7 +108,7 @@ A criterion is one of these:
   `model`, filters, allowed lists or credentials exclude.
 - The credentials of one deployment stay together, in the order that the key assigns them, unless
   a criterion ranks them apart. A [fallback](#the-candidate-that-a-fallback-calls) follows the same
-  order.
+  order unless the deployment failed.
 
 ### Default order
 
@@ -301,7 +301,7 @@ The criteria of every policy apply, in this order:
 ## Retries and fallbacks
 
 A request makes one call unless a policy says otherwise. When a call fails, the gateway can call
-the same candidate again, a **retry**, or call the next candidate in routing order, a **fallback**:
+the same candidate again, a **retry**, or call another candidate, a **fallback**:
 
 ```json title="Retry each candidate once, then try up to two other candidates"
 {
@@ -312,11 +312,9 @@ the same candidate again, a **retry**, or call the next candidate in routing ord
 }
 ```
 
-| Field                 | Values | Default | What it sets                                                                    |
-| --------------------- | ------ | ------- | ------------------------------------------------------------------------------- |
-| `retries`             | 0 to 3 | 0       | Calls to the same candidate after a failure that can pass on a second call      |
-| `fallbacks`           | 0 to 2 | 0       | Other candidates to call, in routing order                                      |
-| `credentialFallbacks` | 0 to 2 | 0       | How many fallbacks in a row stay on one deployment and call its next credential |
+- `retries`, from 0 to 3, sets how many more calls the same candidate gets after a failure that can
+  pass on a second call.
+- `fallbacks`, from 0 to 2, sets how many other candidates a request can call.
 
 The failure decides the next step:
 
@@ -339,8 +337,9 @@ The failure decides the next step:
 - A candidate that the gateway refuses before its call counts as a fallback.
 - When a provider asks for more than 8 seconds on your own credential, the gateway node that got
   the answer makes no call with that credential and deployment until the wait ends. It does so
-  only while another candidate remains. The candidate still counts as a fallback, a request's
-  last candidate still gets its call, and a successful call ends the wait early.
+  only while another candidate remains. The candidate still counts as a fallback that failed as the
+  earlier call did, a request's last candidate still gets its call, and a successful call ends the
+  wait early.
 - When every candidate fails after a fallback, the error lists each candidate's deployment and
   error in `failures`. Its code is `fallbacks_exhausted`, or the code that every candidate failed
   with. Its status and `Retry-After` come from the failure that passes soonest when you wait, so
@@ -397,46 +396,25 @@ request. Those calls count as retries.[^instance-retries]
 
 ### The candidate that a fallback calls
 
-A fallback calls the next candidate in routing order, whatever the failure was. The order is fixed
-before the first call, and the [routing simulation](/docs/policies/editing#simulate-routing) shows
-it with the retries of each candidate.
+What failed decides which candidate a fallback calls. With two fallbacks, and two credentials on
+each of deployments A and B:
 
-`routing.sort` orders the deployments, and your key's credential list orders the credentials of one
-deployment, or draws their order for each request when the list is
-[balanced](/docs/byok#balance-credentials). `credentialFallbacks` sets how many fallbacks in a row
-stay on one deployment and call its next credential:
+| Failures                                   | Calls                                                              |
+| ------------------------------------------ | ------------------------------------------------------------------ |
+| An account failure first                   | A with credential 1, A with credential 2, then B with credential 1 |
+| Any other failure, then an account failure | A with credential 1, B with credential 1, then B with credential 2 |
+| Any other failure twice                    | A with credential 1, B with credential 1, then A with credential 2 |
 
-| `credentialFallbacks` | Calls with two fallbacks, three credentials on deployment A and one on deployment B |
-| --------------------- | ----------------------------------------------------------------------------------- |
-| `0`, the default      | A with credential 1, then B, then A with credential 2                               |
-| `1`                   | A with credential 1, A with credential 2, then B                                    |
-| `2`                   | A with credential 1, A with credential 2, A with credential 3                       |
-
-- A second credential helps when the failure belongs to the provider account, such as a rate limit
-  or a spent quota. Another deployment helps when the failure belongs to the deployment, such as a
-  prompt beyond its context window.
-- A deployment's later credentials follow the other deployments, so a request with fallbacks left
-  still calls them. A request with fewer candidates than its counts allow calls the ones it has.
-- Every policy except a credential policy can set it.
-
-### Credential fallbacks for one provider
-
-```json title="Try every OpenAI account before another provider"
-{
-	"routing": { "fallbacks": 2 },
-	"rules": {
-		"openai_accounts": {
-			"when": "provider.id == 'openai'",
-			"routing": { "credentialFallbacks": 2 }
-		}
-	}
-}
-```
-
-A rule whose `when` reads `author`, `model`, `deployment`, `route` or `provider` fields sets
-`credentialFallbacks` for the deployments that it matches, and the other deployments keep the
-request's value. The condition cannot read `credential` fields, because the credentials of a
-deployment share one count.
+- An account failure is a call whose [result](/docs/request-records#provider-results) is
+  `authentication_error`, `permission_error`, `over_budget` or `rate_limited`, or a candidate that
+  the gateway refuses before its call. The next candidate in routing order follows.
+- After any other failure, such as a server error, a timeout or a prompt beyond the context window,
+  the deployment's other credentials wait until no other deployment is left.
+- `routing.sort` decides the routing order. Your key's credential list orders the credentials of
+  one deployment that the sort leaves equal, or draws their order for each request when the list is
+  [balanced](/docs/byok#balance-credentials).
+- The [routing simulation](/docs/policies/editing#simulate-routing) lists every candidate that some
+  run of failures reaches, in routing order, with the retries of each.
 
 ### Everything together
 
@@ -452,8 +430,7 @@ deployment share one count.
 			{ "by": "deployment.id" }
 		],
 		"retries": 1,
-		"fallbacks": 2,
-		"credentialFallbacks": 1
+		"fallbacks": 2
 	},
 	"rules": {
 		"tee_retries": {
@@ -480,8 +457,8 @@ With this policy:
 2. The sort orders them: Anthropic first, then Google Cloud, then the rest. Your own credentials
    come before managed access, then the cheapest deployment, and the deployment ID decides what is
    left.
-3. A request calls up to three candidates. The second call stays on the first deployment when it
-   has a second credential, and the third call moves to the next deployment.
+3. A request calls up to three candidates. After an account failure, the next candidate in this
+   order follows. After any other failure, the next deployment follows.
 4. Each candidate gets one retry, and three on a TEE deployment.
 5. A request with a remote MCP server makes one call.
 
