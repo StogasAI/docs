@@ -151,52 +151,6 @@ While SCIM is connected:
 Disconnecting SCIM keeps every member. Disconnecting the identity provider or saving another
 issuer disconnects SCIM too.
 
-### Roles from groups
-
-```http
-PATCH /api/scim/v2/<organization-id>/Groups/<group-id> HTTP/1.1
-Host: app.stogas.ai
-Authorization: Bearer scim_stogas_v1_...
-Content-Type: application/scim+json
-
-{
-  "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
-  "Operations": [{ "op": "add", "path": "members", "value": [{ "value": "<user-id>" }] }]
-}
-```
-
-Your identity provider can also send its groups. A group gives no role until you choose its
-[roles](/docs/members#roles) in the Single sign-on settings, or with
-[`setGroupRoles`](/docs/reference/dashboard/single-sign-on/setGroupRoles). Choosing them needs **Organization →
-Manage** and the permissions to assign each role that you add or remove.
-
-- A member holds a group's roles while their user is active and in the group, once they have
-  signed in through your provider. The request that changes the group changes the roles, and a
-  person who joins later gets them on joining.
-- A group's roles add to the roles assigned to a member directly: by a member, by an invitation
-  or as the default role. A group that starts to give a role takes it from nobody.
-- Each source removes only what it gave. Removing a role by hand leaves it with a member whose
-  group gives it, and a group change leaves a role that is also assigned directly.
-- A member loses a group's role when no group gives it to them any more and it is not assigned to
-  them directly: the provider removed them from the group or deleted it, or you removed the role
-  from the group. Losing a role [removes the access](/docs/members#remove-access) that it gave.
-- A member without any role holds the default role.
-- A member holds 30 roles at most. Group roles beyond that wait, oldest role first, and the member
-  gets them as soon as they hold fewer.
-- The last member who can manage roles keeps that role, as a direct assignment.
-- A group inside a group gives nothing.
-- Disconnecting SCIM or the identity provider deletes the groups. You choose whether members keep
-  the roles that the groups gave, as direct assignments, or lose the ones not assigned to them
-  directly. Saving another issuer keeps them, so members keep their access while you map the new
-  provider's groups.
-
-Each role of a member in [`listMembers`](/docs/reference/dashboard/members/listMembers) says whether it is
-assigned directly (`direct`) and which groups give it (`groupNames`).
-[`setMemberRoles`](/docs/reference/dashboard/members/setMemberRoles) sets the direct roles only.
-
-[Activity](/docs/activity) names **Identity provider** as the actor of role changes that follow a
-group change.
-
 ### SCIM limits
 
 | Limit            | Value                                                                                                       |
@@ -214,6 +168,110 @@ group change.
 | Not supported    | Bulk requests, sorting, ETags, password changes                                                             |
 
 Stogas accepts every other attribute and leaves it out.
+
+## Roles from groups
+
+```json
+{
+	"sub": "00u1a2b3c4",
+	"email": "ada@example.com",
+	"groups": ["Engineering", "Platform"]
+}
+```
+
+A group of your identity provider gives its [roles](/docs/members#roles) to the members in it.
+Stogas learns who is in a group in one of two ways.
+
+- **At sign-in.** You add the group by name in the Single sign-on settings, or with
+  [`addGroup`](/docs/reference/dashboard/single-sign-on/addGroup). Each sign-in through your
+  provider then names the person's groups, as the ID token above does, and a change at the
+  provider applies at the member's next sign-in through it.
+- **Through SCIM.** Your provider pushes the group with its users, and a change at the provider
+  applies at once.
+
+A group gives no role until you choose its roles in the Single sign-on settings, or with
+[`setGroupRoles`](/docs/reference/dashboard/single-sign-on/setGroupRoles). Choosing them needs
+**Organization → Manage** and the permissions to assign each role that you add or remove.
+
+### Groups at sign-in
+
+Stogas reads the groups of a sign-in from one place for each protocol.
+
+- OpenID Connect: the `groups` claim of the ID token, or of the UserInfo response when the ID
+  token has none. Stogas asks for the `groups` scope when your provider's discovery document
+  lists it.
+- SAML: every value of an attribute named `groups`, `group`, `memberOf`,
+  `http://schemas.microsoft.com/ws/2008/06/identity/claims/groups`,
+  `http://schemas.xmlsoap.org/claims/group` or `urn:oid:1.3.6.1.4.1.5923.1.5.1.1`.
+
+These rules apply to the groups that you add.
+
+- Add each group by the name that your provider sends. Upper and lower case count as the same. A
+  provider that sends an ID in place of the name needs that ID as the name, or a claim setting
+  that sends names.
+- A test sign-in lists the groups that your provider sent for you, and the settings offer them
+  when you add a group.
+- A member is in the groups that their latest sign-in through your provider named. One sign-in
+  counts for the 30 oldest of your groups that it names.
+- A sign-in that says nothing about groups keeps the groups of the sign-in before it. That is a
+  sign-in whose ID token has no `groups` claim while the UserInfo request fails.
+- A provider that leaves the groups out because the person is in too many of them names none.
+  Send only the groups assigned to the application to stay under your provider's limit.
+- Groups stay until the member's next sign-in through your provider. To end them sooner, set
+  `signInGroupDays` from 1 to 366 with
+  [`setSignInRules`](/docs/reference/dashboard/single-sign-on/setSignInRules) or in the settings.
+  Members then leave their groups that many days after their latest sign-in, within 1 hour.
+- An organization holds 1,000 groups that you added.
+- Deleting a group needs the permissions to assign each role that it gives.
+- A group that your provider also pushes through SCIM under the same name gives its roles too.
+  Delete the group that you added once the provider pushes it.
+
+### Groups through SCIM
+
+```http
+PATCH /api/scim/v2/<organization-id>/Groups/<group-id> HTTP/1.1
+Host: app.stogas.ai
+Authorization: Bearer scim_stogas_v1_...
+Content-Type: application/scim+json
+
+{
+  "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+  "Operations": [{ "op": "add", "path": "members", "value": [{ "value": "<user-id>" }] }]
+}
+```
+
+Your identity provider pushes its groups once you connect [SCIM](#provisioning).
+
+- A member holds a group's roles while their user is active and in the group, once they have
+  signed in through your provider. The request that changes the group changes the roles, and a
+  person who joins later gets them on joining.
+- A group inside a group gives nothing.
+- Only your provider deletes a group that it pushed.
+
+### How group roles combine
+
+- A group's roles add to the roles assigned to a member directly: by a member, by an invitation
+  or as the default role. A group that starts to give a role takes it from nobody.
+- Each source removes only what it gave. Removing a role by hand leaves it with a member whose
+  group gives it, and a group change leaves a role that is also assigned directly.
+- A member loses a group's role when no group gives it to them any more and it is not assigned to
+  them directly. Losing a role [removes the access](/docs/members#remove-access) that it gave.
+- A member without any role holds the default role.
+- A member holds 30 roles at most. Group roles beyond that wait, oldest role first, and the member
+  gets them as soon as they hold fewer.
+- The last member who can manage roles keeps that role, as a direct assignment.
+- Disconnecting SCIM deletes the groups that your provider pushed, and disconnecting the identity
+  provider deletes every group. You choose whether members keep the roles that those groups gave,
+  as direct assignments, or lose the ones not assigned to them directly.
+- Saving another issuer deletes every group and keeps the roles as direct assignments, so members
+  keep their access while you add the new provider's groups.
+
+Each role of a member in [`listMembers`](/docs/reference/dashboard/members/listMembers) says whether it is
+assigned directly (`direct`) and which groups give it (`groupNames`).
+[`setMemberRoles`](/docs/reference/dashboard/members/setMemberRoles) sets the direct roles only.
+
+[Activity](/docs/activity) names **Identity provider** as the actor of role changes that follow a
+group change or a sign-in.
 
 ## Domains
 
