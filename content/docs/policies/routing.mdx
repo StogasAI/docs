@@ -220,15 +220,16 @@ each deployment a share of first places in proportion to an integer weight:
 With one Azure and one OpenAI deployment, Azure comes first in about three of four requests, and
 the other deployment is its fallback.
 
-The gateway hashes the request's `prompt_cache_key`, or else its
-[session](/docs/request-records#sessions) ID, or else the request ID, with each deployment's ID.
+The gateway hashes the request's [session](/docs/request-records#sessions) ID, or else its
+`prompt_cache_key`, or else the request ID, with each deployment's ID.
 
-- Requests with the same `prompt_cache_key` or session reach the same deployment first, so a
-  conversation keeps its provider's prompt cache. Send one of them on every turn to keep a
-  conversation together.
+- Requests of the same session, or with the same `prompt_cache_key`, reach the same deployment
+  first, so a conversation keeps its provider's prompt cache. Send one of them on every turn to
+  keep a conversation together. Where a request sends both, the session decides.
 - A request without either draws by its own request ID, so such requests spread by weight and a
-  request that you send again draws again. To spread the requests of one session, give each its
-  own `prompt_cache_key`.
+  request that you send again draws again.
+- To spread every request by weight, even within a session, set
+  [`affinity`](#keep-conversations-together) to `none`.
 - Every gateway computes the same order without shared state.
 - A deployment's share does not depend on how many credentials reach it.
 - A weight below 1 puts the deployment after the others.
@@ -242,6 +243,31 @@ The gateway hashes the request's `prompt_cache_key`, or else its
   deployments by weight, the heaviest first.
 - To spread requests across your credentials for one provider instead, give the key a
   [balanced credential list](/docs/byok#balance-credentials).
+
+### Keep conversations together
+
+```json title="Spread every request by weight"
+{
+	"routing": { "affinity": "none" }
+}
+```
+
+`routing.affinity` decides what `random()` and [balanced credential lists](/docs/byok#balance-credentials)
+draw from:
+
+| Value                    | Draws from                                                       | Use it when                                                                                                         |
+| ------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `conversation` (default) | The session ID, else the `prompt_cache_key`, else the request ID | Turns of a conversation should read the prompt cache that earlier turns wrote                                       |
+| `none`                   | The request ID                                                   | One session sends more requests than one account's rate limit allows, or you compare deployments request by request |
+
+With `none`, the turns of one conversation can reach different deployments and accounts, so each
+pays full price for input that another account cached. The session ID still groups the requests
+in [analytics](/docs/request-records#sessions).
+
+Organization, folder, key and request policies can set it at the top level, where it is required,
+or in one rule with `"mode": "default"` and no `when` or `exclude`. The broadest policy that requires
+a value decides. Without one, the closest default decides. A key's `effectiveConfig` names the
+policy in `routing.affinityFrom`.
 
 ### Orders from several policies
 
