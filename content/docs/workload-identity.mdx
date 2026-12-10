@@ -1,10 +1,10 @@
 ---
 title: Workload identity
-description: Let CI jobs and cloud workloads use a service key with their platform's token instead of a stored secret.
+description: Let CI jobs and cloud workloads use an API key with their platform's token instead of a stored secret.
 icon: IdCard
 ---
 
-A workload, such as a GitHub Actions job or a Kubernetes pod, can use a [service key](/docs/api-keys#service-keys)
+A workload, such as a GitHub Actions job or a Kubernetes pod, can use an [API key](/docs/api-keys)
 without storing its secret. It exchanges a short-lived OpenID Connect token from its platform for an
 access token, and sends the access token as its API key.
 
@@ -21,7 +21,7 @@ curl https://api.stogas.ai/v1/chat/completions \
   -d '{"model": "gpt-5.6-sol", "messages": [{"role": "user", "content": "Hello"}]}'
 ```
 
-The [CLI](/docs/cli#use-a-service-key-without-its-secret) runs the exchange for you. `stogas token`
+The [CLI](/docs/cli#use-an-api-key-without-its-secret) runs the exchange for you. `stogas token`
 prints an access token, and `stogas serve` sends one with every request and renews it:
 
 ```yaml
@@ -29,12 +29,12 @@ prints an access token, and `stogas serve` sends one with every request and rene
 permissions:
   id-token: write
 steps:
-  - run: echo "STOGAS_API_KEY=$(stogas token --service-key <key-id>)" >> "$GITHUB_ENV"
+  - run: echo "STOGAS_API_KEY=$(stogas token --api-key-id <key-id>)" >> "$GITHUB_ENV"
 ```
 
 ## Trust a workload
 
-Add a workload identity on the service key's page. A token must match every value that the identity
+Add a workload identity on the key's page. A token must match every value that the identity
 sets.
 
 | Field        | Matches the token's                                       | Example                                       |
@@ -71,14 +71,16 @@ The issuer's discovery document is then never read, so add a new identity when t
 its keys. The dashboard shows each key by its [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638)
 thumbprint.
 
-- Only service keys have workload identities, up to 20 for each key. For more, email
-  [ops@stogas.ai](mailto:ops@stogas.ai).
+- A key has up to 20 workload identities. For more, email [ops@stogas.ai](mailto:ops@stogas.ai).
 - When a token matches several identities of a key, the access token gets the shortest of their
   lifetimes.
-- Adding an identity needs **Manage** and **Use** on the key, and a recent sign-in. Removing one
-  needs **Manage**, and access tokens from it stop working at once.
+- Adding an identity needs **Manage** and **Use** on the key, and a recent sign-in, so only its
+  owner adds one to a [member key](/docs/api-keys#member-keys). Removing one needs **Manage**, and
+  access tokens from it stop working at once.
+- A member key's identities go with the key, which is deleted when its owner loses **Use** on its
+  folder. Give a workload that must outlive a person a [service key](/docs/api-keys#service-keys).
 - An identity can't change. To change one, add the new identity, then remove the old one.
-- A new service key can start with the identities of another one: create it with
+- A new key can start with the identities of another one: create it with
   `workloadIdentitiesFrom` set to that key's ID. You need **View** on that key and **Use** on the
   new one.
 
@@ -96,7 +98,7 @@ their requests apart.
 | `grant_type`           | `urn:ietf:params:oauth:grant-type:token-exchange`                                     |
 | `subject_token`        | The platform's token                                                                  |
 | `subject_token_type`   | `urn:ietf:params:oauth:token-type:jwt` or `urn:ietf:params:oauth:token-type:id_token` |
-| `key_id`               | The service key's ID                                                                  |
+| `key_id`               | The API key's ID                                                                      |
 | `requested_token_type` | Optional. If you send it, `urn:ietf:params:oauth:token-type:access_token`             |
 
 ```json

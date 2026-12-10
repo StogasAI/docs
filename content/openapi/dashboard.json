@@ -2074,12 +2074,16 @@
 																				]
 																			},
 																			"uniqueItems": true
+																		},
+																		"token": {
+																			"type": "boolean"
 																		}
 																	},
 																	"required": [
 																		"id",
 																		"name",
-																		"permissions"
+																		"permissions",
+																		"token"
 																	],
 																	"additionalProperties": false
 																}
@@ -2439,12 +2443,16 @@
 																	]
 																},
 																"uniqueItems": true
+															},
+															"token": {
+																"type": "boolean"
 															}
 														},
 														"required": [
 															"id",
 															"name",
-															"permissions"
+															"permissions",
+															"token"
 														],
 														"additionalProperties": false
 													}
@@ -2813,12 +2821,16 @@
 																				]
 																			},
 																			"uniqueItems": true
+																		},
+																		"token": {
+																			"type": "boolean"
 																		}
 																	},
 																	"required": [
 																		"id",
 																		"name",
-																		"permissions"
+																		"permissions",
+																		"token"
 																	],
 																	"additionalProperties": false
 																}
@@ -3850,12 +3862,16 @@
 																				]
 																			},
 																			"uniqueItems": true
+																		},
+																		"token": {
+																			"type": "boolean"
 																		}
 																	},
 																	"required": [
 																		"id",
 																		"name",
-																		"permissions"
+																		"permissions",
+																		"token"
 																	],
 																	"additionalProperties": false
 																}
@@ -5044,7 +5060,7 @@
 									"workloadIdentitiesFrom": {
 										"type": "string",
 										"format": "uuid",
-										"description": "A service key whose workload identities the new service key starts with, as a copy takes them from its source. You need View on that key, and Use on the new key when it has identities."
+										"description": "A key whose workload identities the new key starts with, as a copy takes them from its source. You need View on that key, and Use on the new key when it has identities."
 									}
 								},
 								"required": [
@@ -5353,12 +5369,16 @@
 																	]
 																},
 																"uniqueItems": true
+															},
+															"token": {
+																"type": "boolean"
 															}
 														},
 														"required": [
 															"id",
 															"name",
-															"permissions"
+															"permissions",
+															"token"
 														],
 														"additionalProperties": false
 													}
@@ -7251,7 +7271,7 @@
 					"API keys"
 				],
 				"summary": "Add a workload identity to an API key",
-				"description": "Only service keys can have workload identities, up to the organization's limit for each key, which the list returns. You need Manage and Use on the key.",
+				"description": "A key can trust workload identities up to the organization's limit for each key, which the list returns. You need Manage and Use on the key, so only its owner adds one to a member key.",
 				"security": [
 					{
 						"accessToken": [
@@ -9269,7 +9289,7 @@
 					"Access tokens"
 				],
 				"summary": "List the organization's access tokens",
-				"description": "Needs the right to view members. Returns each token with its roles and never its secret. An organization holds up to 20 tokens by default.",
+				"description": "Needs the right to view members. Returns each token with its roles and its direct access, and never its secret. An organization holds up to 20 tokens by default.",
 				"security": [
 					{
 						"accessToken": []
@@ -9506,6 +9526,69 @@
 															"string",
 															"null"
 														]
+													},
+													"userId": {
+														"type": "string",
+														"format": "uuid"
+													},
+													"resources": {
+														"type": "array",
+														"items": {
+															"type": "object",
+															"properties": {
+																"scope": {
+																	"type": "string",
+																	"enum": [
+																		"folder",
+																		"key",
+																		"credential"
+																	]
+																},
+																"id": {
+																	"type": "string",
+																	"format": "uuid"
+																},
+																"permissions": {
+																	"minItems": 1,
+																	"maxItems": 4,
+																	"type": "array",
+																	"items": {
+																		"type": "string",
+																		"enum": [
+																			"view",
+																			"use",
+																			"manage",
+																			"access"
+																		]
+																	},
+																	"uniqueItems": true
+																},
+																"name": {
+																	"type": "string",
+																	"minLength": 1,
+																	"maxLength": 100
+																},
+																"folderId": {
+																	"anyOf": [
+																		{
+																			"type": "string",
+																			"format": "uuid"
+																		},
+																		{
+																			"type": "null"
+																		}
+																	]
+																}
+															},
+															"required": [
+																"scope",
+																"id",
+																"permissions",
+																"name",
+																"folderId"
+															],
+															"additionalProperties": false
+														}
 													}
 												},
 												"required": [
@@ -9518,7 +9601,9 @@
 													"lastUsedAt",
 													"exposure",
 													"roleIds",
-													"createdBy"
+													"createdBy",
+													"userId",
+													"resources"
 												],
 												"additionalProperties": false
 											}
@@ -9551,7 +9636,7 @@
 					"Access tokens"
 				],
 				"summary": "Delete one of the organization's access tokens",
-				"description": "Needs the right to manage members and the authority to assign each role that the token holds. The token stops working at once, and its own keys in folders are deleted. A token can delete itself.",
+				"description": "Needs the right to manage members, the authority to assign each role that the token holds, and Admin wherever it has direct access. The token stops working at once, and its own keys in folders and its direct access are deleted. A token can delete itself.",
 				"security": [
 					{
 						"accessToken": [
@@ -29357,7 +29442,7 @@
 					"Members"
 				],
 				"summary": "Get the access of a resource",
-				"description": "Lists the roles and the members given access directly to one folder, service key or BYOK credential, and to the folders that hold it. Needs role management or Admin on the resource.",
+				"description": "Lists the roles, and the members and organization access tokens given access directly, of one folder, service key or BYOK credential and of the folders that hold it. Needs role management or Admin on the resource.",
 				"security": [
 					{
 						"accessToken": []
@@ -29467,12 +29552,16 @@
 															]
 														},
 														"uniqueItems": true
+													},
+													"token": {
+														"type": "boolean"
 													}
 												},
 												"required": [
 													"id",
 													"name",
-													"permissions"
+													"permissions",
+													"token"
 												],
 												"additionalProperties": false
 											}
@@ -29558,12 +29647,16 @@
 																		]
 																	},
 																	"uniqueItems": true
+																},
+																"token": {
+																	"type": "boolean"
 																}
 															},
 															"required": [
 																"id",
 																"name",
-																"permissions"
+																"permissions",
+																"token"
 															],
 															"additionalProperties": false
 														}
@@ -29610,7 +29703,7 @@
 					"Members"
 				],
 				"summary": "Set a member's access to one resource",
-				"description": "Gives the member these permissions on one folder, service key or BYOK credential directly, in place of the permissions they had there. Needs Admin on the resource. A resource lists up to 30 members directly, and one more gets 409 RESOURCE_MEMBER_LIMIT.",
+				"description": "Gives the member these permissions on one folder, service key or BYOK credential directly, in place of the permissions they had there. An organization access token takes them by the userId that the token list returns. Needs Admin on the resource. A resource lists up to 30 members and tokens directly, and one more gets 409 RESOURCE_MEMBER_LIMIT.",
 				"security": [
 					{
 						"accessToken": [
@@ -30170,7 +30263,7 @@
 					"Roles"
 				],
 				"summary": "Delete a role",
-				"description": "Members left without a role get the default role. To delete the default role, name a new one in replacementDefaultRoleId.",
+				"description": "Members left without a role get the default role, and organization access tokens keep none. To delete the default role, name a new one in replacementDefaultRoleId.",
 				"security": [
 					{
 						"accessToken": [
@@ -30601,7 +30694,7 @@
 					"Roles"
 				],
 				"summary": "Delete roles",
-				"description": "Members left without a role get the default role. To delete the default role, name a new one in replacementDefaultRoleId.",
+				"description": "Members left without a role get the default role, and organization access tokens keep none. To delete the default role, name a new one in replacementDefaultRoleId.",
 				"security": [
 					{
 						"accessToken": [
@@ -31134,12 +31227,16 @@
 												]
 											},
 											"uniqueItems": true
+										},
+										"token": {
+											"type": "boolean"
 										}
 									},
 									"required": [
 										"id",
 										"name",
-										"permissions"
+										"permissions",
+										"token"
 									],
 									"additionalProperties": false
 								}
@@ -32314,12 +32411,16 @@
 												]
 											},
 											"uniqueItems": true
+										},
+										"token": {
+											"type": "boolean"
 										}
 									},
 									"required": [
 										"id",
 										"name",
-										"permissions"
+										"permissions",
+										"token"
 									],
 									"additionalProperties": false
 								}
@@ -39808,12 +39909,16 @@
 												]
 											},
 											"uniqueItems": true
+										},
+										"token": {
+											"type": "boolean"
 										}
 									},
 									"required": [
 										"id",
 										"name",
-										"permissions"
+										"permissions",
+										"token"
 									],
 									"additionalProperties": false
 								}
