@@ -22,7 +22,7 @@ OpenAI rate limited the first call, so the gateway called Azure:
 	"request_count": 1,
 	"gateway_error": null,
 	"api_key_id": "019e275c-0e88-7b1d-bcdb-39ba5923457e",
-	"grant_id": null,
+	"member_folder_id": null,
 	"member_id": "019cadd2-3ef8-7bb7-bbb5-1290cb42edc8",
 	"organization_id": "019cadd2-42e0-7534-9c4f-8b78b86a3daf",
 	"interface": "chat_completions",
@@ -74,9 +74,7 @@ OpenAI rate limited the first call, so the gateway called Azure:
 			"provider_request_id": "req_4b1d9e07c2a64f3b8e5a90d1c7f26a38",
 			"provider_response_id": null,
 			"provider_model": null,
-			"provider_instance_id": null,
-			"provider_encryption_key_sha256": null,
-			"provider_measurement_sha256": null,
+			"provider_attestation": null,
 			"finish_reason": null,
 			"byok": null,
 			"reserved_capacity": false,
@@ -108,9 +106,7 @@ OpenAI rate limited the first call, so the gateway called Azure:
 			"provider_request_id": "9f2c41d6-0b7e-4a85-b3c9-6e1f08d5a274",
 			"provider_response_id": "chatcmpl-tyyIcevsCWs7aUIgZsZtT3hSjXf7W",
 			"provider_model": "gpt-5.5-2026-04-23",
-			"provider_instance_id": null,
-			"provider_encryption_key_sha256": null,
-			"provider_measurement_sha256": null,
+			"provider_attestation": null,
 			"finish_reason": "stop",
 			"byok": null,
 			"reserved_capacity": false,
@@ -307,13 +303,28 @@ status. Only failures that providers mark in no other way are read from the star
 
 ### Account options
 
-```json title="An attempt through a credential with one declared option"
-{ "account_options": [{ "id": "zero-data-retention", "declared": true }] }
+```json title="An attempt through a credential with one option"
+{ "account_options": ["zero-data-retention"] }
 ```
 
-An attempt lists the credential's [account options](/docs/byok#account-options) that applied to its
-deployment. `declared` is `true` when the credential's owner turned the option on and the provider
-did not report it.
+An attempt lists the IDs of the credential's [account options](/docs/byok#account-options) that
+applied to its deployment. [Activity](/docs/activity) records who turned an option on or off.
+
+### Provider attestation
+
+```json title="An attempt that the gateway encrypted to a verified instance"
+{
+	"provider_attestation": {
+		"encryption_key_sha256": "5f0c8a7e3d1b9e4f6a2c0d8b7e5f3a1c9d0e2b4f6a8c1e3d5b7f9a0c2e4d6b8f",
+		"instance_id": "0d5a1c1e-6f0b-4c8e-9a53-2f4be1f6c0a7",
+		"measurement_sha256": "b1946ac92492d2347c6235b4d2611184c3f0a5e7d9b8c6a4e2f0d1c3b5a79786"
+	}
+}
+```
+
+`provider_attestation` holds what the gateway verified about the provider's confidential environment
+before it sent the call. Each provider defines its own names, and the provider's page lists them.[^attestation-example]
+The field is `null` when the gateway verified nothing for the call.
 
 ### Reserved capacity
 
@@ -684,7 +695,7 @@ For example, 99 matching credit rejections in one minute produce five single rec
 	"request_count": 94,
 	"gateway_error": { "code": "insufficient_balance", "status": 402 },
 	"api_key_id": "019e275c-0e88-7b1d-bcdb-39ba5923457e",
-	"grant_id": null,
+	"member_folder_id": null,
 	"member_id": "019cadd2-3ef8-7bb7-bbb5-1290cb42edc8",
 	"organization_id": "019cadd2-42e0-7534-9c4f-8b78b86a3daf",
 	"interface": "chat_completions",
@@ -762,6 +773,8 @@ request. Requests that fail before the gateway can identify the key, such as wit
 do not appear.
 
 [^no-request-id]:
-    [Chutes](/docs/providers/chutes) sends none on its encrypted calls. Its
-    `provider_instance_id` names the instance that ran the call or turned it away, which Chutes can
+    [Chutes](/docs/providers/chutes) sends none on its encrypted calls. The `instance_id` in its
+    `provider_attestation` names the instance that ran the call or turned it away, which Chutes can
     find with the call's time.
+
+[^attestation-example]: The example shows the names of [Chutes](/docs/providers/chutes).
