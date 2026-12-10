@@ -10,14 +10,14 @@ access by itself:
 ```json title="Organization policy"
 {
 	"delegation": {
-		"keys": ["limits", "routing.filter"],
-		"folders": false
+		"resources": { "deny": ["plugins.export"] },
+		"keys": ["limits", "routing"]
 	}
 }
 ```
 
-With this policy, key managers can save only limits and routing filters, and folder managers can
-save no policy settings.
+With this policy, no policy below the organization can add export destinations, and key managers
+can save only limits and routing settings.
 
 | Value                                          | Managers can save                                                         |
 | ---------------------------------------------- | ------------------------------------------------------------------------- |
@@ -26,21 +26,24 @@ save no policy settings.
 | A list, such as `["limits", "routing.filter"]` | The listed sections. A group, such as `routing`, allows every field in it |
 | A deny list, such as `{"deny": ["limits"]}`    | Every section except the listed ones, including sections added later      |
 
-A new organization's policy starts with `{"deny": ["plugins.export"]}` for every resource below it,
-so only the organization policy can add [export destinations](/docs/export). Change the entry to
-let other policies export.
+A new organization's policy starts with `"resources": {"deny": ["plugins.export"]}`, so only the
+organization policy can add [export destinations](/docs/export). Change the entry to let other
+policies export.
 
-## Which resources a policy covers
+## Every resource or one kind
 
-| Policy                        | Can set `delegation` for                             |
-| ----------------------------- | ---------------------------------------------------- |
-| Organization                  | `folders`, `roles`, `members`, `credentials`, `keys` |
-| Top-level folder              | The `folders` inside it, and its `keys`              |
-| Folder inside a folder        | Its `keys`                                           |
-| Role, member, credential, key | None                                                 |
+`resources` applies to every resource below the policy. An entry for one kind, such as `keys`,
+applies beside it, so a policy can save a section only when both allow it.
 
-Every saved policy can also set `delegation.requests`, which allows
-[request policies](/docs/policies/request-policies#grant-permission).
+| Policy                        | `resources` covers                  | Entries for one kind                                 |
+| ----------------------------- | ----------------------------------- | ---------------------------------------------------- |
+| Organization                  | Every resource in the organization  | `folders`, `roles`, `members`, `credentials`, `keys` |
+| Top-level folder              | The folders inside it, and its keys | `folders`, `keys`                                    |
+| Folder inside a folder        | Its keys                            | `keys`                                               |
+| Role, member, credential, key | Nothing, so it cannot be set        | None                                                 |
+
+A folder's keys include the keys of the folders inside it. Every saved policy can also set
+`delegation.requests`, which allows [request policies](/docs/policies/request-policies#grant-permission).
 
 ## How permissions combine
 
@@ -62,17 +65,25 @@ Give specific resources other permissions:
 ```json title="Organization policy"
 {
 	"delegation": {
+		"resources": { "deny": ["plugins.export"] },
 		"keys": {
-			"default": false,
+			"default": ["routing"],
 			"exceptions": {
-				"0195ef30-7b1a-7000-8000-000000000001": ["routing.filter"]
+				"0195ef30-7b1a-7000-8000-000000000001": true
 			}
 		}
 	}
 }
 ```
 
-- Each ID must be a resource inside the parent's scope.
+Other keys can save routing settings, and the key with this ID can save every section, export
+destinations included.
+
+- An exception is the whole permission of its resource in this policy, in place of `resources` and
+  `default`.
+- `default` applies to the kind's other resources, beside `resources`. Without `default`, they get
+  what `resources` allows.
+- Each ID must be a resource of that kind inside the parent's scope.
 - Each parent decides for itself. An exception cannot override another parent's denial.
 - To allow a new resource under `"default": false`, create it, add its exception, then save its
   policy.
