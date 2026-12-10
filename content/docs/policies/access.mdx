@@ -1,13 +1,14 @@
 ---
 title: Access and expiration
-description: Enable or disable a scope, expire access, allow and deny requests by the time of the week, client networks and countries, or require connection modes and key exchanges.
+description: Enable or disable a scope, expire access, allow and deny requests by the time of the week, client networks and countries, or require connection modes, key exchanges and workload identities.
 icon: CalendarClock
 ---
 
 Every resource that applies to a request must be enabled and unexpired. Enabled state and
-expiration are settings of the resource. Weekly periods, networks, countries, connection modes and
-key exchanges are in its policy, under `access.schedule`, `access.networks`, `access.countries`,
-`access.transports` and `access.keyExchanges`.
+expiration are settings of the resource. Weekly periods, networks, countries, connection modes, key
+exchanges, the ways that requests prove the key and the issuers of workload identities are in its
+policy, under `access.schedule`, `access.networks`, `access.countries`, `access.transports`,
+`access.keyExchanges`, `access.authentication` and `access.workloadIssuers`.
 
 ## Enable or disable access
 
@@ -340,6 +341,69 @@ several policies [combine the same way](#how-connection-modes-combine).
   it used.
 - [Request history](/docs/analytics) shows the key exchange of each request, so you can find the
   clients that still use one before you deny it.
+
+## Authentication
+
+This policy refuses the key's secret, so a copied secret stops working, and only
+[workload identities](/docs/workload-identity) and the Playground can use the key:
+
+```json title="policy.json"
+{
+	"access": {
+		"authentication": { "deny": ["secret"] }
+	}
+}
+```
+
+| Method      | Requests                                                                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------ |
+| `secret`    | Requests that send the key's secret.                                                                   |
+| `workload`  | Requests that send an access token of one of the key's [workload identities](/docs/workload-identity). |
+| `dashboard` | Requests that a member sends with the key from the [Playground](/docs/playground).                     |
+
+`allow` and `deny` work as they do for [connection modes](#connection-modes), and lists from
+several policies [combine the same way](#how-connection-modes-combine).
+
+- A refused request fails with `403 authentication_denied` before it reaches a provider, and the
+  message names the method, such as `Request is not allowed with the key's secret`.
+- Denying `workload` protects nothing, because whoever can add a workload identity to a key can
+  also copy its secret.
+- [Request history](/docs/analytics) shows the method of each request and the workload identity
+  that sent it. To find the callers that still send the secret before you refuse it, put the list
+  in a [report-only rule](/docs/policies/rules#report-only-rules).
+
+## Workload issuers
+
+This policy accepts workload identities only from your GitHub enterprise's own issuer and one
+Amazon EKS cluster:
+
+```json title="policy.json"
+{
+	"access": {
+		"workloadIssuers": {
+			"allow": [
+				"https://token.actions.githubusercontent.com/acme",
+				"https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE"
+			]
+		}
+	}
+}
+```
+
+`allow` and `deny` work as they do for [connection modes](#connection-modes), and lists from
+several policies [combine the same way](#how-connection-modes-combine).
+
+- A request from an identity of another issuer fails with `403 workload_issuer_denied`, and the
+  message names the issuer.
+- An entry matches only an issuer with the same text. A final slash or a capital letter makes
+  another issuer, so copy each issuer exactly as the workload identity names it.
+- The lists apply only to workload identities. Requests with the key's secret or from the
+  Playground have no issuer, so add an [authentication list](#authentication) to refuse them.
+- An issuer that every customer of a platform shares, such as
+  `https://token.actions.githubusercontent.com`, gives tokens to anyone with an account there, and
+  only an identity's subject and claims keep them out. Allow your own tenant's issuer where the
+  platform offers one, so that a mistake in an identity's claims can't let in another account's
+  workload.
 
 ## Timestamps and time zones
 
