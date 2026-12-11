@@ -98,9 +98,10 @@ commitment is computed.
 
 ## Keep your content private
 
-Each commitment also covers a random salt that only you receive, in `salts`. The gateway keeps
-neither salt, and request records and [exports](/docs/export) don't have them. Without a salt,
-nobody who holds a receipt can confirm a guessed prompt or reply.
+Each commitment also covers a salt that only you receive, in `salts`: a random one, or the one that
+your [proof key](#prove-a-request-without-its-receipt) gives the request. The gateway keeps neither
+salt, and request records and [exports](/docs/export) don't have them. Without a salt, nobody who
+holds a receipt can confirm a guessed prompt or reply.
 
 To prove one side, share its content and its salt. Leave out the other side's salt, and its
 commitment reveals nothing about it. For example, to show an auditor what the model replied
@@ -111,9 +112,9 @@ without revealing your prompt, share the response and the `stogas` object with o
 
 A receipt holds integers from -9007199254740991 to 9007199254740991, the range that every JSON
 parser reads exactly, and other numbers from -1.7976931348623157e308 to 1.7976931348623157e308. A
-request that sends `Stogas-Metadata` with a number outside these ranges fails with a `400` error
-before it runs. Send such numbers as strings, for example `"seed": "9007199254740993"`. Requests
-without the header are not affected.
+request that sends `Stogas-Metadata` or `Stogas-Proof-Key` with a number outside these ranges fails
+with a `400` error before it runs. Send such numbers as strings, for example
+`"seed": "9007199254740993"`. Requests without either header are not affected.
 
 ## Check which policies applied
 
@@ -250,8 +251,10 @@ A request's page in [Analytics](/docs/analytics) runs the same check in your bro
 it, and shows the result.
 
 When the request asked for a receipt, the record's `receipt_commitments` are the receipt's
-`request_commitment` and `response_commitment`. To check a saved response and its record together,
-save the record's proof with `--share` and pass it as `--record`:
+`request_commitment` and `response_commitment`. A request that sent a
+[proof key](#prove-a-request-without-its-receipt) has them too, with or without a receipt. To check
+a saved response and its record together, save the record's proof with `--share` and pass it as
+`--record`:
 
 ```console
 stogas proof --response response.json --record request-<request_id>-proof.json
@@ -268,6 +271,74 @@ receipt's commitments.
   them.
 - A proof covers one record. It doesn't show that Analytics holds every record that a gateway
   signed.
+
+## Prove a request without its receipt
+
+```http
+Stogas-Proof-Key: <your proof key>
+```
+
+Send a proof key with your requests, and keep one key in place of every receipt. The gateway
+derives each request's salts from the key and the request ID, and the request record keeps the
+commitments that they give. You can then prove any request that sent the key from its record,
+whether or not it asked for a receipt.
+
+Create a key in a new file that only you can read:
+
+```console
+stogas proof-key create --output proof.key
+```
+
+A key is 32 random bytes as unpadded base64url, so any secret manager can create and keep it too.
+Send it as a default header of your client:
+
+```python tab="Python" tab-group="client"
+client = OpenAI(
+    api_key=os.environ["STOGAS_API_KEY"],
+    base_url="https://api.stogas.ai/v1",
+    default_headers={"Stogas-Proof-Key": os.environ["STOGAS_PROOF_KEY"]},
+    max_retries=0,
+)
+```
+
+```ts tab="JavaScript" tab-group="client"
+const client = new OpenAI({
+	apiKey: process.env.STOGAS_API_KEY,
+	baseURL: 'https://api.stogas.ai/v1',
+	defaultHeaders: { 'Stogas-Proof-Key': process.env.STOGAS_PROOF_KEY },
+	maxRetries: 0
+});
+```
+
+```console tab="cURL" tab-group="client"
+curl https://api.stogas.ai/v1/chat/completions \
+  -H "Authorization: Bearer $STOGAS_API_KEY" \
+  -H "Stogas-Proof-Key: $STOGAS_PROOF_KEY" \
+  -H "Content-Type: application/json" \
+  -d @request.json
+```
+
+For an application that takes only a base URL, start the [CLI's endpoint](/docs/cli#serve) with
+`--proof-key-file proof.key`, and it sends the key with each Chat Completions, Responses and
+Messages request that sends none.
+
+To check a request, save its body and its response, then run:
+
+```console
+stogas proof --request-id <request_id> --proof-key-file proof.key \
+  --request request.json --response response.json
+```
+
+Add `--stream` for a stream saved as it arrived, and leave out a side to check only the other.
+Add `--share proof/ --hide request` to share only the response: the command writes the record's
+proof, the response's salt and the response, and prints the command that anyone can run to check
+them.
+
+- Keep the key as secret as your requests. Whoever has it and a request's record can check a
+  guess of that request's content.
+- Keep the key for as long as you may need to prove a request. Without it, the records of the
+  requests that sent it prove nothing about their content.
+- To change keys, send a new one. A request stays provable with the key that it sent.
 
 ## Check in the Trust Center
 
