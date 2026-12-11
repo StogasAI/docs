@@ -48,8 +48,14 @@ which generated them, so retries, fallbacks and gateway time do not lower it.
   Other. To chart other groups, sort the breakdown by another metric or filter for them, such as
   `key:checkout OR key:search`.
 - Hiding a group in the legend only takes it off the chart. Totals and shares still count it.
-- Model groups combine revisions of the same model. Model and deployment groups use the last
-  provider attempt.
+- Each model is one group across its catalog revisions. Author, model, deployment and route groups
+  use the last provider attempt.
+- A [model group](/docs/models#groups) holds the requests of its models and of the groups inside
+  it. Membership comes from the current catalog, so a model's earlier requests move with it when
+  the catalog regroups it.
+- Company groups use every company that received a provider attempt: the provider's company, the
+  company that runs the model, and each company that the provider shares requests with. Processing
+  location groups use every place where an attempt ran.
 - Error code groups use the error that each request ended with, so a request that failed at its
   provider counts under the provider's [result](/docs/request-records#provider-results), such as
   `rate_limited`.
@@ -60,9 +66,11 @@ which generated them, so retries, fallbacks and gateway time do not lower it.
 - Session and trace groups also show when each one started and how long it ran, from the start of
   its first request in the period to the end of its last.
 - A request counts in each role of its key's member, under each of its
-  [metadata](/docs/request-records#metadata) keys, and under each
-  [report-only rule](/docs/policies/rules#report-only-rules) that would have refused it. These groups can
-  therefore add up to more than the total. Each metadata key's values have a breakdown of their own.
+  [metadata](/docs/request-records#metadata) keys, under each
+  [report-only rule](/docs/policies/rules#report-only-rules) that would have refused it, in each
+  model group that holds its model, and in each company and processing location of its attempts.
+  These groups can therefore add up to more than the total. Each metadata key's values have a
+  breakdown of their own.
 - These counts are analytics, not the counters that enforce [limits](/docs/policies/limits).
 
 ## Requests
@@ -93,9 +101,13 @@ The search and the API's `filter` parameter take these fields in the
 | `folder:`                                   | The folder that held the key when the request ran, or the folder that contained it, by name or ID.                                                                                                                     |
 | `role:`                                     | Member keys whose member held a role, by name or ID, when the request ran.                                                                                                                                             |
 | `model:`                                    | A model ID. Suggestions include current catalog names.                                                                                                                                                                 |
+| `group:`                                    | A [model group](/docs/models#groups) ID. Matches the models that the group holds in the current catalog, also through the groups inside it.                                                                            |
+| `author:`                                   | The author ID of the last provider attempt's model, such as `anthropic`.                                                                                                                                               |
 | `deployment:`                               | The [deployment](/docs/models#choose-a-model) ID of the last provider attempt, such as `openai-gpt-5.6-sol`.                                                                                                           |
+| `route:`                                    | The route ID of the last provider attempt.                                                                                                                                                                             |
 | `provider:`                                 | Any provider attempt.                                                                                                                                                                                                  |
 | `final_provider:`                           | The last provider attempt.                                                                                                                                                                                             |
+| `company:`                                  | A company that received any provider attempt, by its catalog ID. `company:unknown` matches requests that reached a company the catalog cannot name, such as a website that a fetch tool read.                          |
 | `byok:`                                     | A provider credential name or ID used by any attempt, or `stogas` for a Stogas-managed credential.                                                                                                                     |
 | `final_byok:`                               | The provider credential of the last attempt.                                                                                                                                                                           |
 | `reserved_capacity:`                        | `true` or `false`, from the [reserved capacity](/docs/request-records#reserved-capacity) of a provider attempt.                                                                                                        |
@@ -139,11 +151,13 @@ The data handling filters and `reserved_capacity:` check every provider attempt 
 `zero_data_retention:false` selects each request that reached a provider without zero data
 retention, and `zero_data_retention!=false` leaves those requests out.
 
-`none` selects requests without a value in `folder:`, `role:`, `model:`, `deployment:`,
-`final_provider:`, `final_byok:`, `error:`, `metadata.<key>:`, `session:`, `app:`, `agent:`,
-`trace:`, `encryption_key:`, `hosted_tool:`, `report_only:`, `input_language:` and
-`output_language:`. For example, `error:none` selects requests that ended without an error, and
-`session:"none"` selects the session named none.
+`none` selects requests without a value in `folder:`, `role:`, `model:`, `group:`, `author:`,
+`deployment:`, `route:`, `final_provider:`, `company:`, `final_byok:`, `error:`,
+`metadata.<key>:`, `session:`, `app:`, `agent:`, `trace:`, `encryption_key:`, `hosted_tool:`,
+`service_tier:`, `final_service_tier:`, `report_only:`, `input_language:`, `output_language:` and
+`processing_location:`. For example, `error:none` selects requests that ended without an error,
+`processing_location:none` selects requests that reached no deployment, and `session:"none"`
+selects the session named none.
 
 Compare numbers with `>`, `>=`, `<` or `<=`:
 
