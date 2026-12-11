@@ -13,7 +13,8 @@ your own editor, and manages your account.
 ## Install
 
 The install script downloads the newest release archive and checks its SHA-256 against the
-release manifest:
+release manifest. Where [GitHub's CLI](https://cli.github.com) is installed, it also checks that
+the release workflow built the archive from its tag, as [Verify it](#verify-it) does by hand:
 
 ```console tab="macOS and Linux" tab-group="os"
 curl -fsSL https://raw.githubusercontent.com/StogasAI/stogas/main/install.sh | sh
@@ -26,6 +27,11 @@ irm https://raw.githubusercontent.com/StogasAI/stogas/main/install.ps1 | iex
 It installs into `~/.local/bin`, or on Windows into `%LOCALAPPDATA%\Programs\stogas`, which it adds
 to your user PATH. On macOS and Linux, `sh -s -- --version <version> --dir <directory>` picks another
 release or directory. On Windows, set `STOGAS_VERSION` and `STOGAS_INSTALL_DIR` first.
+
+The script says whether it checked the build proof. `--proof require`, or `STOGAS_PROOF=require`,
+stops the install when GitHub's CLI is missing or older than 2.49, and `skip` leaves the check
+out. The SHA-256 alone shows only that the download is whole, because the manifest comes from the
+same release.
 
 Package managers install the same CLI:
 
@@ -184,8 +190,7 @@ stogas serve --api-key-id <key-id> --identity-token-file /var/run/secrets/tokens
 A workload that an API key [trusts](/docs/workload-identity) needs no stored secret. `token`
 exchanges the platform's token and prints an access token, which lasts 1 hour, and `--json` prints
 the whole response with `expires_in`. `serve` exchanges it too, sends the access token with every
-request, and renews it 2 minutes before it expires. If a renewal fails, `serve` keeps the token
-until 30 seconds before it expires and tries again on the next request.
+request, and renews it [as the SDKs do](/docs/sdk-overview#use-an-api-key-without-its-secret).
 
 | Option                  | Environment variable         | Effect                                                            |
 | ----------------------- | ---------------------------- | ----------------------------------------------------------------- |
@@ -203,9 +208,9 @@ These options work with every command, and their environment variables set them 
 
 | Option          | Environment variable | Effect                                                                                            |
 | --------------- | -------------------- | ------------------------------------------------------------------------------------------------- |
-| `--tor`         | `STOGAS_TOR`         | Connect through [Tor](#connect-through-tor), and reach the gateway at its onion address           |
+| `--tor`         | `STOGAS_TOR`         | Connect through [Tor](#connect-through-tor), and reach Stogas at its onion addresses              |
 | `--proxy <url>` | `STOGAS_PROXY`       | A proxy for every connection: `socks5h://host:port` or `http://host:port`, with an optional login |
-| `--onion`       | `STOGAS_ONION`       | Reach the gateway at its onion address through the proxy                                          |
+| `--onion`       | `STOGAS_ONION`       | Reach the gateway and the dashboard at their onion addresses through the proxy                    |
 
 Without `--tor` or `--proxy`, the CLI uses the proxy that `https_proxy`, `HTTPS_PROXY`, `all_proxy`
 or `ALL_PROXY` names, as curl does, except for the hosts that `no_proxy` or `NO_PROXY` names.
@@ -236,8 +241,9 @@ stogas --tor serve
 finds the tor service on port 9050, or Tor Browser on port 9150. Give another port or address as
 `--tor=9150` or `--tor=[::1]:9150`. Each run gets its own Tor circuits.
 
-Requests to the gateway go to its onion address. Evidence and dashboard commands, such as
-`stogas login` and `stogas topup`, leave Tor through an exit relay, still encrypted. The local
+Requests to the gateway and the dashboard go to their onion addresses, so account commands such as
+`stogas login` and `stogas topup` never leave Tor. Verified evidence names those addresses, so the
+first evidence download of each run leaves Tor through an exit relay, still encrypted. The local
 endpoint takes connections from your machine only, so your client needs no proxy. The
 [SDKs](/docs/sdk-overview#connect-through-a-proxy-or-tor) take the same proxies.
 
@@ -355,8 +361,9 @@ For servers and CI, create an
 job needs, and set it as `STOGAS_TOKEN`. The CLI then uses it, and `register`, `login` and `logout`
 refuse to run. See [Access tokens](/docs/reference/dashboard#access-tokens).
 
-Commands that act in an organization take `--organization <id>`. Without it, they use the first
-organization that you joined among those that the token covers.
+Commands that act in an organization take `--organization <id>`. Without it, they use the
+organization that `STOGAS_ORG` names, or else the first organization that you joined among those
+that the token covers.
 
 ### Add credit
 
@@ -381,6 +388,25 @@ is under review, its credit is pending under the [prepaid limits](/docs/billing#
 it adds no credit.
 
 If the organization has no billing country, state and ZIP code yet, the CLI asks for them.
+
+For a program, `--json` prints JSON lines in place of the text and the QR code, and `--no-wait`
+exits after the first line:
+
+```console
+stogas topup 25 BTC --json
+```
+
+```json
+{"instructions":{"address":"bc1q…","creditMinutes":20,"estimate":{…},"testnet":false}}
+{"payment":{"id":"…","state":"confirming",…}}
+{"payment":{"id":"…","state":"credited",…}}
+```
+
+`instructions` is the answer of the [Dashboard API](/docs/reference/dashboard) operation that
+makes the deposit address or the payment page, and each `payment` is the payment as the payments
+list returns it, printed when its state changes. With `--json` the CLI asks no questions, so the
+organization's billing details must already hold the country, state and ZIP code. `--json` does
+not combine with `--saved`.
 
 ### Saved cards and automatic reload
 
@@ -529,6 +555,26 @@ the error, and exits with status 1.
 Fields go in the query of a `GET` request and in the JSON body of any other. A key can nest as in
 `gh api`: `limits[requests]=10` sets a field of an object, `models[]=a` adds to a list, and
 `rules[][name]=a` adds an object to a list. `rules[][tags][]=x` adds to the list in that object.
+
+## Complete commands with Tab
+
+```console tab="Bash"
+echo 'source <(stogas completion bash)' >> ~/.bashrc
+```
+
+```console tab="Zsh"
+echo 'source <(stogas completion zsh)' >> ~/.zshrc
+```
+
+```console tab="Fish"
+stogas completion fish > ~/.config/fish/completions/stogas.fish
+```
+
+```console tab="PowerShell"
+stogas completion powershell >> $PROFILE
+```
+
+`stogas completion elvish` prints the script for Elvish.
 
 ## Exit status
 

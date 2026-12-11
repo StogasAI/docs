@@ -28,22 +28,23 @@ or run [`stogas serve`](/docs/cli#serve) beside the application.
 Create one transport when your application starts, reuse it for every request, and close it at
 shutdown. In async native applications, start and close it away from the event loop or UI thread.
 
-| Option            | Default | Effect                                                                                                                                 |
-| ----------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `security`        | `tls`   | `tls` for [attested TLS](/docs/connection-modes#attested-tls), or `e2ee` for [E2EE over HTTPS](/docs/connection-modes#e2ee-over-https) |
-| `key_exchange`    |         | A [key exchange](/docs/connection-modes#key-exchanges) of the connection mode, in place of its default                                 |
-| `max_connections` | `4`     | The most connections or E2EE sessions. The transport opens one, and another only while requests wait.                                  |
-| `base_url`        |         | Another HTTPS origin, with no path. The trusted keys and evidence sources stay the same.                                               |
-| `proxy`           |         | A [proxy](#connect-through-a-proxy-or-tor) for every connection, as `socks5h://host:port` or `http://host:port`                        |
-| `onion`           | `false` | `true` reaches Stogas at its [onion address](#connect-through-a-proxy-or-tor) through `proxy`                                          |
-| `encryption_keys` |         | Your [organization keys](/docs/customer-encryption#send-the-key-with-a-request) by label, sent with each request that sends none       |
-| `requirements`    |         | [Requirements of your own](#add-your-own-requirements) that every gateway must meet                                                    |
+| Option              | Default | Effect                                                                                                                                 |
+| ------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `security`          | `tls`   | `tls` for [attested TLS](/docs/connection-modes#attested-tls), or `e2ee` for [E2EE over HTTPS](/docs/connection-modes#e2ee-over-https) |
+| `key_exchange`      |         | A [key exchange](/docs/connection-modes#key-exchanges) of the connection mode, in place of its default                                 |
+| `max_connections`   | `4`     | The most connections or E2EE sessions. The transport opens one, and another only while requests wait.                                  |
+| `base_url`          |         | Another HTTPS origin, with no path. The trusted keys and evidence sources stay the same.                                               |
+| `proxy`             |         | A [proxy](#connect-through-a-proxy-or-tor) for every connection, as `socks5h://host:port` or `http://host:port`                        |
+| `onion`             | `false` | `true` reaches Stogas at its [onion address](#connect-through-a-proxy-or-tor) through `proxy`                                          |
+| `encryption_keys`   |         | Your [organization keys](/docs/customer-encryption#send-the-key-with-a-request) by label, sent with each request that sends none       |
+| `requirements`      |         | [Requirements of your own](#add-your-own-requirements) that every gateway must meet                                                    |
+| `workload_identity` |         | The [workload](#use-an-api-key-without-its-secret) to sign in as, in place of an API key's secret                                      |
 
 Each language spells the names its own way, such as `MaxConnections` in Go and .NET and
 `maxConnections` in Swift. [`stogas serve`](/docs/cli#serve) takes them as flags.
 
-JavaScript always uses E2EE. Its `baseURL` ends in `/v1`, it takes `requirements` too, and these
-options replace `proxy` and `onion`:
+JavaScript always uses E2EE and takes no `workload_identity`. Its `baseURL` ends in `/v1`, it takes
+`requirements` too, and these options replace `proxy` and `onion`:
 
 | Option       | Effect                                                                                                                                                        |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -138,6 +139,36 @@ address, `onion` connections leave Tor through an exit relay.
 - JavaScript sends every request through the `fetch` that you give it, so a `fetch` that uses your
   proxy sends them all through Tor. Set `proxied` to `true` with it.
 - The [CLI](/docs/cli#connect-through-tor) finds Tor itself with `--tor`.
+
+## Use an API key without its secret
+
+```python
+transport = Transport(
+    workload_identity={
+        "api_key_id": "<key-id>",
+        "identity_token_file": "/var/run/secrets/tokens/stogas",
+    }
+)
+client = OpenAI(api_key="unused", base_url=transport.base_url)
+```
+
+A workload that an API key [trusts](/docs/workload-identity) needs no stored secret. The transport
+exchanges the platform's token for an access token, sends it with every request in place of the API
+key that your client sends, and renews it before it expires.
+
+| Field                 | Default  | Value                                                                   |
+| --------------------- | -------- | ----------------------------------------------------------------------- |
+| `api_key_id`          |          | The ID of the API key                                                   |
+| `identity_token_file` |          | The file with the platform's token, read again for every exchange       |
+| `audience`            | `stogas` | The audience of the token that the transport requests in GitHub Actions |
+
+In a GitHub Actions job with the `id-token: write` permission, leave the file out, and the
+transport requests the job's token itself.
+
+- A renewal starts 2 minutes before the access token expires and delays no request. If it fails,
+  the transport keeps the token until 30 seconds before it expires.
+- After a failed exchange, the next one waits 2 seconds, then twice as long after each failure, up
+  to 1 minute. Requests without a usable token fail with the `credential` error in that time.
 
 ## Retries
 
