@@ -104,15 +104,16 @@ person on Stripe's payment page.
 ### Saved cards
 
 An organization can save up to 5 cards. A saved card belongs to the organization, so every member
-who can manage billing can pay with it, and [automatic reload](#automatic-reload) charges the cards
-in their order.
+who can manage billing can pay with it. [Automatic reload](#automatic-reload) charges only the cards
+that you select for it.
 
 - You save a card on Stripe's page, with a payment or alone. Saving a card that the organization
   already saved replaces it.
 - When the bank renews a saved card, its new number and expiry date replace the old ones.
+- A card that you paid with through Apple Pay or Google Pay shows that wallet's mark.
 - Removing a card deletes it at Stripe, after which nothing can charge it.
-- Automatic reload skips a card that its bank declined until you pay with the card or turn
-  automatic reload on again.
+- Automatic reload skips a card that its bank declined, or that Stripe could not charge, until you
+  pay with the card or turn automatic reload on again.
 - Automatic reload skips a card whose bank asks to confirm a reload until you pay with the card
   once.
 - A card that expired, or whose bank says not to try it again, can't pay. Remove it and save
@@ -125,13 +126,17 @@ in their order.
 | Credit that each reload adds | $10 or more, and at least the balance that starts one |
 | Both amounts together        | At most $2,000, the [balance limit](#prepaid-limits)  |
 
-Automatic reload charges the [saved cards](#saved-cards), in their order, for credit each time a
-prepaid organization's balance falls below the amount that you set. Each reload costs what a
+Automatic reload charges the [saved cards](#saved-cards) that you select, in the order that you
+set, for credit each time a prepaid organization's balance falls below the amount that you set. A
+card that you save later joins no reload until you select it. Each reload costs what a
 [card payment](#cards) of that credit costs. Reloads follow spending, so a
 [spending limit](/docs/policies/limits#spending) in the organization's policy also limits what they
 add.
 
-- When a card's bank declines a reload, the next card pays at once.
+- When a card's bank declines a reload, the next selected card pays at once. The transactions list
+  shows a failed payment only when no selected card could pay.
+- The member who turned automatic reload on, or last changed it, is the payer of its reloads, which
+  count toward that member's [prepaid limits](#prepaid-limits).
 - A member who can manage billing turns automatic reload on, or changes its settings, by agreeing to
   them on the Balance page. Any such member can turn it off, which keeps the settings.
 - Automatic reload needs a [billing email](#billing-emails). It gets a copy of what you agree to, a
@@ -146,21 +151,22 @@ add.
 Automatic reload pauses when one of these happens, until a member who can manage billing turns it
 on again.
 
-| Reason shown                                      | What happened                                                  |
-| ------------------------------------------------- | -------------------------------------------------------------- |
-| No saved card can pay                             | Reloads skip every card.                                       |
-| Reloads were charged 10 times in 24 hours         | The balance fell below your amount again after each reload.    |
-| A card payment was canceled, refunded or disputed | A reload was canceled, or a payment refunded or disputed.      |
-| Organization restricted                           | We restricted the organization's payments.                     |
-| Billing details are incomplete                    | The billing details no longer state where the organization is. |
+| Reason                                                | What happened                                                  |
+| ----------------------------------------------------- | -------------------------------------------------------------- |
+| None of its cards can pay                             | Reloads skip every selected card.                              |
+| The member who turned it on no longer manages billing | The payer left the organization or lost the permission.        |
+| A card payment was canceled, refunded or disputed     | A reload was canceled, or a payment refunded or disputed.      |
+| Organization restricted                               | We restricted the organization's payments.                     |
+| Billing details are incomplete                        | The billing details no longer state where the organization is. |
 
-A program can [read](/docs/reference/dashboard/balance/getSavedCards) the saved cards and automatic
-reload, [open the page that saves a card](/docs/reference/dashboard/balance/startCardSetup),
-[order](/docs/reference/dashboard/balance/orderSavedCards) and
-[remove](/docs/reference/dashboard/balance/removeSavedCard) cards, and
-[turn automatic reload off](/docs/reference/dashboard/balance/turnOffAutomaticReload) through the
-[Dashboard API](/docs/reference/dashboard). Paying with a saved card, new settings and turning
-automatic reload on take a member's agreement on the Balance page.
+In a shell, [`stogas cards`](/docs/cli#saved-cards-and-automatic-reload) saves, lists and removes
+cards and sets automatic reload, and `stogas topup` pays with a saved card. A program does the same
+through the [Dashboard API](/docs/reference/dashboard/balance/getSavedCards) with an
+[access token](/docs/reference/dashboard#access-tokens) that reads and writes the **Balance**
+section. A request that
+[pays with a saved card](/docs/reference/dashboard/balance/payWithSavedCard) or
+[turns automatic reload on](/docs/reference/dashboard/balance/setAutomaticReload) states your
+agreement to what the card pays, as the button on the Balance page does.
 
 ### Bank transfers
 
