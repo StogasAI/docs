@@ -431,6 +431,32 @@ each of deployments A and B:
 - The [routing simulation](/docs/policies/editing#simulate-routing) lists every candidate that some
   run of failures reaches, in routing order, with the retries of each.
 
+### Fix the order of fallbacks
+
+```json title="Always try a deployment's other credentials first"
+{
+	"routing": { "fallbacks": 2, "fallbackOrder": "credentials" }
+}
+```
+
+`routing.fallbackOrder` replaces the rule above with one order for every failure. With two fallbacks,
+and two credentials on each of deployments A and B:
+
+| `fallbackOrder`        | Calls after each failure                                           |
+| ---------------------- | ------------------------------------------------------------------ |
+| `failure`, the default | What failed decides, as the table above shows                      |
+| `credentials`          | A with credential 1, A with credential 2, then B with credential 1 |
+| `deployments`          | A with credential 1, B with credential 1, then A with credential 2 |
+
+- `credentials` always calls the next candidate in routing order. Use it when your accounts of one
+  deployment fail for separate reasons, such as separate regions or capacity reservations.
+- `deployments` always makes the failed deployment's other credentials wait until no other deployment
+  is left. Use it when another account of the same deployment rarely helps, such as accounts that
+  share one rate limit.
+- The broadest policy that sets it decides: the organization's, then a folder's, the key's and the
+  request's. A credential policy cannot set it, and neither can a rule whose condition reads a
+  candidate.
+
 ### Everything together
 
 ```json title="Every routing setting of one policy at once"
