@@ -40,13 +40,90 @@ Add a destination to a [policy](/docs/policies/editing):
 - Headers go only to your webhook. To keep them private,
   [encrypt the export](/docs/customer-encryption#encrypt-plugin-settings).
 - Destinations from every policy that applies to a request add together. One policy, counting its
-  rules, can have up to eight. Destinations with the same URL, headers and format get one record.
-  They get it if any of them would, and it has bodies if one of them that would get it sends bodies.
+  rules, can have up to eight. Destinations with the same URL, headers, signing secret and format
+  get one record. They get it if any of them would, and it has bodies if one of them that would get
+  it sends bodies.
 - An empty `destinations` array replaces
   [default export destinations](/docs/policies/rules#defaults), but it cannot
   remove a destination that another scope requires.
 - A [request policy](/docs/policies/request-policies) can add a destination when delegation permits
   `plugins.export` or `plugins`.
+
+## Test a destination
+
+```console
+stogas policy test-export key <key-id>
+stogas policy test-export folder <folder-id> --file draft.json
+```
+
+A test sends one record to each destination of a policy and reports what each destination
+answered, before a request needs it. **Send test record** in the policy editor tests the draft, and
+`stogas policy test-export` tests the saved policy, or the policy in `--file`.
+
+- The record has the fields of a request record, `"test": true` and the model `stogas-test`, and
+  names no key, provider or usage. A trace carries `stogas.test`.
+- The record goes out as delivery sends one, with the destination's headers, signature and format,
+  and with bodies if the destination takes them. Rule conditions and `sample` don't apply.
+- Each destination gets one attempt, without a retry, and fails if it gives no status within 10
+  seconds.
+- Destinations that a key [encrypts](/docs/customer-encryption#encrypt-plugin-settings) are tested
+  only with that key. Pass it to the CLI with `--key` or `--key-file`.
+- The organization must be active. You can send 3 tests a minute, and an organization 5 at once and
+  then 1 every 6 seconds.
+
+## Sign records
+
+```jsonc title="policy.json"
+{
+	"plugins": {
+		"export": {
+			"destinations": [
+				{
+					"url": "https://receiver.contoso.com/stogas",
+					"signingSecret": "whsec_YOUR_SECRET" // whsec_ and the Base64 of 24 to 64 random bytes.
+				}
+			]
+		}
+	}
+}
+```
+
+With a `signingSecret`, each JSON record carries the headers of the
+[Standard Webhooks](https://www.standardwebhooks.com/) specification, so your receiver can check
+that a gateway sent the record and that nothing changed it. Standard Webhooks libraries check them,
+and so does this code:
+
+```ts title="verify.ts"
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+// body is the request body exactly as received.
+export function verify(secret: string, headers: Headers, body: string) {
+	const id = headers.get('webhook-id');
+	const timestamp = headers.get('webhook-timestamp');
+	const signatures = headers.get('webhook-signature');
+	if (!id || !timestamp || !signatures) return false;
+	// A record signed more than five minutes from now could be a replay.
+	if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+	const key = Buffer.from(secret.slice('whsec_'.length), 'base64');
+	const expected = createHmac('sha256', key).update(`${id}.${timestamp}.${body}`).digest();
+	return signatures.split(' ').some((signature) => {
+		const [version, value = ''] = signature.split(',');
+		const given = Buffer.from(value, 'base64');
+		return version === 'v1' && given.length === expected.length && timingSafeEqual(given, expected);
+	});
+}
+```
+
+| Header              | Value                                                                                                 |
+| ------------------- | ----------------------------------------------------------------------------------------------------- |
+| `webhook-id`        | The record's `request_id`.                                                                            |
+| `webhook-timestamp` | When the gateway sent the record, in Unix seconds. A retry has its own time and signature.            |
+| `webhook-signature` | `v1,` and the Base64 HMAC-SHA256 of `webhook-id`, `webhook-timestamp` and the body, joined with dots. |
+
+- `echo "whsec_$(openssl rand -base64 32)"` prints a new secret.
+- To keep the secret private, encrypt it with
+  [`stogas encrypt`](/docs/customer-encryption#encrypt-plugin-settings).
+- OTLP formats take no signing secret. Send their receiver a credential in `headers`.
 
 ## Send some of the records
 
@@ -128,8 +205,8 @@ that reads sessions, such as a trace or evaluation tool.
 - To repeat the choice, take the SHA-256 of the record's `session_id`.
 - The caller names the session, so the caller can decide which of its requests a destination
   gets. To oversee requests, leave `sampleBy` out.
-- Destinations with the same URL, headers and format that sample in different ways each get their
-  own records, and a record that both choose is sent once.
+- Destinations with the same URL, headers, signing secret and format that sample in different ways
+  each get their own records, and a record that both choose is sent once.
 
 ## Send traces to an OpenTelemetry receiver
 
@@ -248,8 +325,8 @@ Each record is the request record with these fields added:
   destinations.
 - If the client disconnects, the provider still finishes, and the record has the whole output and
   final usage.[^chutes]
-- The record never contains API keys, provider credentials or webhook headers. Your prompt text is
-  only [redacted](/docs/pii-redaction) if a policy turns redaction on.
+- The record never contains API keys, provider credentials, webhook headers or signing secrets.
+  Your prompt text is only [redacted](/docs/pii-redaction) if a policy turns redaction on.
 - A record has no salts, so it cannot prove a request or response, and its request is the one after
   redaction and policy changes. To [check a receipt](/docs/receipts#check-a-receipt-later), keep
   the request, the response and the `stogas` object that the client received.

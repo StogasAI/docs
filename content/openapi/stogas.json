@@ -981,6 +981,157 @@
 				}
 			}
 		},
+		"/v1/policies/test-export": {
+			"post": {
+				"operationId": "testPolicyExport",
+				"summary": "Send test export records",
+				"tags": [
+					"Policies"
+				],
+				"security": [
+					{
+						"exportTestGrant": []
+					}
+				],
+				"description": "Sends a test record to each [export](/docs/export#test-a-destination) destination of one policy, saved or not, and returns what each destination answered. Send the grant from `POST /api/{orgId}/policies/export-test-grant` in place of an API key.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"additionalProperties": false,
+								"required": [
+									"policy"
+								],
+								"properties": {
+									"policy": {
+										"type": "object",
+										"description": "The policy, as you save it. Only its export settings and those of its rules are used."
+									},
+									"encryption_keys": {
+										"type": "object",
+										"writeOnly": true,
+										"propertyNames": {
+											"pattern": "^[a-z][a-z0-9_-]{0,47}$"
+										},
+										"additionalProperties": {
+											"type": "string",
+											"minLength": 43,
+											"maxLength": 43,
+											"pattern": "^[A-Za-z0-9_-]{43}$"
+										},
+										"description": "Encryption keys by label, as unpadded base64url. Send the keys of encrypted exports to test their destinations too. The gateway never stores or logs them."
+									}
+								}
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "What each destination answered.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"required": [
+										"destinations",
+										"untested"
+									],
+									"properties": {
+										"destinations": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"additionalProperties": false,
+												"required": [
+													"index"
+												],
+												"properties": {
+													"rule": {
+														"type": "string",
+														"pattern": "^[a-z][a-z0-9_-]{0,47}$",
+														"description": "The rule that lists the destination, when the policy's own settings do not."
+													},
+													"index": {
+														"type": "integer",
+														"minimum": 0,
+														"description": "The destination's place in its `destinations` array."
+													},
+													"status": {
+														"type": "integer",
+														"minimum": 100,
+														"maximum": 599,
+														"description": "The HTTP status that the destination answered."
+													},
+													"error": {
+														"type": "string",
+														"description": "Why the destination gave no status: `dns` for a host that did not resolve, `address` for one whose address is not public, `tls` for a failed TLS handshake, `timeout` for no answer within 10 seconds, and `connection` for any other failure. Read a value that you do not know as `connection`."
+													}
+												}
+											},
+											"description": "Each destination in the policy's order: the policy's own, then each rule's by rule name."
+										},
+										"untested": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"rule": {
+														"type": "string",
+														"pattern": "^[a-z][a-z0-9_-]{0,47}$",
+														"description": "The rule whose export is encrypted, when the policy's own is not."
+													}
+												}
+											},
+											"description": "Each export whose encrypted settings no sent key opens."
+										}
+									}
+								},
+								"example": {
+									"destinations": [
+										{
+											"index": 0,
+											"status": 200
+										},
+										{
+											"rule": "eu",
+											"index": 0,
+											"error": "timeout"
+										}
+									],
+									"untested": [
+										{
+											"rule": "audit"
+										}
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The policy is invalid (`invalid_policy`), or an encryption key is missing or wrong. See [400 errors](/docs/reference/errors#400-bad-request)."
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"408": {
+						"$ref": "#/components/responses/RequestTimeout"
+					},
+					"413": {
+						"$ref": "#/components/responses/PayloadTooLarge"
+					},
+					"429": {
+						"$ref": "#/components/responses/RateLimited"
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					}
+				}
+			}
+		},
 		"/v1/byok/check": {
 			"post": {
 				"operationId": "checkCredential",
@@ -1179,6 +1330,12 @@
 				"scheme": "bearer",
 				"bearerFormat": "Policy check grant",
 				"description": "Send the grant from `POST /api/{orgId}/policies/check-grant` as `Authorization: Bearer <grant>`. For five minutes, it lets you check policies for that organization."
+			},
+			"exportTestGrant": {
+				"type": "http",
+				"scheme": "bearer",
+				"bearerFormat": "Export test grant",
+				"description": "Send the grant from `POST /api/{orgId}/policies/export-test-grant` as `Authorization: Bearer <grant>`. For five minutes, it lets you send test export records for that organization."
 			}
 		},
 		"parameters": {
@@ -6956,6 +7113,60 @@
 																				"pattern": "^[^\\x00-\\x08\\x0a-\\x1f\\x7f]*$"
 																			}
 																		},
+																		"signingSecret": {
+																			"description": "Signs each JSON record as the Standard Webhooks specification says, so that the receiver can check that the record came from a gateway and is unchanged: `whsec_` and the Base64 of 24 to 64 random bytes. Each record then carries `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. OTLP formats take none.",
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"maxLength": 94
+																				},
+																				{
+																					"type": "object",
+																					"properties": {
+																						"encrypted": {
+																							"type": "object",
+																							"properties": {
+																								"version": {
+																									"type": "number",
+																									"const": 1
+																								},
+																								"keyId": {
+																									"type": "string",
+																									"pattern": "^[0-9a-f]{64}$"
+																								},
+																								"salt": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																								},
+																								"nonce": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{16}$"
+																								},
+																								"blob": {
+																									"type": "string",
+																									"minLength": 22,
+																									"maxLength": 349547,
+																									"pattern": "^[A-Za-z0-9_-]+$"
+																								}
+																							},
+																							"required": [
+																								"version",
+																								"keyId",
+																								"salt",
+																								"nonce",
+																								"blob"
+																							],
+																							"additionalProperties": false
+																						}
+																					},
+																					"required": [
+																						"encrypted"
+																					],
+																					"additionalProperties": false,
+																					"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																				}
+																			]
+																		},
 																		"format": {
 																			"description": "How each record is sent. Without it, the record is one JSON document. `otlp-genai-0.1` and `otlp-genai-1.41` send it as an OpenTelemetry trace over OTLP/HTTP in binary Protobuf, with the attributes of the version of the GenAI semantic conventions that the value names.",
 																			"anyOf": [
@@ -7356,7 +7567,7 @@
 														"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
 													}
 												],
-												"description": "Independent destinations from required policies are combined. Destinations with the same URL, headers and format are one receiver, which gets each record once, with bodies if one of them that gets the record sends bodies. One policy, counting its rules, holds at most eight destinations. An empty array adds none and replaces plugin defaults."
+												"description": "Independent destinations from required policies are combined. Destinations with the same URL, headers, signing secret and format are one receiver, which gets each record once, with bodies if one of them that gets the record sends bodies. One policy, counting its rules, holds at most eight destinations. An empty array adds none and replaces plugin defaults."
 											}
 										},
 										"required": [
@@ -9710,6 +9921,60 @@
 																							"pattern": "^[^\\x00-\\x08\\x0a-\\x1f\\x7f]*$"
 																						}
 																					},
+																					"signingSecret": {
+																						"description": "Signs each JSON record as the Standard Webhooks specification says, so that the receiver can check that the record came from a gateway and is unchanged: `whsec_` and the Base64 of 24 to 64 random bytes. Each record then carries `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. OTLP formats take none.",
+																						"anyOf": [
+																							{
+																								"type": "string",
+																								"maxLength": 94
+																							},
+																							{
+																								"type": "object",
+																								"properties": {
+																									"encrypted": {
+																										"type": "object",
+																										"properties": {
+																											"version": {
+																												"type": "number",
+																												"const": 1
+																											},
+																											"keyId": {
+																												"type": "string",
+																												"pattern": "^[0-9a-f]{64}$"
+																											},
+																											"salt": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																											},
+																											"nonce": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{16}$"
+																											},
+																											"blob": {
+																												"type": "string",
+																												"minLength": 22,
+																												"maxLength": 349547,
+																												"pattern": "^[A-Za-z0-9_-]+$"
+																											}
+																										},
+																										"required": [
+																											"version",
+																											"keyId",
+																											"salt",
+																											"nonce",
+																											"blob"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"encrypted"
+																								],
+																								"additionalProperties": false,
+																								"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																							}
+																						]
+																					},
 																					"format": {
 																						"description": "How each record is sent. Without it, the record is one JSON document. `otlp-genai-0.1` and `otlp-genai-1.41` send it as an OpenTelemetry trace over OTLP/HTTP in binary Protobuf, with the attributes of the version of the GenAI semantic conventions that the value names.",
 																						"anyOf": [
@@ -10110,7 +10375,7 @@
 																	"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
 																}
 															],
-															"description": "Independent destinations from required policies are combined. Destinations with the same URL, headers and format are one receiver, which gets each record once, with bodies if one of them that gets the record sends bodies. One policy, counting its rules, holds at most eight destinations. An empty array adds none and replaces plugin defaults."
+															"description": "Independent destinations from required policies are combined. Destinations with the same URL, headers, signing secret and format are one receiver, which gets each record once, with bodies if one of them that gets the record sends bodies. One policy, counting its rules, holds at most eight destinations. An empty array adds none and replaces plugin defaults."
 														}
 													},
 													"required": [

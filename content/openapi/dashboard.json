@@ -7678,6 +7678,63 @@
 				}
 			}
 		},
+		"/api/{orgId}/policies/export-test-grant": {
+			"post": {
+				"operationId": "createExportTestGrant",
+				"tags": [
+					"Policies"
+				],
+				"summary": "Allow a gateway to send test export records",
+				"description": "A gateway sends a test record to each export destination of the policy that you send it, saved or not, and returns what each destination answered. Within five minutes, send the grant to the gateway's `POST /v1/policies/test-export` in place of an API key. The organization must be active. `stogas policy test-export` makes both requests.",
+				"security": [
+					{
+						"accessToken": [
+							"write"
+						]
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"expiresAt": {
+											"type": "string",
+											"format": "date-time"
+										},
+										"grant": {
+											"type": "string",
+											"maxLength": 8192,
+											"pattern": "^stogas_export_test_v1\\.[\\w-]+\\.[\\w-]+\\.[\\w-]+$",
+											"description": "Send it as the bearer token of the gateway test, within five minutes."
+										}
+									},
+									"required": [
+										"expiresAt",
+										"grant"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			}
+		},
 		"/api/{orgId}/policies/check": {
 			"post": {
 				"operationId": "checkPolicy",
@@ -36088,6 +36145,60 @@
 																									"pattern": "^[^\\x00-\\x08\\x0a-\\x1f\\x7f]*$"
 																								}
 																							},
+																							"signingSecret": {
+																								"description": "Signs each JSON record as the Standard Webhooks specification says, so that the receiver can check that the record came from a gateway and is unchanged: `whsec_` and the Base64 of 24 to 64 random bytes. Each record then carries `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. OTLP formats take none.",
+																								"anyOf": [
+																									{
+																										"type": "string",
+																										"maxLength": 94
+																									},
+																									{
+																										"type": "object",
+																										"properties": {
+																											"encrypted": {
+																												"type": "object",
+																												"properties": {
+																													"version": {
+																														"type": "number",
+																														"const": 1
+																													},
+																													"keyId": {
+																														"type": "string",
+																														"pattern": "^[0-9a-f]{64}$"
+																													},
+																													"salt": {
+																														"type": "string",
+																														"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																													},
+																													"nonce": {
+																														"type": "string",
+																														"pattern": "^[A-Za-z0-9_-]{16}$"
+																													},
+																													"blob": {
+																														"type": "string",
+																														"minLength": 22,
+																														"maxLength": 349547,
+																														"pattern": "^[A-Za-z0-9_-]+$"
+																													}
+																												},
+																												"required": [
+																													"version",
+																													"keyId",
+																													"salt",
+																													"nonce",
+																													"blob"
+																												],
+																												"additionalProperties": false
+																											}
+																										},
+																										"required": [
+																											"encrypted"
+																										],
+																										"additionalProperties": false,
+																										"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																									}
+																								]
+																							},
 																							"format": {
 																								"description": "How each record is sent. Without it, the record is one JSON document. `otlp-genai-0.1` and `otlp-genai-1.41` send it as an OpenTelemetry trace over OTLP/HTTP in binary Protobuf, with the attributes of the version of the GenAI semantic conventions that the value names.",
 																								"anyOf": [
@@ -36488,7 +36599,7 @@
 																			"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
 																		}
 																	],
-																	"description": "Independent destinations from required policies are combined. Destinations with the same URL, headers and format are one receiver, which gets each record once, with bodies if one of them that gets the record sends bodies. One policy, counting its rules, holds at most eight destinations. An empty array adds none and replaces plugin defaults."
+																	"description": "Independent destinations from required policies are combined. Destinations with the same URL, headers, signing secret and format are one receiver, which gets each record once, with bodies if one of them that gets the record sends bodies. One policy, counting its rules, holds at most eight destinations. An empty array adds none and replaces plugin defaults."
 																}
 															},
 															"required": [
@@ -38112,6 +38223,60 @@
 																							"pattern": "^[^\\x00-\\x08\\x0a-\\x1f\\x7f]*$"
 																						}
 																					},
+																					"signingSecret": {
+																						"description": "Signs each JSON record as the Standard Webhooks specification says, so that the receiver can check that the record came from a gateway and is unchanged: `whsec_` and the Base64 of 24 to 64 random bytes. Each record then carries `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. OTLP formats take none.",
+																						"anyOf": [
+																							{
+																								"type": "string",
+																								"maxLength": 94
+																							},
+																							{
+																								"type": "object",
+																								"properties": {
+																									"encrypted": {
+																										"type": "object",
+																										"properties": {
+																											"version": {
+																												"type": "number",
+																												"const": 1
+																											},
+																											"keyId": {
+																												"type": "string",
+																												"pattern": "^[0-9a-f]{64}$"
+																											},
+																											"salt": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																											},
+																											"nonce": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{16}$"
+																											},
+																											"blob": {
+																												"type": "string",
+																												"minLength": 22,
+																												"maxLength": 349547,
+																												"pattern": "^[A-Za-z0-9_-]+$"
+																											}
+																										},
+																										"required": [
+																											"version",
+																											"keyId",
+																											"salt",
+																											"nonce",
+																											"blob"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"encrypted"
+																								],
+																								"additionalProperties": false,
+																								"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																							}
+																						]
+																					},
 																					"format": {
 																						"description": "How each record is sent. Without it, the record is one JSON document. `otlp-genai-0.1` and `otlp-genai-1.41` send it as an OpenTelemetry trace over OTLP/HTTP in binary Protobuf, with the attributes of the version of the GenAI semantic conventions that the value names.",
 																						"anyOf": [
@@ -38512,7 +38677,7 @@
 																	"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
 																}
 															],
-															"description": "Independent destinations from required policies are combined. Destinations with the same URL, headers and format are one receiver, which gets each record once, with bodies if one of them that gets the record sends bodies. One policy, counting its rules, holds at most eight destinations. An empty array adds none and replaces plugin defaults."
+															"description": "Independent destinations from required policies are combined. Destinations with the same URL, headers, signing secret and format are one receiver, which gets each record once, with bodies if one of them that gets the record sends bodies. One policy, counting its rules, holds at most eight destinations. An empty array adds none and replaces plugin defaults."
 														}
 													},
 													"required": [
@@ -40129,6 +40294,11 @@
 														"type": "string",
 														"pattern": "^[^\\x00-\\x08\\x0a-\\x1f\\x7f]*$"
 													}
+												},
+												"signingSecret": {
+													"description": "Signs each JSON record as the Standard Webhooks specification says, so that the receiver can check that the record came from a gateway and is unchanged: `whsec_` and the Base64 of 24 to 64 random bytes. Each record then carries `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. OTLP formats take none.",
+													"type": "string",
+													"maxLength": 94
 												},
 												"format": {
 													"description": "How each record is sent. Without it, the record is one JSON document. `otlp-genai-0.1` and `otlp-genai-1.41` send it as an OpenTelemetry trace over OTLP/HTTP in binary Protobuf, with the attributes of the version of the GenAI semantic conventions that the value names.",
@@ -45592,6 +45762,60 @@
 																				"pattern": "^[^\\x00-\\x08\\x0a-\\x1f\\x7f]*$"
 																			}
 																		},
+																		"signingSecret": {
+																			"description": "Signs each JSON record as the Standard Webhooks specification says, so that the receiver can check that the record came from a gateway and is unchanged: `whsec_` and the Base64 of 24 to 64 random bytes. Each record then carries `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. OTLP formats take none.",
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"maxLength": 94
+																				},
+																				{
+																					"type": "object",
+																					"properties": {
+																						"encrypted": {
+																							"type": "object",
+																							"properties": {
+																								"version": {
+																									"type": "number",
+																									"const": 1
+																								},
+																								"keyId": {
+																									"type": "string",
+																									"pattern": "^[0-9a-f]{64}$"
+																								},
+																								"salt": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																								},
+																								"nonce": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{16}$"
+																								},
+																								"blob": {
+																									"type": "string",
+																									"minLength": 22,
+																									"maxLength": 349547,
+																									"pattern": "^[A-Za-z0-9_-]+$"
+																								}
+																							},
+																							"required": [
+																								"version",
+																								"keyId",
+																								"salt",
+																								"nonce",
+																								"blob"
+																							],
+																							"additionalProperties": false
+																						}
+																					},
+																					"required": [
+																						"encrypted"
+																					],
+																					"additionalProperties": false,
+																					"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																				}
+																			]
+																		},
 																		"format": {
 																			"description": "How each record is sent. Without it, the record is one JSON document. `otlp-genai-0.1` and `otlp-genai-1.41` send it as an OpenTelemetry trace over OTLP/HTTP in binary Protobuf, with the attributes of the version of the GenAI semantic conventions that the value names.",
 																			"anyOf": [
@@ -45992,7 +46216,7 @@
 														"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
 													}
 												],
-												"description": "Independent destinations from required policies are combined. Destinations with the same URL, headers and format are one receiver, which gets each record once, with bodies if one of them that gets the record sends bodies. One policy, counting its rules, holds at most eight destinations. An empty array adds none and replaces plugin defaults."
+												"description": "Independent destinations from required policies are combined. Destinations with the same URL, headers, signing secret and format are one receiver, which gets each record once, with bodies if one of them that gets the record sends bodies. One policy, counting its rules, holds at most eight destinations. An empty array adds none and replaces plugin defaults."
 											}
 										},
 										"required": [
@@ -48519,6 +48743,60 @@
 																							"pattern": "^[^\\x00-\\x08\\x0a-\\x1f\\x7f]*$"
 																						}
 																					},
+																					"signingSecret": {
+																						"description": "Signs each JSON record as the Standard Webhooks specification says, so that the receiver can check that the record came from a gateway and is unchanged: `whsec_` and the Base64 of 24 to 64 random bytes. Each record then carries `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. OTLP formats take none.",
+																						"anyOf": [
+																							{
+																								"type": "string",
+																								"maxLength": 94
+																							},
+																							{
+																								"type": "object",
+																								"properties": {
+																									"encrypted": {
+																										"type": "object",
+																										"properties": {
+																											"version": {
+																												"type": "number",
+																												"const": 1
+																											},
+																											"keyId": {
+																												"type": "string",
+																												"pattern": "^[0-9a-f]{64}$"
+																											},
+																											"salt": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																											},
+																											"nonce": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{16}$"
+																											},
+																											"blob": {
+																												"type": "string",
+																												"minLength": 22,
+																												"maxLength": 349547,
+																												"pattern": "^[A-Za-z0-9_-]+$"
+																											}
+																										},
+																										"required": [
+																											"version",
+																											"keyId",
+																											"salt",
+																											"nonce",
+																											"blob"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"encrypted"
+																								],
+																								"additionalProperties": false,
+																								"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																							}
+																						]
+																					},
 																					"format": {
 																						"description": "How each record is sent. Without it, the record is one JSON document. `otlp-genai-0.1` and `otlp-genai-1.41` send it as an OpenTelemetry trace over OTLP/HTTP in binary Protobuf, with the attributes of the version of the GenAI semantic conventions that the value names.",
 																						"anyOf": [
@@ -48919,7 +49197,7 @@
 																	"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
 																}
 															],
-															"description": "Independent destinations from required policies are combined. Destinations with the same URL, headers and format are one receiver, which gets each record once, with bodies if one of them that gets the record sends bodies. One policy, counting its rules, holds at most eight destinations. An empty array adds none and replaces plugin defaults."
+															"description": "Independent destinations from required policies are combined. Destinations with the same URL, headers, signing secret and format are one receiver, which gets each record once, with bodies if one of them that gets the record sends bodies. One policy, counting its rules, holds at most eight destinations. An empty array adds none and replaces plugin defaults."
 														}
 													},
 													"required": [
