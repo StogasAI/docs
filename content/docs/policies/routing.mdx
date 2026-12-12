@@ -36,14 +36,14 @@ serves the request.
 
 ## When no deployment fits
 
-| Error                        | Cause                                                                                                                                                           | Fix                                                                       |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `model_unavailable`          | No candidate is left, or Stogas does not support what the `model` field selects.                                                                                | Check the model, the key's credentials and the key's **Combined policy**. |
-| `model_ambiguous`            | The [order](#ties) leaves models tied among the candidates that the request would try.                                                                          | Name a model, or add a sort criterion. The error names the tied models.   |
-| `model_retired`              | What the `model` field selects retired. The error gives the date unless the provider retired it early.                                                          | Choose another model.                                                     |
-| `parameter_limit_exceeded`   | Every candidate's provider refuses an output limit as small as the one that `param` names. The message gives the smallest limit that the first candidate takes. | Raise the limit.                                                          |
-| `attachment_unsupported`     | No candidate can read an attachment, named by `param`.                                                                                                          | See [Images and files](/docs/input-files#when-no-candidate-reads-a-file). |
-| `provider_state_unsupported` | No candidate can keep or read a stored response, named by `param`.                                                                                              | See [Stored responses](/docs/providers/openai#stored-responses).          |
+| Error                                     | Cause                                                                                                                                                           | Fix                                                                       |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `model_unavailable`                       | No candidate is left, or Stogas does not support what the `model` field selects.                                                                                | Check the model, the key's credentials and the key's **Combined policy**. |
+| `model_ambiguous`, `deployment_ambiguous` | The [order](#ties) leaves a tie among the candidates that the request would try.                                                                                | Name a model, or add a sort criterion. The error names the tied IDs.      |
+| `model_retired`                           | What the `model` field selects retired. The error gives the date unless the provider retired it early.                                                          | Choose another model.                                                     |
+| `parameter_limit_exceeded`                | Every candidate's provider refuses an output limit as small as the one that `param` names. The message gives the smallest limit that the first candidate takes. | Raise the limit.                                                          |
+| `attachment_unsupported`                  | No candidate can read an attachment, named by `param`.                                                                                                          | See [Images and files](/docs/input-files#when-no-candidate-reads-a-file). |
+| `provider_state_unsupported`              | No candidate can keep or read a stored response, named by `param`.                                                                                              | See [Stored responses](/docs/providers/openai#stored-responses).          |
 
 Filters and lists from every policy apply together, so an OpenAI-only policy and a Chutes-only
 policy leave no candidate. Sending the request again does not help, and a policy cannot widen the
@@ -156,15 +156,17 @@ A new organization's policy has this [default rule](/docs/policies/rules#default
 
 ### Ties
 
-Deployments of one model that every criterion leaves tied follow their IDs, so requests keep
-reaching the same provider and its prompt cache. Only the criteria choose a model, though. When
-they leave models tied, and the tie decides which candidates a request tries or in which order, the
-request fails with `model_ambiguous` before any provider call. Name one model, or add a criterion
-that orders the models, such as `{ "by": "model.releaseDate", "direction": "desc" }`.
+When the criteria leave a tie that decides which candidates a request tries, or in which order, the
+request fails before any provider call:
 
-The error message names up to three of the tied models. Ties among candidates that no
-[fallback](#the-candidate-that-a-fallback-calls) can reach change nothing, so they do not fail the
-request.
+| Error                  | Tied candidates           | Fix                                                                                                                      |
+| ---------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `model_ambiguous`      | Deployments of two models | Name one model, or add a criterion that orders the models, such as `{ "by": "model.releaseDate", "direction": "desc" }`. |
+| `deployment_ambiguous` | Deployments of one model  | Add a criterion that orders them, such as a `providers` list or `{ "by": "random()" }`.                                  |
+
+The error message names up to three of the tied models or deployments. Ties among candidates that
+no [fallback](#the-candidate-that-a-fallback-calls) can reach change nothing, so they do not fail
+the request.
 
 ### Sort by an expression
 
