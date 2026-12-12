@@ -37,6 +37,7 @@ OpenAI rate limited the first call, so the gateway called Azure:
 	"session_id": "ticket-4821",
 	"trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
 	"encryption_key_ids": [],
+	"missing_encryption_key_ids": [],
 	"metadata": { "team": "support", "feature": "ticket-summary" },
 	"app_title": "Support Desk",
 	"app_url": "https://desk.example.com",
@@ -604,15 +605,24 @@ an access policy checks. Every request records it, with or without that rule.
 
 ## Encryption keys
 
+```text title="Find the requests that ran without the key labeled providers"
+missing_encryption_key:providers
+```
+
 `encryption_key_ids` lists the identifiers of the
 [customer encryption keys](/docs/customer-encryption) of every encrypted credential and policy
-setting that the request could use, including credentials that no attempt reached. The analytics
-filter [`encryption_key:`](/docs/analytics#filters) finds these requests by a key's label or
-identifier.
+setting that the request could use, including credentials that no attempt reached.
+`missing_encryption_key_ids` lists the keys that the request did not send, each of which
+[left a candidate out](/docs/policies/routing#missing-encryption-keys) of the request. The
+analytics filters [`encryption_key:` and `missing_encryption_key:`](/docs/analytics#filters) find
+requests by a key's label or identifier in each list.
 
-- A request refused with `encryption_key_required` lists the keys that it did not send.
-- The record keeps identifiers, not labels, so it still names a key after you remove the key's
+- A request that another credential served lists the keys it did not send, so a client that lost
+  its key shows in analytics.
+- A request refused with `encryption_key_required` lists the keys it did not send and no others.
+- Both lists hold identifiers, not labels, so a record still names a key after you remove the key's
   registration.
+- Both lists together hold at most 32 keys.
 
 ## Catalog history
 
@@ -712,7 +722,8 @@ Requests that the gateway rejects before billing authorization, such as for cred
 validation errors, appear once the gateway can tell which API key sent them. Repeated rejections
 share records. In each UTC minute, rejections with the same key, `member_id`, `authentication`,
 `workload_identity_id`, `interface`, `stream`, `transport`, `key_exchange`, `client_country`,
-`policy_versions`, `encryption_key_ids` and `gateway_error` are recorded like this:
+`policy_versions`, `encryption_key_ids`, `missing_encryption_key_ids` and `gateway_error` are
+recorded like this:
 
 | Rejections      | Record                                                                        |
 | --------------- | ----------------------------------------------------------------------------- |
@@ -741,6 +752,7 @@ For example, 99 matching credit rejections in one minute produce five single rec
 	"session_id": "",
 	"trace_id": "",
 	"encryption_key_ids": [],
+	"missing_encryption_key_ids": [],
 	"metadata": {},
 	"app_title": "",
 	"app_url": "",
