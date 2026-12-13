@@ -255,6 +255,7 @@ receiver reads. `sample`, `content` and the [delivery rules](#delivery) work as 
 | `gen_ai.response.time_to_first_chunk`                                                                                   | The [`ttft_ms`](/docs/request-records#timing) of a stream, in seconds.                                                                                                                                         |
 | `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`                                                               | All input tokens, including cached ones, and all output tokens, including reasoning.                                                                                                                           |
 | `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.cache_write.input_tokens`, `gen_ai.usage.reasoning.output_tokens` | The cached, cache write and reasoning tokens among them, if there are any. Under 1.41, cache writes are `gen_ai.usage.cache_creation.input_tokens`.                                                            |
+| `gen_ai.usage.cost`                                                                                                     | The `upstream_cost_usd` of the request as a number, which is the provider cost at catalog rates, also for BYOK. The conventions define no cost attribute, and trace tools read this one.                       |
 | `gen_ai.input.messages`, `gen_ai.output.messages`, `gen_ai.system_instructions`, `gen_ai.tool.definitions`              | The bodies, if the destination gets bodies.                                                                                                                                                                    |
 | `error.type`                                                                                                            | The error that the request ended with. The span status is then an error. A reply that a content filter stopped, or that refused, is not an error. A request that the provider rejected for its content is one. |
 
@@ -343,6 +344,10 @@ Each record is a `POST` with an `Idempotency-Key` header equal to its `request_i
 not follow redirects. Each destination receives records on its own, so a slow receiver does not
 delay the others.
 
+With an OTLP `format`, the records that finish within 200 milliseconds of the first share one
+request of up to 1 MB, as one trace each, and a larger record goes alone. Such a request has the
+`Idempotency-Key` of its first record.
+
 | Rule        | Behavior                                                                                         |
 | ----------- | ------------------------------------------------------------------------------------------------ |
 | Retry       | One retry after a connection failure or `429`, `502`, `503` or `504`. Other responses are final. |
@@ -352,7 +357,7 @@ delay the others.
 | Shutdown    | A gateway that shuts down has five seconds to finish deliveries in progress.                     |
 
 A retry can send a record that your receiver already accepted, so ignore duplicate
-`Idempotency-Key` values. The gateway does not store records for later delivery. If the gateway needs
+`Idempotency-Key` values, or for traces, spans that you already have. The gateway does not store records for later delivery. If the gateway needs
 memory for requests, it drops the oldest records that wait for delivery. It never cuts a record
 short, and an export never makes a request fail.
 
