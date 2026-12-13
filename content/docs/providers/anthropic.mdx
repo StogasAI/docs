@@ -12,18 +12,10 @@ to Messages, so you can keep your OpenAI client. Anthropic's clients, such as
 
 ## US and Fast deployments
 
-Each option is a separate deployment with its own price, and its ID adds a suffix to the standard
-deployment ID:
-
-| Option | Effect                              | Example ID                        |
-| ------ | ----------------------------------- | --------------------------------- |
-| US     | Inference runs in the United States | `anthropic-claude-opus-5-us`      |
-| Fast   | Faster output                       | `anthropic-claude-opus-5-fast`    |
-| Both   |                                     | `anthropic-claude-opus-5-fast-us` |
-
-Choose them by deployment ID, a [service tier](/docs/service-tiers) or a
-[routing filter](/docs/policies/routing). Anthropic's `inference_geo` field returns `400`, and so
-does its `speed` field outside the Messages API.
+US inference and the [Fast tier](/docs/service-tiers) are separate deployments, which the
+[catalog](https://stogas.ai/catalog) lists for each model. Choose them by deployment ID, a service
+tier or a [routing filter](/docs/policies/routing). Anthropic's `inference_geo` field returns
+`400`, and so does its `speed` field outside the Messages API.
 
 If your Anthropic workspace allows only US inference, add this rule to the credential's
 [policy](/docs/policies):
@@ -46,8 +38,8 @@ A Standard request runs on your account's
 [Priority Tier](https://platform.claude.com/docs/en/api/service-tiers) commitment while the
 commitment has capacity, as Anthropic's API does by default. On the
 [Messages API](/docs/reference/provider-behavior#messages), send `"service_tier": "standard_only"`
-to keep a request off it. Fast requests never use it. When the commitment ran a request, the
-response reports the service tier `priority`, and the request record's attempt has
+to keep a request off it. When the commitment ran a request, the response reports the service
+tier `priority`, and the request record's attempt has
 [`reserved_capacity`](/docs/request-records#reserved-capacity) `true`.
 
 ## Zero data retention
@@ -61,14 +53,12 @@ Anthropic offers two
 for the Messages API, and a workspace has one at most. Turn on the
 [account option](/docs/byok#account-options) for yours on the credential.
 
-- Under Legacy zero data retention, Anthropic keeps no prompt or response after it answers, but it
-  can still keep content that its safety systems flag. `zero-data-retention` sets `retentionDays`
-  to `0` and leaves `zeroDataRetention` false.
-- Under
+- `zero-data-retention`, for Legacy zero data retention, sets `retentionDays` to `0` and leaves
+  `zeroDataRetention` false, because Anthropic can keep content that its safety systems flag.
+- `enterprise-frontier-safeguards`, for
   [Enterprise Frontier Safeguards](https://platform.claude.com/docs/en/manage-claude/enterprise-frontier-safeguards/faq),
-  Anthropic keeps nothing and writes sealed copies to your own storage.
-  `enterprise-frontier-safeguards` also sets `zeroDataRetention`, and it reaches models whose
-  developer requires a longer retention, which Legacy zero data retention does not.
+  also sets `zeroDataRetention`, and it reaches models whose developer requires a longer
+  retention.
 
 Claude Platform on AWS and Claude Models on Google Cloud (Anthropic managed) work the same way.
 
@@ -138,8 +128,7 @@ not Claude returns `400` for `context_management`.
 - `task_budget` guides the model and does not lower the
   [hold](/docs/usage#how-a-request-is-charged).
 - `context_management.edits` accepts `clear_thinking_20251015`, `clear_tool_uses_20250919` and
-  `compact_20260112`, each once. When the input and the tool results that the hold covers can reach
-  the compaction trigger, the hold also covers one more input pass and the summary.
+  `compact_20260112`, each once.
 
 ## Reasoning
 
@@ -192,26 +181,17 @@ Some Claude models can write a short update before a tool call during long work.
 
 ## Tools
 
-- A request can use `web_search` or `web_fetch`, not both, beside [remote MCP servers](#remote-mcp-servers).
+- Claude caps the calls of each web tool separately. In a request with both `web_search` and
+  `web_fetch`, set `max_uses` on each tool, because `max_tool_calls` returns a 400 error.
 - `web_search` and `web_fetch` run as Anthropic's basic versions. Name a dated version in `type` to
   run that version. The request goes only to deployments whose catalog entry lists the version in
   the tool's `versions`.
-- A version newer than the gateway's release runs only with your own provider credential, on
-  deployments that list the newest version that the release knows. Policies read its data handling
-  as unknown.
-- `web_search` searches only the live web, so `external_web_access` must be `true` or left out.
-  Codex sends `false` unless you set `web_search = "live"`.
-- Claude reads an earlier `web_search_call` only with the `encrypted_content` of each of its
-  `sources`, and the gateway leaves out a search without it. Codex sends searches back without
-  their sources, so Claude does not see the searches of a Codex conversation.
+- A version newer than the gateway's release runs on deployments that list the newest version
+  that the release knows, and policies read its data handling as unknown.
 - A `required` or named `tool_choice` makes Claude call the tool without reasoning first, and
   returns a 400 error together with a reasoning token budget. Some models take only `auto` and
   `none`, and return a 400 error for the other choices.
 - `custom` tools are not available.
-- Claude gets only the tools that an `allowed_tools` choice lists. A list that changes between
-  requests changes the start of the prompt, so Claude reads less of it from its cache.
-- Claude gets each tool of a [namespace](/docs/model-tools#group-tools-in-namespaces) as a
-  function, so a call in `input` must name a tool that `tools` declares in its namespace.
 
 ### Web tools that Claude's code calls
 
@@ -240,7 +220,6 @@ Anthropic runs that code in its code execution container.
   [data handling](/docs/model-tools#data-handling-of-hosted-tools) includes the container's.
 - `allowed_callers: ["direct"]` lets only Claude call the tool, so no code runs and
   `code_interpreter` does not count.
-- A basic version takes no code caller in `allowed_callers`.
 - The response has a `container`, a `code_interpreter_call` item for the code, and a `tool_caller`
   on each call that the code made. Send the items back unchanged.
 - Code execution as a tool of its own and `container` in a request return a 400 error.
@@ -271,23 +250,16 @@ calls the server on the deployments whose catalog entry lists the `mcp` hosted t
 - `connector_id`, `tunnel_id`, `headers`, `server_description`, `allowed_callers`,
   `defer_loading` and `max_tool_calls` return a 400 error, and so does a `tool_choice` that selects
   a server.
-- Each call is an `mcp_call` item with the server's result in `output`, or in `error` when the
-  server failed. Send the items back unchanged.
-- When Claude calls one of your functions and a server's tool in the same response, the server's
-  call waits for your function's result: the response ends with the `mcp_call` in progress, and the
-  call runs when you send the response back with the function's output. Its result then opens the
-  next response as an `mcp_call` with the same `id`. The [hold](/docs/model-tools#holds-for-mcp)
-  reserves 8,000 input tokens for that call, as for an approved call.
+- When Claude calls one of your functions and a server's tool in the same response, the response
+  ends with the `mcp_call` in progress. The call runs when you send the response back with the
+  function's output, and its result opens the next response as an `mcp_call` with the same `id`.
 - A deployment whose `mcp` entry in the catalog lists the version `mcp-client-2026-09-15` starts
   each response with an `mcp_list_tools` item for each server. Send it back, and the
-  [hold](/docs/model-tools#holds-for-mcp) reserves nothing for that server's tool list. Other
-  deployments ignore the item.
+  [hold](/docs/model-tools#holds-for-mcp) reserves nothing for that server's tool list.
 - On the Messages API, send `mcp_servers` with one `mcp_toolset` in `tools` for each server, and
-  the `anthropic-beta` value `mcp-client-2025-11-20`. A toolset that sets `defer_loading` returns
-  a 400 error.
-- On the Messages API, the `anthropic-beta` value `mcp-client-2026-09-15` adds the
-  `mcp_tool_listing` block and a toolset's `tools`. A request that sends the value or `tools` runs
-  only on deployments whose `mcp` entry lists that version.
+  the `anthropic-beta` value `mcp-client-2025-11-20`. The value `mcp-client-2026-09-15` adds the
+  `mcp_tool_listing` block and a toolset's `tools`, and runs only on deployments whose `mcp` entry
+  lists that version. A toolset that sets `defer_loading` returns a 400 error.
 
 ### Bash and text editor
 
@@ -304,18 +276,14 @@ calls the server on the deployments whose catalog entry lists the `mcp` hosted t
 
 Claude calls both as functions. The call is a `function_call` item named `bash` or
 `str_replace_based_edit_tool` with Anthropic's arguments, such as `{"command": "go test ./..."}`.
-Run it in your application and send the result as a `function_call_output` item.
+Run it in your application and send the result as a `function_call_output` item. Anthropic's
+[bash](https://platform.claude.com/docs/en/agents-and-tools/tool-use/bash-tool) and
+[text editor](https://platform.claude.com/docs/en/agents-and-tools/tool-use/text-editor-tool)
+guides list the arguments and results.
 
 - Both tools work on Responses, with these versions and names only. The text editor also takes
   `max_characters`, and both take `cache_control`.
-- No other tool can have their names, and `tool_choice` names them as functions.
-- Both tools cost only tokens. Anthropic adds its own instructions for each tool to the input
-  of each request, and your usage counts them.
 - Computer use, the memory tool and tool search are not available.
-- See Anthropic's [bash](https://platform.claude.com/docs/en/agents-and-tools/tool-use/bash-tool)
-  and
-  [text editor](https://platform.claude.com/docs/en/agents-and-tools/tool-use/text-editor-tool)
-  guides for the arguments and results.
 
 ## Files
 

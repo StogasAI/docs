@@ -76,51 +76,26 @@ depending on the GPU generation, and Chutes' evidence does not cover the switche
 ## Standard models
 
 Chutes' terms call some of its models Standard models. They do not run in a Chutes TEE, so the
-gateway sends their requests without end-to-end encryption, to Chutes' OpenAI-compatible API at
-`https://llm.chutes.ai/v1/chat/completions` over post-quantum TLS, with the same API key.
+gateway sends their requests without end-to-end encryption, over post-quantum TLS.
 
 Chutes forwards each request to inference platforms that it does not name, and their staff and
 systems can access content while they process it. [Hosting](/docs/policies/routing-fields#companies)
-is therefore `unknown`, and the IDs of these deployments contain `-unknown-hosted`, such as
-`chutes-glm-5.2-unknown-hosted`.
+is therefore `unknown`, and the IDs of these deployments contain `-unknown-hosted`.
 
-These fields differ between TEE and Standard deployments:
+Chutes' terms name no storage place and no retention period, and Chutes does not say that it keeps
+prompt caches apart between accounts. The catalog states each deployment's `dataHandling`
+accordingly:
 
-| Field                            | TEE deployments | Standard deployments |
-| -------------------------------- | --------------- | -------------------- |
-| `dataHandling.endToEndEncrypted` | `true`          | `false`              |
-| `dataHandling.tee`               | `true`          | `false`              |
-| `dataHandling.trainingUse`       | `false`         | missing              |
-| `hosting`                        | `chutes`        | `unknown`            |
-
-Chutes' terms let it, its network operators and its model providers keep content for as long as
-processing needs it, and they name no storage place or retention period. The catalog therefore lists
-the storage location as `unknown` and no retention on every Chutes deployment. To keep requests
-on TEE deployments, filter on `deployment.dataHandling.endToEndEncrypted`.
-
-Chutes does not say that it keeps prompt caches apart between accounts, so
-`dataHandling.isolatedPromptCache` is `false` on every Chutes deployment. When another account
-shares the cache, its request that starts with the same tokens as a recent one of yours shows
-this in its cached token count and response time. To keep prompts out of caches that other
-accounts can share, filter on `deployment.dataHandling.isolatedPromptCache`.
+- To keep requests on TEE deployments, filter on `deployment.dataHandling.endToEndEncrypted`.
+- To keep prompts out of caches that other accounts can share, filter on
+  `deployment.dataHandling.isolatedPromptCache`.
 
 ## Supported requests
 
 Chutes supports Chat Completions with text messages, and Responses through
-[the translation](/docs/providers#responses-through-chat-completions). It accepts these fields, or
-their Responses equivalents:
-
-- `stream` and `stream_options`
-- `max_completion_tokens` or `max_tokens`
-- `tools` with `function` tools, and `tool_choice`, where the deployment supports them
-- `response_format` with `json_object` or `json_schema`, where the deployment supports it
-- `reasoning_effort` and `reasoning`, on deployments that support them
-- `temperature`, `top_p`, `top_k`, `frequency_penalty`, `presence_penalty`, `repetition_penalty`,
-  `seed` and `stop`
-
-`logprobs`, `n` above 1, hosted tools, service tiers, images, audio and files are not available,
-even when the model supports them. Chutes caches by itself and runs a request without its cache
-controls.
+[the translation](/docs/providers#responses-through-chat-completions). `logprobs`, `n` above 1,
+hosted tools, service tiers, images, audio and files are not available, even when the model
+supports them. Chutes caches by itself and runs a request without its cache controls.
 
 ## Retries
 
@@ -128,10 +103,6 @@ When Chutes rejects an encrypted request before the model starts, for example be
 at capacity, the gateway calls another verified instance at once. That call is one of the candidate's
 [retries](/docs/policies/routing#retries-and-fallbacks), so it needs `routing.retries` of 1 or more.
 Standard models have no instances, so this retry does not apply to them.
-
-Chutes sends no request ID on encrypted calls. Each call's entry in the
-[request record](/docs/request-records#provider-attestation) names its instance in
-`provider_attestation` instead, so Chutes can find the call by instance and time.
 
 ## When the client stops early
 

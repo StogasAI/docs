@@ -18,18 +18,10 @@ permission to list models.
 
 ## Tiers and Pro
 
-Each option is a separate deployment with its own price, and its ID adds a suffix to the standard
-deployment ID:
-
-| Option    | Effect                           | Select it with                                    |
-| --------- | -------------------------------- | ------------------------------------------------- |
-| Flex      | Lower price, slower responses    | `service_tier: "flex"` or a `-flex` ID            |
-| Fast      | Higher price, faster responses   | `service_tier: "fast"` or a `-fast` ID            |
-| Ultrafast | Highest price, fastest responses | `service_tier: "ultrafast"` or an `-ultrafast` ID |
-| Pro       | More compute per request         | `"reasoning": { "mode": "pro" }` or a `-pro` ID   |
-
-Pro combines with [Flex](https://developers.openai.com/api/docs/guides/flex-processing) or
-[Fast](https://developers.openai.com/api/docs/guides/priority-processing), for example `openai-gpt-5.6-sol-pro-fast`.
+OpenAI runs the [service tiers](/docs/service-tiers) Flex, Fast and Ultrafast. Some models also
+have a [Pro](/docs/reasoning) deployment, which you select with `"reasoning": { "mode": "pro" }` or
+its deployment ID. The [catalog](https://stogas.ai/catalog) lists the tiers and Pro deployments of
+each model.
 
 ## Prompt caching
 
@@ -58,12 +50,11 @@ also let you mark where the cache ends:
 ```
 
 The gateway sends `prompt_cache_key`, `prompt_cache_options`, `prompt_cache_breakpoint` and
-`prompt_cache_retention` as you set them, with one exception. OpenAI takes a `ttl` of `12h` only on
-Responses, so the gateway sends it only in a Responses request, or a Chat Completions request
-[through Responses](/docs/providers#chat-completions-through-responses), to a deployment that prices
-`cache_write_12h_input_tokens` in the catalog. Other requests write the cache for the default `30m`,
-which costs less. See [OpenAI's guide](https://developers.openai.com/api/docs/guides/prompt-caching)
-for their values.
+`prompt_cache_retention` as you set them, and
+[OpenAI's guide](https://developers.openai.com/api/docs/guides/prompt-caching) lists their values.
+A `ttl` of `12h` applies only on Responses, on deployments that price
+`cache_write_12h_input_tokens` in the catalog. Other requests write the cache for OpenAI's default
+time.
 
 ## Zero data retention
 
@@ -74,10 +65,9 @@ for their values.
 | Either of them with Private Safety Processing | `private-safety-processing` |
 
 Turn on the [account option](/docs/byok#account-options) for your project on the credential. Each
-one keeps your content out of OpenAI's abuse monitoring logs and sets `zeroDataRetention`. Only
-`private-safety-processing` reaches models whose developer requires a longer retention, because
-under [Private Safety Processing](https://developers.openai.com/api/docs/guides/private-safety-processing)
-OpenAI writes the interactions that its classifiers flag to your own storage and keeps no copy.
+one sets `zeroDataRetention`. Only
+[`private-safety-processing`](https://developers.openai.com/api/docs/guides/private-safety-processing)
+reaches models whose developer requires a longer retention.
 
 ## Tools
 
@@ -89,15 +79,11 @@ Besides `function` tools, Responses accepts `custom` tools,
 `web_search_options` on Chat Completions instead of `tools`, and a Responses request for one runs
 [through Chat Completions](/docs/providers#responses-through-chat-completions).
 
-- A model without tool search returns `400` for deferred tools.
 - `max_tool_calls` counts web searches, file searches, code interpreter runs, images and the calls
   of remote MCP servers together.
 - A [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) works only
   in the OpenAI organizations that you chose for it, so a request that names a `tunnel_id` fails
-  when more than one of your OpenAI credentials can serve it. Use a key with one OpenAI credential
-  for the model.
-- `web_search` takes `search_content_types`. With `["text", "image"]`, a search can return images
-  too.
+  when more than one of your OpenAI credentials can serve it.
 
 ### Shell and apply_patch
 
@@ -110,38 +96,13 @@ Besides `function` tools, Responses accepts `custom` tools,
 ```
 
 The model returns `shell_call` and `apply_patch_call` items. Run the commands and apply the patches
-in your application, then send the conversation again with each call and its `shell_call_output` or
-`apply_patch_call_output` after it:
+in your application, then send each call back with its `shell_call_output` or
+`apply_patch_call_output` after it, as OpenAI's
+[shell](https://developers.openai.com/api/docs/guides/tools-shell) and
+[apply_patch](https://developers.openai.com/api/docs/guides/tools-apply-patch) guides describe.
 
-```jsonc
-"input": [
-	{ "role": "user", "content": "Fix the failing test." },
-	{ "type": "shell_call", "call_id": "call_1", "action": { "commands": ["go test ./..."] } },
-	{
-		"type": "shell_call_output",
-		"call_id": "call_1",
-		"output": [{ "stdout": "ok", "stderr": "", "outcome": { "type": "exit", "exit_code": 0 } }]
-	},
-	{
-		"type": "apply_patch_call",
-		"call_id": "call_2",
-		"status": "completed",
-		"operation": { "type": "delete_file", "path": "old_test.go" }
-	},
-	{ "type": "apply_patch_call_output", "call_id": "call_2", "status": "completed" }
-]
-```
-
-- `shell` runs in your application when `environment` is `{ "type": "local" }` or left out, with
-  optional `skills`. With a [hosted environment](#code-interpreter-and-hosted-shells), OpenAI runs
-  it in a container.
-- Both tools cost only tokens. OpenAI adds its own instructions for each tool to the input of
-  each request, and your usage counts them.
-- `tool_choice` accepts `{ "type": "shell" }` and `{ "type": "apply_patch" }`, also in
-  `allowed_tools`.
-- See OpenAI's [shell](https://developers.openai.com/api/docs/guides/tools-shell) and
-  [apply_patch](https://developers.openai.com/api/docs/guides/tools-apply-patch) guides for the
-  call and result fields.
+`shell` runs in your application when `environment` is `{ "type": "local" }` or left out. With a
+[hosted environment](#code-interpreter-and-hosted-shells), OpenAI runs it in a container.
 
 ### Computer use
 
@@ -154,39 +115,11 @@ in your application, then send the conversation again with each call and its `sh
 ```
 
 The model returns a `computer_call` with a list of `actions`. Perform them in your application,
-take a screenshot, and send the conversation again with the call and a `computer_call_output` after
-it:
+take a screenshot, and send the call back with a `computer_call_output` after it, as OpenAI's
+[computer use guide](https://developers.openai.com/api/docs/guides/tools-computer-use) describes.
 
-```jsonc
-"input": [
-	{ "role": "user", "content": "Open the settings page." },
-	{
-		"type": "computer_call",
-		"id": "cu_123",
-		"call_id": "call_1",
-		"status": "completed",
-		"actions": [{ "type": "click", "button": "left", "x": 412, "y": 88 }]
-	},
-	{
-		"type": "computer_call_output",
-		"call_id": "call_1",
-		"output": { "type": "computer_screenshot", "image_url": "data:image/png;base64,iVBORw0KGgo..." }
-	}
-]
-```
-
-- The tool costs only tokens. OpenAI adds its own instructions for the tool to the input of each
-  request, and a screenshot counts as an image.
-- A screenshot follows the rules of an [image](/docs/input-files#send-an-image): a `file_id` needs
-  your own credential, the [hold](/docs/usage#input-estimates) covers the deployment's full input
-  limit, and [ASCII-only input](/docs/pii-redaction#ascii-only-input) and
-  [PII redaction](/docs/pii-redaction) cannot read it.
-- When a call has `pending_safety_checks`, repeat them in the output's
-  `acknowledged_safety_checks` to go on.
-- `tool_choice` accepts `{ "type": "computer" }`, also in `allowed_tools`.
-- `computer_use_preview` returns `400`, because OpenAI retired the model that runs it.
-- See OpenAI's [computer use guide](https://developers.openai.com/api/docs/guides/tools-computer-use)
-  for the actions and their fields.
+A screenshot follows the rules of an [image](/docs/input-files#send-an-image), so the
+[hold](/docs/usage#input-estimates) covers the deployment's full input limit.
 
 ### File search
 
@@ -200,25 +133,9 @@ it:
 ```
 
 The model searches the [vector stores](https://developers.openai.com/api/docs/guides/tools-file-search)
-of your OpenAI account. The reply holds a `file_search_call` item with the queries, and the results
-when `include` asks for them, and its message cites the files that it used.
-
-- Create vector stores and add files with OpenAI's API. The gateway sends the tool to OpenAI as you
-  wrote it, with its ranking options and filters.
-- Send a search back with its `results`. OpenAI reads a search again only with them, so the gateway
-  leaves out a search without them.
-- Vector stores belong to one account, so a request that more than one of your OpenAI credentials
-  can serve fails. Use a key with one OpenAI credential for the model.
-- The files reach the model without passing through the gateway, so
-  [ASCII-only input](/docs/pii-redaction#ascii-only-input) and [PII redaction](/docs/pii-redaction)
-  cannot read them, and a candidate whose policy sets either refuses the request. The
-  `request.storedInput` [request field](/docs/policies/routing-fields#request) lets a policy refuse
-  such requests too.
-- Each search costs its price per call in the catalog, and its results count as input tokens. The
-  [hold](/docs/model-tools#holds-for-hosted-tools) covers ten searches, or `max_tool_calls`.
-- OpenAI adds its own instructions for the tool to the input of each request, also with
-  `tool_choice: "none"`, and your usage counts them.
-- `tool_choice` accepts `{ "type": "file_search" }`, also in `allowed_tools`.
+of your OpenAI account, which are [content in your OpenAI account](#content-in-your-openai-account).
+The gateway leaves out a `file_search_call` that you send back without its `results`, because
+OpenAI reads a search again only with them.
 
 ### Code interpreter and hosted shells
 
@@ -236,9 +153,7 @@ when `include` asks for them, and its message cites the files that it used.
 
 OpenAI runs the model's Python code, and a hosted shell's commands, in a
 [container](https://developers.openai.com/api/docs/guides/tools-code-interpreter) of your OpenAI
-account. The reply holds a `code_interpreter_call` for each run, and a `shell_call` with the
-`shell_call_output` that OpenAI wrote for each set of commands. A message cites a file that the
-code wrote with a `container_file_citation`.
+account.
 
 - OpenAI bills each container to your account by the session, as its
   [pricing](https://developers.openai.com/api/docs/pricing) shows. The
@@ -246,33 +161,16 @@ code wrote with a `container_file_citation`.
 - `container` takes a container ID, or `auto` with `file_ids`, `memory_limit` and
   `network_policy`. A hosted shell's `environment` takes `container_auto` with the same options and
   `skills`, or `container_reference` with a `container_id`. Other options return `400`.
-- Send the calls back as the reply gave them. While the tool is in `tools`, OpenAI runs the next
-  calls in the same container, and returns `404` once the container has expired. The gateway
-  leaves out the images of a run's `outputs`, which OpenAI doesn't read in input.
-- When the model may run code, the code can reach the network through a `network_policy` that
-  allows domains, from a container that you name, or from the container of a call that you send
-  back while the tool is in `tools`. Data handling then states every fact as unknown, as for an
-  [MCP server](/docs/model-tools#your-data-and-the-server).
-- A container keeps files in your account until it expires. When the model may run code in it, or
-  the request mounts files or skills in it, the request has unknown retention and no zero data
-  retention in [data handling](/docs/policies/routing-fields#data-handling), and `request.store`
-  is true.
-- Files, containers and stored skills that a request names reach the model without passing
-  through the gateway, and neither does an inline skill's archive, so
-  [ASCII-only input](/docs/pii-redaction#ascii-only-input) and [PII redaction](/docs/pii-redaction)
-  cannot read them, and a candidate whose policy sets either refuses the request. The
-  `request.storedInput` [request field](/docs/policies/routing-fields#request) lets a policy refuse
-  a request that names files, containers or stored skills too.
-- The gateway sends `network_policy` to OpenAI unchanged, and redaction skips container settings.
-  The response returns the tool with `<redacted>` for each domain secret's `value`, and exports and
-  provider error messages show `[omitted]`.
+- A container keeps files in your account until it expires. A request whose model may run code
+  in one, or that mounts files or skills in one, has unknown retention and no zero data retention
+  in [data handling](/docs/policies/routing-fields#data-handling), and `request.store` is true.
+- Code can reach the network through a `network_policy` that allows domains, from a container
+  that you name, or from the container of a call that you send back. Data handling then states
+  every fact as unknown, as for an [MCP server](/docs/model-tools#your-data-and-the-server).
 - `max_tool_calls` doesn't limit a hosted shell's commands, so a request whose only hosted tool is
-  a hosted shell returns `400` for it. The [hold](/docs/model-tools#holds-for-hosted-tools) covers
-  the output of ten hosted shell commands, and of ten code interpreter runs or `max_tool_calls`.
-- OpenAI adds its own instructions for each tool to the input of each request, also with
-  `tool_choice: "none"`, and your usage counts them.
-- `tool_choice` accepts `{ "type": "code_interpreter" }` and `{ "type": "shell" }`, also in
-  `allowed_tools`.
+  a hosted shell returns `400` for it.
+- The files, containers and skills that a request names are
+  [content in your OpenAI account](#content-in-your-openai-account).
 
 ### Image generation
 
@@ -286,33 +184,29 @@ code wrote with a `container_file_citation`.
 
 The model writes a prompt for an
 [image model](https://developers.openai.com/api/docs/guides/tools-image-generation), and the reply
-holds an `image_generation_call` with the image in base64 in `result` and the model's prompt in
-`revised_prompt`.
+holds an `image_generation_call` with the image in base64 in `result`.
 
 - OpenAI bills the image model's tokens to your account at that model's
   [prices](https://developers.openai.com/api/docs/pricing). They are not in the response's `usage`,
   and the [BYOK fee](/docs/byok#billing) covers only the tokens of the model that you call.
-- The gateway sends the tool's settings to OpenAI as you wrote them, and returns `400` for a
-  setting that the tool doesn't take.
-- A mask in `input_image_mask` follows the rules of an [image](/docs/input-files#send-an-image).
-- The model reads each image that it makes, and your usage counts those tokens. The
-  [hold](/docs/model-tools#holds-for-hosted-tools) covers what it reads of ten images, or of
-  `max_tool_calls` images, and of each image that you send back. OpenAI leaves each image past
-  `max_tool_calls` in the reply with status `generating` and no `result`.
 - To refer to an image in a later request, send its `image_generation_call` back. OpenAI reads the
   image by its `id` from the [stored response](#stored-responses), so this works only for a
-  response that was stored, and the gateway sends OpenAI the `id` alone. Send an image without an
-  `id`, or from a response that wasn't stored, as an `input_image`.
-- An image that you send back reaches the model without passing through the gateway, so
-  [ASCII-only input](/docs/pii-redaction#ascii-only-input) and [PII redaction](/docs/pii-redaction)
-  cannot read it, and a candidate whose policy sets either refuses the request. The
-  `request.storedInput` [request field](/docs/policies/routing-fields#request) is true for such a
-  request.
-- A reply with an image can end with an assistant message without text. Send it back with the rest
-  of the reply.
-- OpenAI adds its own instructions for the tool to the input of each request, also with
-  `tool_choice: "none"`, and your usage counts them.
-- `tool_choice` accepts `{ "type": "image_generation" }`, also in `allowed_tools`.
+  response that was stored. Send any other image as an `input_image`.
+- An image that you send back by its `id` is
+  [content in your OpenAI account](#content-in-your-openai-account).
+
+### Content in your OpenAI account
+
+Vector stores, files, containers, stored skills and stored responses stay in your OpenAI account
+and reach the model without passing through the gateway.
+
+- [ASCII-only input](/docs/pii-redaction#ascii-only-input) and [PII redaction](/docs/pii-redaction)
+  cannot read them, so a candidate whose policy sets either refuses the request.
+- The `request.storedInput` [request field](/docs/policies/routing-fields#request) lets a policy
+  refuse such requests.
+- A request that searches a vector store or reads a stored response fails when more than one of
+  your OpenAI credentials can serve it. Name the provider in the model, such as
+  `provider:openai gpt-5.6-sol`, or use a key with one OpenAI credential for the model.
 
 ## Stored responses
 
@@ -333,21 +227,13 @@ names the field.
   `previous_response_id` or `conversation` and no `store` stores its response, as OpenAI does by
   default, so that the next request can continue it. Send `store: true` with the first request of
   a chain.
-- A request that reads stored content fails when more than one of your credentials can serve it.
-  Name the provider in the model, such as `provider:openai gpt-5.6-sol`, or use a key with one
-  credential for the model.
-- Tool results in `input` can answer calls of the stored response, and an `mcp_approval_response`
-  can answer an approval request of it.
 - The [hold](/docs/usage#input-estimates) covers the deployment's full input limit, because the
   gateway cannot count stored content.
 - A request that stores content has unknown retention and no zero data retention in
   [data handling](/docs/policies/routing-fields#data-handling), whatever the
-  [account options](/docs/byok#account-options). The `request.store` and `request.storedInput`
-  [request fields](/docs/policies/routing-fields#request) let a policy refuse such requests.
-- [ASCII-only input](/docs/pii-redaction#ascii-only-input) and [PII redaction](/docs/pii-redaction)
-  cannot read stored content, so a candidate whose policy sets either refuses a request that reads
-  it.
-- `metadata` reaches OpenAI only with a request that stores, where it labels what OpenAI keeps.
+  [account options](/docs/byok#account-options). The `request.store`
+  [request field](/docs/policies/routing-fields#request) lets a policy refuse such requests.
+- A stored response is [content in your OpenAI account](#content-in-your-openai-account).
 
 ## Files
 

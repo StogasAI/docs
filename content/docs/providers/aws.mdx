@@ -7,26 +7,15 @@ icon: logo:aws
 AWS deployments run Claude and models of other authors in your AWS account. AWS bills you for
 inference, and we charge the [BYOK fee](/docs/byok#billing).
 
-| Deployment ID suffix   | Offering                             | Who runs the model, and where   |
-| ---------------------- | ------------------------------------ | ------------------------------- |
-| None                   | Amazon Bedrock, global profile       | AWS, in any Region              |
-| `-us`                  | Amazon Bedrock, US profile           | AWS, in US Regions              |
-| `-eu`                  | Amazon Bedrock, EU profile           | AWS, in EU Regions              |
-| `-jp`                  | Amazon Bedrock, Japan profile        | AWS, in Japan                   |
-| `-au`                  | Amazon Bedrock, Australia profile    | AWS, in Australia               |
-| `-in`                  | Amazon Bedrock, India profile        | AWS, in India                   |
-| `-ca`                  | Amazon Bedrock, Canada profile       | AWS, in Canada                  |
-| `-anthropic-hosted`    | Claude Platform on AWS               | Anthropic, in any country       |
-| `-anthropic-hosted-us` | Claude Platform on AWS, US inference | Anthropic, in the United States |
+- On **Amazon Bedrock**, AWS runs the model through Bedrock's global inference profile, or through
+  the profile of one geography when the deployment ID ends with it, as in
+  `aws-claude-sonnet-5-5-us`.
+- On [**Claude Platform on AWS**](https://platform.claude.com/docs/en/build-with-claude/claude-platform-on-aws),
+  Anthropic runs the model, and it works as Anthropic's own API does. These deployment IDs contain
+  `-anthropic-hosted`.
 
-For example, `aws-claude-sonnet-5-5-us` runs Claude Sonnet 5.5 on Bedrock only in US Regions.
-[Claude Platform on AWS](https://platform.claude.com/docs/en/build-with-claude/claude-platform-on-aws)
-works as Anthropic's own API does. The [catalog](https://stogas.ai/catalog) lists the models and
-the US-only inference of each offering.
-
-The catalog also lists Bedrock's profile of the AWS GovCloud (US) Regions, with the suffix
-`-us-gov` and its own prices. We don't support it, so a request for one of these deployments gets
-`model_unavailable`.
+The [catalog](https://stogas.ai/catalog) lists the deployments of each offering and states where
+each one runs in `deployment.dataHandling.processingLocation`.
 
 ## Create a credential
 
@@ -122,9 +111,6 @@ A profile other than global uses the credential only from a Region that keeps it
 | `-in`   | `ap-south-1`                                             |
 | `-ca`   | `ca-central-1`                                           |
 
-Other Regions can add their own Region: from `ca-central-1` the US profile also runs in Canada,
-and from `eu-west-2` the EU profile also runs in London.
-
 A deployment that lists `upstream.regions` runs without a profile, in the credential's Region,
 which must be one that it lists.
 
@@ -167,18 +153,12 @@ curl -X PUT https://bedrock.us-east-1.amazonaws.com/data-retention \
   -d '{ "mode": "aws_review" }'
 ```
 
-Bedrock keeps nothing of most Claude models. It rejects requests for the others, whose catalog
-deployments state a retention period, until your account's
+Bedrock rejects requests for the models whose catalog deployments state a retention period, until
+your account's
 [data retention mode](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html) is
 `aws_review` in the Region of your credential. Run the command once for that Region, with a Bedrock
-API key that has `bedrock:PutAccountDataRetention`.
-
-AWS then keeps the prompts and responses of these models in the Regions that run them, for the time
-that `deployment.dataHandling.retentionDays` states, and can review them. AWS doesn't share them
-with Anthropic.
-
-A deployment that lists `requiredAccountOptions` also needs the provider's approval for your
-account, which you state as an [account option](/docs/byok#account-options) of the credential.
+API key that has `bedrock:PutAccountDataRetention`. AWS then keeps the prompts and responses of
+these models and can review them, as `deployment.dataHandling` states.
 
 ## Customer encryption
 
@@ -239,4 +219,3 @@ Prompt caching works as on [OpenAI](/docs/providers/openai#prompt-caching), on d
 - Bedrock takes a `file_id` only as an S3 URL.
 - Through a profile, Bedrock answers without applying `logprobs` or `top_logprobs`, so a request
   that sets one goes to another deployment or fails.
-- `logit_bias` goes only to deployments whose `sampling.logitBias` is true.

@@ -9,18 +9,14 @@ Cloud project. Google bills you for inference, and we charge the [BYOK fee](/doc
 Platform on this page is Gemini Enterprise Agent Platform, which Google's role and policy names
 call Vertex AI.
 
-| Deployment ID suffix          | Offering                                                        | Who runs the model, and where             |
-| ----------------------------- | --------------------------------------------------------------- | ----------------------------------------- |
-| None                          | Agent Platform, global endpoint                                 | Google, in any region                     |
-| `-us`                         | Agent Platform, US multi-region                                 | Google, in the United States              |
-| `-eu`                         | Agent Platform, EU multi-region                                 | Google, in the European Union             |
-| A region, such as `-us-east5` | Agent Platform, single region                                   | Google, in the region or its multi-region |
-| `-anthropic-hosted`           | Claude Models on Google Cloud (Anthropic managed)               | Anthropic, in any country                 |
-| `-anthropic-hosted-us`        | Claude Models on Google Cloud (Anthropic managed), US inference | Anthropic, in the United States           |
+- On **Agent Platform**, Google runs the model at its global endpoint, or in one multi-region or
+  region when the deployment ID ends with it, as in `google-cloud-claude-sonnet-5-5-eu`.
+- On [**Claude Models on Google Cloud (Anthropic managed)**](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/anthropic-managed),
+  Anthropic runs the model, and it works as Anthropic's own API does. These deployment IDs contain
+  `-anthropic-hosted`.
 
-[Claude Models on Google Cloud (Anthropic managed)](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/anthropic-managed)
-works as Anthropic's own API does. The [catalog](https://stogas.ai/catalog) lists the models,
-Fast tiers and US-only inference of each offering.
+The [catalog](https://stogas.ai/catalog) lists the deployments of each offering and states where
+each one runs in `deployment.dataHandling.processingLocation`.
 
 ## Create a credential
 
@@ -172,8 +168,7 @@ security work. When Anthropic has approved your project, turn on the
 
 On the Claude models that Google runs, you turn the program on for each model and location in your
 project, and no request field selects it. Google then keeps and shares every request to that model
-as above, so `deployment.dataHandling.sharedWith` lists `anthropic` for the deployments that list
-the option.
+as above.
 
 ## Differences from Anthropic
 
@@ -252,12 +247,9 @@ or `reasoning.summary` to `none`.
 - Send files inline, or as public URLs on deployments whose `inputModalities` list `audio` and
   `video`. Google fetches each URL, and Gemini reads what it holds, whatever type the request names,
   so [media type lists](/docs/input-files#allow-or-deny-file-types) refuse URLs. A file URL needs
-  `file_type` when its path has no extension. Google returns `404` for a missing page and `400` for
-  a URL that it cannot fetch otherwise. File IDs return `400`.
+  `file_type` when its path has no extension. File IDs return `400`.
 - Gemini does not enforce `strict` on tools. Check the tool call error rate in
   [Analytics](/docs/analytics).
-- A conversation that ends with an assistant message continues it on some Gemini models, and others
-  return `400`.
 - Some Gemini models write fewer tokens in one reply without streaming than the deployment's
   `maxOutputTokens`, as each model's [page at Google](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models)
   states. A reply cut there ends with `finish_reason` `length`, or `incomplete` in Responses. Stream
@@ -316,14 +308,9 @@ Gemini runs at the [service tiers](/docs/service-tiers) Flex and Fast, which Goo
 [Priority PayGo](https://docs.cloud.google.com/gemini/platform/models/consumption-options/paygo/priority).
 The [catalog](https://stogas.ai/catalog) lists the tiers of each model and location.
 
-- When Google has no spare Priority capacity, it runs a Fast request at Standard, and the request
-  costs the Standard price.
-- Provisioned Throughput in your project serves Flex and Fast requests first, as it serves Standard
-  ones. The response's `service_tier` is then `provisioned`, and the request record's attempt has
-  [`reserved_capacity`](/docs/request-records#reserved-capacity) `true`.
-- Google offers Flex PayGo as a preview under its
-  [Pre-GA Offerings Terms](https://cloud.google.com/terms/service-terms), so the `dataHandling` of a
-  Flex deployment differs from that of the same model at Standard.
+Provisioned Throughput in your project serves Flex and Fast requests first, as it serves Standard
+ones. The response's `service_tier` is then `provisioned`, and the request record's attempt has
+[`reserved_capacity`](/docs/request-records#reserved-capacity) `true`.
 
 ### Zero data retention
 
@@ -363,10 +350,6 @@ translates Responses [through Chat Completions](/docs/providers#responses-throug
 - Send images inline. Image URLs and files return `400`.
 - Prompt caching works as on [OpenAI](/docs/providers/openai#prompt-caching), on deployments whose
   `capabilities.implicitPromptCaching` is true.
-- Some open models cannot be forced to call a tool, and a request with `required` or a named
-  function in `tool_choice` leaves out their deployments, whose `capabilities.toolChoice` is false.
-- A stop sequence also ends the reply when the model writes it in its reasoning, so the reply can
-  end without an answer.
 
 ## Grok models
 

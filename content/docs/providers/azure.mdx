@@ -8,28 +8,18 @@ Azure deployments run models of OpenAI, Anthropic and other authors from your Mi
 deployments, including Azure OpenAI. The gateway calls them with a Microsoft Entra application
 that you create. Azure bills you for inference, and we charge the [BYOK fee](/docs/byok#billing).
 
-| Deployment ID suffix | Azure deployment type             | Where inference runs                    |
-| -------------------- | --------------------------------- | --------------------------------------- |
-| None                 | Global Standard                   | Any Azure region                        |
-| `-us`                | US Data Zone Standard             | United States                           |
-| `-eu`                | EU Data Zone Standard             | Europe, under Azure's EU Data Boundary  |
-| `-apac`              | Asia Pacific Data Zone Standard   | Asia Pacific                            |
-| `-au`                | Standard in an Australian region  | Australia                               |
-| `-instant`           | Instant access                    | The region of an instant access project |
-| `-<company>-hosted`  | A model that another company runs | At that company                         |
+A deployment in your account serves the catalog deployment of the same model version and
+[deployment type](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/deployment-types),
+which the catalog states in
+[`deployment.upstream.deploymentType`](/docs/policies/routing-fields#upstream-details). For example,
+`azure-gpt-5.6-sol-us` needs a US Data Zone Standard deployment of GPT-5.6 Sol.
 
-For example, `azure-gpt-5.6-sol-us` runs GPT-5.6 Sol only in the United States. Microsoft
-describes each
-[deployment type](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/deployment-types).
-[Instant access](https://learn.microsoft.com/en-us/azure/foundry/concepts/instant-models) needs a Foundry project that the credential can reach, in a region where Microsoft offers it.
-
-A `-<company>-hosted` deployment, such as `-anthropic-hosted`, can add a location suffix. Microsoft
-shares request data with the company, which runs the model under its own compliance and data
-handling rules.
-
-The catalog also lists the Data Zone Standard deployments of Azure Government, with the suffix
-`-us-gov` and their own prices. We don't support them, so a request for one of these deployments gets
-`model_unavailable`.
+- A deployment whose ID ends with `-instant` uses
+  [Instant access](https://learn.microsoft.com/en-us/azure/foundry/concepts/instant-models), which
+  needs a Foundry project that the credential can reach, in a region where Microsoft offers it.
+- A deployment whose ID contains `-<company>-hosted`, such as `-anthropic-hosted`, runs at that
+  company. Microsoft shares request data with the company, which runs the model under its own
+  compliance and data handling rules.
 
 ## Connect your account
 
@@ -117,15 +107,13 @@ Each deployment of a catalog model in your account becomes a target for one exac
 
 We read your account's deployments again at each [check](/docs/byok#checks), which runs once a day
 while requests use the credential. After you change deployments in Azure, check the credential, so
-that requests use the change. Until then, requests use each deployment as the target that the last
-check found. A check that Azure refuses or fails keeps the targets, and the credential shows the
-reason.
+that requests use the change. A check that Azure refuses or fails keeps the targets, and the
+credential shows the reason.
 
 Azure can upgrade a deployment to a new model version, as its `versionUpgradeOption` allows. The
 next check makes the deployment a target of the new version, which requests use when your policies
-allow that version, and a deployment that you turned off stays off. A reply that Azure answered
-from the new version before that check reaches you unchanged, and its request log names the version
-that answered.
+allow that version. Until that check, Azure answers from the new version, and the request log names
+it.
 
 A check fails when an account has more than 20,000 targets, or when it would take the targets of
 all your organization's Azure credentials past the organization's limit, which is 20,000 by
@@ -171,8 +159,6 @@ runs, in deployments without `-anthropic-hosted`, takes no file IDs, so send fil
 
 ## Models of other authors
 
-- Mistral's models take a message `name` only on tool results, as on Mistral's own API. They run
-  a request without the `name` of another message.
-- When a deployment's [`notes`](/docs/policies/routing-fields) say that its model reasons past the
-  output limit, its requests hold the deployment's full output limit, and you pay for all of the
-  model's output.
+When a deployment's [`notes`](/docs/policies/routing-fields) say that its model reasons past the
+output limit, its requests hold the deployment's full output limit, and you pay for all of the
+model's output.
