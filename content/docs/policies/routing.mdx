@@ -392,8 +392,9 @@ itself.
 ### Settings for some candidates
 
 Credential policies, and rules whose `when` reads `author`, `model`, `deployment`, `route`,
-`provider` or `credential` fields, apply to the candidates that they match. They can set `retries`,
-which belongs to one candidate, but not `fallbacks`, which belongs to the whole request:
+`provider` or `credential` fields, apply to the candidates that they match. They can set `retries`
+and `missingEncryptionKeys`, which belong to one candidate, but not `fallbacks`, which belongs to
+the whole request:
 
 ```json title="Retry Chutes TEE deployments up to three times"
 {
@@ -508,21 +509,26 @@ With this policy:
 
 A [customer-encrypted credential](/docs/byok#customer-encryption) and an
 [encrypted export or redaction](/docs/customer-encryption#encrypt-plugin-settings) need their key in
-each request that uses them. A request uses only the candidates whose keys it sends. Leaving out a
-candidate for its key doesn't use one of the fallbacks.
+each request that uses them. By default, a request leaves out the candidates whose keys it doesn't
+send and uses the others. Set `missingEncryptionKeys` to `fail` to fail the request instead:
 
-```json title="Use only your own credentials, so that a request without its key fails"
+```json title="Fail requests without a key, and still fall back when a provider fails"
 {
-	"routing": { "filter": "credential.kind != 'managed'" }
+	"routing": { "missingEncryptionKeys": "fail", "fallbacks": 1 }
 }
 ```
 
-- When no candidate is left, the request fails with `encryption_key_required`, which names the keys
-  it needs, before any provider call.
+- The request fails with `encryption_key_required`, which names the keys it lacks, before any
+  provider call. It fails whichever candidate needs the key, even when another candidate could
+  serve it.
+- A candidate fails the request when any policy that applies to it sets `fail`. Set it in a
+  credential's policy to require that credential's key alone.
+- With the default `skip`, a candidate left out for its key doesn't use one of the fallbacks. When
+  no candidate is left, the request fails with `encryption_key_required`.
 - A key sent under the wrong label, or one that doesn't match its label's registered identifier,
-  fails the request.
-- A request that doesn't send a credential's key uses the API key's other credentials. The filter
-  above removes Stogas managed from them.
+  fails the request with either setting.
+- To keep requests off Stogas managed credentials, also when a provider fails, add the filter
+  `credential.kind != 'managed'`.
 - The request's record lists the keys it did not send in
   [`missing_encryption_key_ids`](/docs/request-records#encryption-keys), and the analytics filter
   `missing_encryption_key:` finds every such request.
