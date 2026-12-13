@@ -102,6 +102,33 @@ can spend only $2 more that month, even though its own limit allows $10 a day.
 - The same limit name at two scopes is two separate limits.
 - Anyone who can read a key can see the usage of every limit that applies to it.
 
+## A limit for each folder, member or key
+
+`each` gives every folder, member or key the whole amount on its own:
+
+```jsonc title="policy.json"
+{
+	"limits": {
+		// $500 a month for each team folder, together with the folders inside it.
+		"team_monthly": { "usd": "500", "per": { "count": 1, "unit": "month" }, "each": "folder" },
+		// $50 a month for each member, across all of their member keys.
+		"member_monthly": { "usd": "50", "per": { "count": 1, "unit": "month" }, "each": "member" },
+		// 30 requests a minute for each key.
+		"key_rpm": { "requests": 30, "per": { "count": 1, "unit": "minute" }, "each": "key" }
+	}
+}
+```
+
+| `each`   | Counts                                                                                                                                                   | Policies that can set it                          |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `folder` | Each folder directly inside the policy's folder, together with the folders inside it. An organization or credential policy counts each top-level folder. | Organization, folder and credential               |
+| `member` | All [member keys](/docs/api-keys#member-keys) of each member together. Service keys belong to no member and skip it.                                     | Organization, folder, role and credential         |
+| `key`    | Each key                                                                                                                                                 | Organization, folder, role, member and credential |
+
+- A limit for each folder in a parent's policy is a cap that the managers of the folders inside cannot raise, and it applies to a new folder from the start. Keys that sit directly in the policy's folder, or in no folder, skip it.
+- A folder, member or key starts counting with its first request. Moving a key out of a folder and back, or a member out of a role and back, keeps its count.
+- Deleting a folder or key, or removing a member from the organization, deletes their counts.
+
 ## Spending
 
 `usd` limits count the full provider cost at catalog rates, including BYOK requests, where your
@@ -202,12 +229,12 @@ match it:
 
 ## Change a limit
 
-| Change                                                  | Usage                                                                                                               |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Change the amount, period, refill, anchor or time zone  | Kept.                                                                                                               |
-| Change what it counts, or switch lifetime and recurring | Starts from zero.                                                                                                   |
-| Rename or remove a limit                                | Deleted. Adding it back starts from zero.                                                                           |
-| Add a limit                                             | Starts from zero. A key, folder or organization concurrent-request limit also counts the requests that are running. |
+| Change                                                            | Usage                                                                                                               |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Change the amount, period, refill, anchor or time zone            | Kept.                                                                                                               |
+| Change what it counts or `each`, or switch lifetime and recurring | Starts from zero.                                                                                                   |
+| Rename or remove a limit                                          | Deleted. Adding it back starts from zero.                                                                           |
+| Add a limit                                                       | Starts from zero. A key, folder or organization concurrent-request limit also counts the requests that are running. |
 
 A limit below current usage blocks new requests until usage falls under it.
 
