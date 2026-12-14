@@ -6,8 +6,8 @@ icon: FingerprintPattern
 
 Before the SDK sends your API key or prompt, it checks on your device that the gateway runs an
 approved release on genuine AMD SEV-SNP hardware. Native packages and browser WebAssembly use the
-same Rust verifier. If a check fails, the SDK sends nothing. Dates are checked against your device
-clock, so a wrong clock makes verification fail.
+same Rust verifier. If a check fails, the SDK sends nothing. Verification checks dates against your
+device clock.
 
 ## What the SDK checks
 
@@ -31,9 +31,7 @@ which expires 24 hours after signing and which we renew several times a day. The
 with the key manifest that it holds. The evidence document names the exact Sigstore keys, so the
 SDK keeps working when Sigstore changes its keys.
 
-The gateway's TLS, E2EE and receipt-signing keys are generated inside the VM and never leave it. A
-public boot record alone does not prove that a connection reaches that gateway. Only the fresh
-challenge does.
+The gateway's TLS, E2EE and receipt-signing keys are generated inside the VM and never leave it.
 
 ## Batched attestation
 
@@ -44,14 +42,15 @@ challenge, and one report serves up to 1,024 new connections. Other clients' cha
 the proof only as hashes.
 
 The gateway also signs the root with the composite ML-DSA-87 and ECDSA P-384 key that its boot record
-names, and the SDK requires both signatures. A forged AMD signature alone therefore cannot stand in
-for a running gateway.
+names, and the SDK requires both signatures.
 
 ## Hardware policy
 
-The hardware policy lists the approved chip models and the minimum firmware and microcode versions
-for each. Each release also fixes its own VM settings, such as debugging off. A gateway must meet
-both.
+The hardware policy lists each approved chip by its ID, with the minimum firmware and microcode
+versions for its model, the provider that runs it and its region: the ISO 3166 code of a country,
+such as `FR`, or of a subdivision, such as `US-VA`. The provider and region are
+[our statement](/docs/security-model#what-the-hardware-does-not-protect). Each release also fixes
+its own VM settings, such as debugging off. A gateway must meet both.
 
 During a firmware update, the policy can allow more than one configuration for the same chip. A
 gateway must meet every requirement of one of them. When the update is done, we remove the old
@@ -64,8 +63,7 @@ not poll in the background. The [SDK](/docs/sdk-overview#options) and the [CLI](
 can also load new evidence on request.
 
 Evidence comes from `evidence.stogas.ai`, with an independent copy at another cloud provider as a
-fallback. The SDK checks everything it downloads, so a server cannot make it trust invalid evidence.
-Each change to the evidence gets the next revision number, and under one key manifest the SDK
+fallback. Each change to the evidence gets the next revision number, and under one key manifest the SDK
 rejects evidence older than the newest revision it has seen.
 
 Gateways check the evidence about every two minutes. When we withdraw a release, or required
@@ -73,9 +71,8 @@ evidence expires, the gateway stops accepting new requests. Requests that are ru
 
 ### Revocation
 
-AMD signs its revocation lists with an expiry date. A publisher that holds back a newer list can
-delay a revocation only until the older list expires. Once the SDK has seen a revocation, an older
-copy of the evidence cannot undo it.
+A publisher that holds back a newer AMD revocation list can delay a revocation only until the older
+list expires, and once the SDK has seen a revocation, older evidence cannot undo it.
 
 ## Trust
 
@@ -99,9 +96,8 @@ with the same verifier.
 | Each online signing key's | Evidence revisions and boot records | `rekor_public_key` in the verified key manifest |
 
 Every key manifest, evidence revision and boot record is a `hashedrekord` entry in a public Rekor
-v2 log, signed by one of these keys. The SDK rejects an entry that any other key submitted, so the
-entries of these keys are all the entries it accepts. The first line of the checkpoint in any of
-our entries names the log.
+v2 log, signed by one of these keys. The SDK rejects an entry that any other key submitted. The
+first line of the checkpoint in any of our entries names the log.
 
 An entry logs the hash of a whole signed document, so the entry of an evidence revision covers
 every catalog, gateway release, hardware policy and Sigstore key in it. GitHub and GitLab log
@@ -116,12 +112,11 @@ describes. An entry is ours when the public key in its body is one of these keys
 proof of a release names the release's repository in its certificate, such as
 `https://gitlab.com/stogasai/gateway//.gitlab-ci.yml@refs/tags/v<version>`.
 
-- A monitor result does not prove that we signed the document. Check the document's signature and
-  its digest against the log entry.
+- A monitor result does not prove that we signed the document, because a submission key cannot
+  approve anything on its own. Check the document's signature and its digest against the log entry.
 - One document can have more than one entry. A retry can log the same entry again, and anyone can
   log the second form of an ECDSA signature, which the SDK rejects.
 - An entry can have no published document when we gave up its publication after a lost reply.
   `https://evidence.stogas.ai/ledger/rekor/<leaf>.json` says what each entry that we made is, and
   which release a GitLab build proof in the evidence belongs to, where `<leaf>` is the entry's
   RFC 6962 leaf hash in hex.
-- A submission key cannot approve anything on its own. The SDK also requires our signature.
