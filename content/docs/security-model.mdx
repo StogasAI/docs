@@ -4,12 +4,12 @@ description: What the gateway protects, what it does not, and what you have to t
 icon: Shield
 ---
 
-Gateways run inside AMD SEV-SNP confidential VMs. The processor encrypts the VM's memory, so
-the host, the cloud operator and our staff cannot read your API key, prompts or responses while
-the gateway handles them. The exception is
-[physical access](#what-the-hardware-does-not-protect) to the server. Before your client sends
-anything, the SDK
-[checks hardware evidence](/docs/verification) that the gateway runs an approved release built
+Assume we act with maximum malice. We built Stogas so that you can check what handles your API
+key, prompts and responses instead of trusting us.
+
+Gateways run inside AMD SEV-SNP confidential VMs, where the processor encrypts memory against the
+host, the data center's operator and our staff. Before your client sends anything, the SDK
+[checks hardware evidence](/docs/verification) that the gateway runs a release built
 [reproducibly](/docs/reproducible-builds) from public source.
 
 ## How a request is protected
@@ -21,48 +21,55 @@ anything, the SDK
 | Gateway to provider    | TLS 1.3 with a post-quantum key exchange, or with the P-384 curve where the [provider](/docs/providers) offers none. A connection that meets neither fails. E2EE where the provider supports it. |
 | After the request      | The [request record](/docs/request-records) has no prompt or response. A [receipt](/docs/receipts) signs both, if you ask for one.                                                               |
 
-Without the SDK, plain HTTPS still reaches the gateway, but you trust our routing and TLS
-certificate instead of the hardware evidence. A receipt cannot show afterwards that no one else
-read the request.
+Plain HTTPS without the SDK reaches the same gateways, but nothing checks them, so you trust our
+routing and our TLS certificate.
 
 ## What you trust
 
-- **AMD:** the processor, its firmware and AMD's signing keys.
-- **The data center's physical security**, because SEV-SNP does not defend against a person who
-  opens the server.
+- **AMD:** the processor, its firmware and AMD's signing keys. A hardware flaw can break the
+  protection.
+- **The data center's [physical security](#what-the-hardware-does-not-protect).**
 - **The gateway source code**, which is public. Every release
   [rebuilds](/docs/reproducible-builds) to the same launch measurement, so you do not have to
   trust the builds that we, GitHub or GitLab publish.
-- **Our signing keys**, which approve releases, catalogs and hardware policies. Every approval is
-  in the public, append-only Rekor log.
-- **The model provider**, which receives the prompt under its [data terms](/docs/providers).
+- **Our signing keys**, which approve releases, catalogs and hardware policies.
+- **The model provider**, which receives the prompt under its [data terms](/docs/providers). We
+  cannot prove how a provider handles it, so we test providers with [canaries](/docs/canaries).
 - **Your own device**, and the device or service that runs the SDK.
 - **Our web servers, for what you do in the dashboard.** Your browser runs the dashboard's code
   as our servers send it at each visit, so the Playground and the Trust page's checks rely on
-  them. The SDK and the CLI don't, because you install them once and can
-  [verify](/docs/cli#verify-it) them.
+  them. The SDK and the CLI don't: you install them once and can [verify](/docs/cli#verify-it)
+  them.
 
 ## Design rules
 
 - **You can use Stogas without trusting us.** The SDK checks every claim on your device. To read
-  your data, we would have to publicly approve a release that does so, built from source that
-  anyone can inspect.
-- **Proof where possible, signed public commitments elsewhere.** We sign and log what you cannot
-  check yourself, such as our decision to approve a release or start a gateway, so a false claim
-  stays on record.
-- **Everything you trust is in a public log.** Signing keys, evidence revisions, gateway and SDK
-  releases, catalogs, hardware policy and gateway boots are in the append-only
-  [Rekor log](/docs/verification#rekor-entries). The SDK rejects evidence and boot records that are
-  not in it.
+  your data, we would have to approve a release that does so, publicly, built from public source
+  that anyone can inspect.
+- **Cryptographic proof where possible, signed public commitments everywhere else.** What you
+  cannot check yourself, such as our decision to approve a release or start a gateway, we sign
+  and log. If we lie, the proof against us is permanent.
+- **Anything you trust is publicly and permanently logged.** Signing keys, evidence revisions,
+  gateway and SDK releases, catalogs, hardware policies and gateway boots are in the append-only
+  [Rekor log](/docs/verification#rekor-entries). The SDK rejects evidence and boot records that
+  are not in it.
+- **All software we release is reproducible.** Gateway images, catalogs and SDK packages rebuild
+  from public source to the same bytes, and we approve a release only when
+  [two independent builds](/docs/reproducible-builds#two-independent-builds) agree. The macOS and
+  iOS files are the exception, because Apple's compiler runs on Apple hardware alone.
 - **We don't trust our own infrastructure.** Any of our servers, our database, our hosting
-  providers' systems, GitHub, GitLab, Sigstore, Rekor or the evidence hosts can be compromised. None of them alone
-  can read what the SDK or the CLI sends or get a gateway approved that differs from its public
-  source. The evidence hosts can delay an update but cannot change it.
-- **Strict hardware settings.** The SDK checks every hardware report against the release's VM
-  settings, such as debugging and migration off, and the
-  [hardware policy](/docs/verification#hardware-policy).
-- **Defense in depth.** E2EE adds forward secrecy and post-compromise security to memory
-  encryption.
+  providers' systems, GitHub, GitLab, Sigstore, Rekor or the evidence hosts can be compromised.
+  None of them alone can read what the SDK or the CLI sends or get a gateway approved that
+  differs from its public source. The evidence hosts can delay an update but cannot change it.
+- **The hardware boundary can fail.** Each release fixes strict VM settings, such as debugging
+  and migration off, and the [hardware policy](/docs/verification#hardware-policy) sets the
+  minimum firmware for each chip. The SDK checks both in every hardware report.
+- **Defense in depth.** Gateway memory is already encrypted, yet E2EE still deletes each record's
+  key after use, and its ratchet keeps adding fresh secrets. If a key leaks from a gateway,
+  earlier traffic stays protected and later exchanges can lock the attacker out.
+- **We design for a future with quantum computers.**
+  [Post-quantum protection](#post-quantum-protection) lists what already resists them and what
+  does not.
 
 ## What the hardware does not protect
 
@@ -70,18 +77,18 @@ read the request.
 - **Physical access.** A person who opens the server can place a device between the processor and
   its memory, and read or replay what a gateway holds there. Published attacks have done this
   with inexpensive parts.
+- **Side channels.** Depending on the processor generation, the host can watch memory ciphertext
+  and cache timing, and steer branch prediction, while a gateway runs. Published attacks have used
+  such access to recover keys from protected VMs.
 - **Traffic patterns.** Network observers see addresses, timing and message sizes. A policy can
   [pad replies and provider requests](/docs/padding) so that sizes do not show the length of a
   token or of a prompt.
-- **Location.** A gateway's region, such as `FR` or `US-VA`, is a statement by the operator. AMD
-  evidence does not prove where a machine is.
+- **Location.** The [hardware policy](/docs/verification#hardware-policy) names the provider and
+  region of each machine as our signed statement. AMD evidence does not prove where a machine is.
 - **Time.** Gateways set their clock from five independent
   [Network Time Security](https://www.rfc-editor.org/rfc/rfc8915) servers and start only after
   three agree. A host that blocks them can slow the clock and delay expiry checks, which the SDK
   repeats with your device clock.
-- **Side channels.** Depending on the processor generation, the host can watch memory ciphertext
-  and cache timing, and steer branch prediction, while a gateway runs. Published attacks have used
-  such access to recover keys from protected VMs.
 - **Bugs.** Evidence proves which code runs, not that it is correct.
 
 ## Post-quantum protection
@@ -93,9 +100,27 @@ read the request.
 | Our signatures on key manifests, evidence, boot records and receipts | Composite ML-DSA-87 and ECDSA P-384                                                                                                      | Yes          |
 | A gateway's signature on each session's attestation                  | Composite ML-DSA-87 and ECDSA P-384                                                                                                      | Yes          |
 | Gateway to provider                                                  | A post-quantum hybrid on [routes](/docs/providers) that support one, and otherwise P-384                                                 | Varies       |
+| Gateway memory                                                       | AES with a 128-bit or 256-bit key, by processor generation                                                                               | Assumed      |
 | AMD reports, build proofs and Rekor                                  | Classical signatures                                                                                                                     | No           |
 
-Hybrid key exchange protects recorded traffic from future quantum computers. Each session needs the
-signature of its gateway's boot key as well as AMD's, so a forged AMD signature alone cannot stand
-in for a running gateway. AMD's signature still decides which boot we admit, and Sigstore and Rekor
-sign with classical algorithms, so the chain of trust as a whole is not quantum safe.
+The chain of trust as a whole is not quantum safe. Three rules decide what is post-quantum today.
+
+**Secrecy must last for decades.** Someone can record your traffic now and decrypt it once a
+quantum computer exists, so every key exchange between your device and a gateway combines a
+classical algorithm with a post-quantum one. The default of E2EE adds FrodoKEM, which does not use
+the structured lattices that ML-KEM depends on.
+
+**A signature has to hold only when you check it.** A forgery needs a quantum computer at the time
+of the connection and opens nothing that someone recorded earlier, so we accept AMD's classical
+signature on hardware reports for now. Each session also needs the composite signature of its
+gateway's boot key, so a forged AMD signature alone cannot stand in for a running gateway,
+although AMD's signature still decides which boot we admit.
+
+**We assume that memory encryption holds.** Against AES, a quantum computer only shortens the
+search for a key, and NIST defines its lowest
+[security category](https://csrc.nist.gov/projects/post-quantum-cryptography/post-quantum-cryptography-standardization/evaluation-criteria/security-%28evaluation-criteria%29)
+for post-quantum algorithms as the cost of that search for a 128-bit key. The key exists only
+while the VM runs.
+
+A security category compares estimated attack costs. It does not promise that an algorithm will
+resist future discoveries.
