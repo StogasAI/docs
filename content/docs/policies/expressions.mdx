@@ -31,6 +31,7 @@ JSON string, with single quotes inside it:
 | `'image' in deployment.inputModalities`                               | Check whether a list contains a value |
 | `author.headquarteredCountry in ['US', 'FR']`                         | Match one of several values           |
 | `model.name.contains('mini')`                                         | Check whether a string contains text  |
+| `model.name.matches('^gpt-[0-9]')`                                    | Match a regular expression            |
 | `has(deployment.retirementDate)`                                      | Check whether a field is present      |
 | `deployment.inputModalities.exists(m, m == 'text')`                   | Check whether any list item matches   |
 | `request.time.getHours('UTC') < 18`                                   | Read the request time in a time zone  |
@@ -43,6 +44,10 @@ JSON string, with single quotes inside it:
   records as [catalog ID lists](/docs/policies/routing#allow-and-deny-lists) do.
 - Write a time zone as a quoted IANA name, such as `'America/New_York'`, or a UTC offset, such as
   `'-05:00'`.
+- Write the pattern of `matches` as a quoted [RE2](https://github.com/google/re2/wiki/Syntax)
+  regular expression. It matches anywhere in the string unless it begins with `^` and ends with
+  `$`.
+- An expression cannot build a map or a list of lists, and cannot join lists with `+`.
 - Unknown fields, wrong types, unknown time zones and strings that a field can never hold, such as
   `'EU'` for a location, are rejected when you save.
 - The [field reference](/docs/policies/routing-fields) lists every field.
@@ -112,12 +117,14 @@ after it selects a deployment.
 | One expression                                   | 16 KiB               |
 | Expression nodes in one policy                   | 4,096                |
 | Work for one policy's expressions in one request | 100,000 cost units   |
-| Work for all policies in one request             | 3,700,000 cost units |
+| Work for all policies in one request             | 3,900,000 cost units |
+| One compiled `matches` pattern                   | 4,096 instructions   |
 
 Filters and sort criteria run once for each candidate, so their work grows with the number of
 deployments that a request reaches: those of its model, or those of every model in its group. An
 expression that reads each entry of a request's list, such as its tool names, costs more for a
-longer list.
+longer list. A `matches` call costs the work of its match, so a pattern that begins with `^` costs
+little on a string that it does not match.
 
 A request over a work bound fails with `policy_work_limit_exceeded` before the gateway holds any
 funds. The message names the policy and how many deployments the request reaches, and a request for
