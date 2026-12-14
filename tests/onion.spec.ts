@@ -24,15 +24,15 @@ test('Stogas links stay on the address that served the page before JavaScript ru
 		await expect(
 			page.getByRole('article').getByRole('link', { name: 'model catalog', exact: true })
 		).toHaveAttribute('href', '/catalog');
-		// The website redirects this path to the dashboard of its own environment.
+		// The website sends this path on to the dashboard of its own environment, through sign-in.
 		await expect(page.getByRole('link', { name: 'Dashboard', exact: true })).toHaveAttribute(
 			'href',
-			'/trust'
+			'/auth'
 		);
 		await page.goto('/docs/quickstart');
 		await expect(
 			page.getByRole('article').getByRole('link', { name: 'dashboard', exact: true })
-		).toHaveAttribute('href', '/trust');
+		).toHaveAttribute('href', '/auth');
 	} finally {
 		await context.close();
 	}

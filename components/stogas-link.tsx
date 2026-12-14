@@ -109,8 +109,11 @@ function rewriteStogasUrl(href: string, page: Page): string {
 	return url.toString();
 }
 
-/** The website path that redirects to the dashboard of the website's own environment. */
-const WEBSITE_DASHBOARD_PATH = '/trust';
+/**
+ * The website path that sends a visitor to the dashboard of the website's own environment: sign-in,
+ * which sends a signed-in visitor on to the dashboard.
+ */
+const WEBSITE_DASHBOARD_PATH = '/auth';
 
 /**
  * Docs is served on the website's host, so HTML rendered before JavaScript links through it: to
