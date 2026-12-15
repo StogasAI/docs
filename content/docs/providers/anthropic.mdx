@@ -191,6 +191,8 @@ Some Claude models can write a short update before a tool call during long work.
 - A `required` or named `tool_choice` makes Claude call the tool without reasoning first, and
   returns a 400 error together with a reasoning token budget. Some models take only `auto` and
   `none`, and return a 400 error for the other choices.
+- On Responses, `tool_choice` can also force a web tool by its type, such as
+  `{ "type": "web_fetch" }`.
 - `custom` tools are not available.
 
 ### Web tools that Claude's code calls
@@ -250,9 +252,6 @@ calls the server on the deployments whose catalog entry lists the `mcp` hosted t
 - `connector_id`, `tunnel_id`, `headers`, `server_description`, `allowed_callers`,
   `defer_loading` and `max_tool_calls` return a 400 error, and so does a `tool_choice` that selects
   a server.
-- When Claude calls one of your functions and a server's tool in the same response, the response
-  ends with the `mcp_call` in progress. The call runs when you send the response back with the
-  function's output, and its result opens the next response as an `mcp_call` with the same `id`.
 - A deployment whose `mcp` entry in the catalog lists the version `mcp-client-2026-09-15` starts
   each response with an `mcp_list_tools` item for each server. Send it back, and the
   [hold](/docs/model-tools#holds-for-mcp) reserves nothing for that server's tool list.
@@ -260,6 +259,40 @@ calls the server on the deployments whose catalog entry lists the `mcp` hosted t
   the `anthropic-beta` value `mcp-client-2025-11-20`. The value `mcp-client-2026-09-15` adds the
   `mcp_tool_listing` block and a toolset's `tools`, and runs only on deployments whose `mcp` entry
   lists that version. A toolset that sets `defer_loading` returns a 400 error.
+
+### Calls that run in the next response
+
+When Claude calls one of your functions and a web tool in the same response, Anthropic waits for
+your function's output before it runs the web call. A call of a remote MCP server and code that
+calls a web tool wait too.
+
+```jsonc title="The output of a response"
+[
+	{
+		"type": "function_call",
+		"call_id": "toolu_1",
+		"name": "get_weather",
+		"arguments": "{\"city\":\"Paris\"}"
+	},
+	{
+		"type": "web_search_call",
+		"id": "srvtoolu_1",
+		"status": "in_progress", // This search has not run.
+		"action": { "type": "search", "query": "events in Paris today" }
+	}
+]
+```
+
+Send both items back, with a `function_call_output` after them. The search then runs, and the next
+response opens with its result as a `web_search_call` with the same `id`.
+
+- Claude can pause a long response that uses hosted tools. Its `stop_reason` is then `pause_turn`.
+  Send the output back without a new message, and Claude continues.
+- The output limit can cut a call, which then has the status `incomplete` and never runs.
+- A search or a fetch that failed has the status `failed`. Anthropic's
+  [error code](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool#errors)
+  is in `error.code` for a search and in `web_fetch_error_code` for a fetch.
+- On the Messages API, the blocks are Anthropic's own.
 
 ### Bash and text editor
 
