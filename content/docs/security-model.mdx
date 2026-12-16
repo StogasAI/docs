@@ -4,22 +4,22 @@ description: What the gateway protects, what it does not, and what you have to t
 icon: Shield
 ---
 
-Assume we act with maximum malice. We built Stogas so that you can check what handles your API
-key, prompts and responses instead of trusting us.
+Assume we act with maximum malice. You can check what handles API keys, prompts and responses
+instead of trusting us.
 
 Gateways run inside AMD SEV-SNP confidential VMs, where the processor encrypts memory against the
-host, the data center's operator and our staff. Before your client sends anything, the SDK
+host, the data center's operator and our staff. Before it sends anything, the SDK
 [checks hardware evidence](/docs/verification) that the gateway runs a release built
 [reproducibly](/docs/reproducible-builds) from public source.
 
 ## How a request is protected
 
-| Stage                  | Protection                                                                                                                                                                                       |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Your device to gateway | [Attested TLS or E2EE](/docs/connection-modes), which ends inside the verified gateway                                                                                                           |
-| Inside the gateway     | SEV-SNP memory encryption. Policies, PII redaction, routing and billing run here.                                                                                                                |
-| Gateway to provider    | TLS 1.3 with a post-quantum key exchange, or with the P-384 curve where the [provider](/docs/providers) offers none. A connection that meets neither fails. E2EE where the provider supports it. |
-| After the request      | The [request record](/docs/request-records) has no prompt or response. A [receipt](/docs/receipts) signs both, if you ask for one.                                                               |
+| Stage               | Protection                                                                                                                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Device to gateway   | [Attested TLS or E2EE](/docs/connection-modes) with a [post-quantum key exchange](#post-quantum-protection), which ends inside the verified gateway                                              |
+| Inside the gateway  | SEV-SNP memory encryption. Policies, PII redaction, routing and billing run here.                                                                                                                |
+| Gateway to provider | TLS 1.3 with a post-quantum key exchange, or with the P-384 curve where the [provider](/docs/providers) offers none. A connection that meets neither fails. E2EE where the provider supports it. |
+| After the request   | The [request record](/docs/request-records) has no prompt or response. A [receipt](/docs/receipts) signs both, if you ask for one.                                                               |
 
 Plain HTTPS without the SDK reaches the same gateways, but nothing checks them, so you trust our
 routing and our TLS certificate.
@@ -36,16 +36,15 @@ routing and our TLS certificate.
 - **The model provider**, which receives the prompt under its [data terms](/docs/providers). We
   cannot prove how a provider handles it, so we test providers with [canaries](/docs/canaries).
 - **Your own device**, and the device or service that runs the SDK.
-- **Our web servers, for what you do in the dashboard.** Your browser runs the dashboard's code
-  as our servers send it at each visit, so the Playground and the Trust page's checks rely on
-  them. The SDK and the CLI don't: you install them once and can [verify](/docs/cli#verify-it)
+- **Our web servers, for what you do in the dashboard.** The browser runs the dashboard's code as
+  our servers send it at each visit, so the Playground and the Trust page's checks rely on them.
+  The SDK and the CLI don't, because you install them once and can [verify](/docs/cli#verify-it)
   them.
 
 ## Design rules
 
-- **You can use Stogas without trusting us.** The SDK checks every claim on your device. To read
-  your data, we would have to approve a release that does so, publicly, built from public source
-  that anyone can inspect.
+- **The SDK checks every claim on your device.** To read requests, we would have to approve a
+  release that reads them, in public, built from source that anyone can inspect.
 - **Cryptographic proof where possible, signed public commitments everywhere else.** What you
   cannot check yourself, such as our decision to approve a release or start a gateway, we sign
   and log. If we lie, the proof against us is permanent.
@@ -64,16 +63,10 @@ routing and our TLS certificate.
 - **The hardware boundary can fail.** Each release fixes strict VM settings, such as debugging
   and migration off, and the [hardware policy](/docs/verification#hardware-policy) sets the
   minimum firmware for each chip. The SDK checks both in every hardware report.
-- **Defense in depth.** We designed E2EE on the assumption that a gateway's memory can leak,
-  because published side channel attacks have read keys out of confidential VMs. So E2EE deletes
-  each record's key after use and exchanges fresh keys as a session's messages alternate. If a key
-  leaks from a gateway, earlier traffic stays protected and later exchanges can lock the attacker
-  out. This limits what a leak exposes. It does not
-  prevent one, and an attacker who keeps reading a gateway's memory reads what that gateway
-  handles.
-- **The gateway is the point that every request passes.** Your prompt is at most as private as
-  the [provider](/docs/providers) that answers it. A gateway still handles the requests of every
-  customer, so we protect it beyond what the hardware promises.
+- **Defense in depth.** We designed E2EE on the assumption that gateway memory can leak, because
+  published side channel attacks have read keys out of confidential VMs. Each record's key is
+  deleted after use and each exchange of messages adds fresh keys, so a leaked key opens no earlier
+  traffic and stops working once the next request and its reply arrive unaltered.
 - **We design for a future with quantum computers.**
   [Post-quantum protection](#post-quantum-protection) lists what already resists them and what
   does not.
@@ -100,39 +93,40 @@ routing and our TLS certificate.
 
 ## Post-quantum protection
 
-| Part                                                                 | Algorithms                                                                                                                                     | Post-quantum |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| Attested TLS                                                         | TLS 1.3 with SecP384r1MLKEM1024 and an ML-DSA-87 certificate                                                                                   | Yes          |
-| E2EE                                                                 | P-384, ML-KEM-1024, FrodoKEM-1344 and X448 by [default](/docs/connection-modes#key-exchanges), then a ratchet with P-384, ML-KEM-1024 and X448 | Yes          |
-| Our signatures on key manifests, evidence, boot records and receipts | Composite ML-DSA-87 and ECDSA P-384                                                                                                            | Yes          |
-| A gateway's signature on each session's attestation                  | Composite ML-DSA-87 and ECDSA P-384                                                                                                            | Yes          |
-| Gateway to provider                                                  | A post-quantum hybrid on [routes](/docs/providers) that support one, and otherwise P-384                                                       | Varies       |
-| Gateway memory                                                       | AES with a 128-bit or 256-bit key, by processor generation                                                                                     | Assumed      |
-| AMD reports, build proofs and Rekor                                  | Classical signatures                                                                                                                           | No           |
+| Part                                                                                               | Algorithms                                                                                           | Post-quantum |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------ |
+| Attested TLS                                                                                       | TLS 1.3 with SecP384r1MLKEM1024 and an ML-DSA-87 certificate                                         | Yes          |
+| E2EE with `mlkem1024-p384-frodokem-1344-x448`, the [default](/docs/connection-modes#key-exchanges) | P-384, ML-KEM-1024, FrodoKEM-1344 and X448 at setup, then P-384, ML-KEM-1024 and X448 as keys change | Yes          |
+| E2EE with `mlkem1024-p384`                                                                         | P-384 and ML-KEM-1024 at setup and as keys change                                                    | Yes          |
+| Our signatures on key manifests, evidence, boot records and receipts                               | Composite ML-DSA-87 and ECDSA P-384                                                                  | Yes          |
+| A gateway's signature on each session's attestation                                                | Composite ML-DSA-87 and ECDSA P-384                                                                  | Yes          |
+| Gateway to provider                                                                                | A post-quantum hybrid on [routes](/docs/providers) that support one, and otherwise P-384             | Varies       |
+| Gateway memory                                                                                     | AES with a 128-bit or 256-bit key, by processor generation                                           | Assumed      |
+| AMD reports, build proofs and Rekor                                                                | Classical signatures                                                                                 | No           |
 
-The chain of trust as a whole is not quantum safe. Three rules decide what is post-quantum today,
+The chain of trust as a whole is not quantum safe. Four rules decide what is post-quantum today,
 and [Algorithm choices](/docs/algorithm-choices) explains each algorithm.
 
-**Secrecy must last for decades.** Someone can record your traffic now and decrypt it once a
-quantum computer exists, so every key exchange between your device and a gateway combines a
-classical algorithm with a post-quantum one. The default of E2EE adds FrodoKEM, which does not use
-the structured lattices that ML-KEM depends on.
+**Secrecy has to last for decades.** Someone can record traffic now and decrypt it once a quantum
+computer exists, so every key exchange between a device and a gateway combines a classical algorithm
+with a post-quantum one. The default E2EE key exchange adds X448 and FrodoKEM-1344, which does not
+use the structured lattices that ML-KEM depends on. Choose `mlkem1024-p384` where your rules accept
+only the algorithms that the NSA's CNSA suites list.
 
-**A signature has to hold only when you check it.** A forgery needs a quantum computer at the time
-of the connection and opens nothing that someone recorded earlier, so we accept AMD's classical
-signature on hardware reports for now. A hardware report is not quantum resistant: a quantum
-computer could recover a processor's signing key from its public certificate and then sign fresh
-reports. Each report answers a random challenge and is checked within minutes, so a report that
-someone recorded cannot be used again, but that does not stop a forger who holds the key. Each
-session also needs the composite signature of its gateway's boot key, so a forged AMD signature
-alone cannot stand in for a running gateway, although AMD's signature still decides which boot we
-admit.
+**A signature that anyone can check years later has to resist a quantum computer now.** Our
+signatures on receipts, evidence, boot records and key manifests combine ML-DSA-87 with ECDSA P-384.
+Build proofs and the Rekor log use classical signatures that are not ours to change. A quantum
+computer could forge a build proof, or make an entry look logged when it is not, but it could not
+forge our signatures.
+
+**A signature that is checked once has to hold only at that time.** Each AMD hardware report
+answers a fresh challenge and is checked within minutes, so a forger needs a quantum computer at
+that time and gains nothing from reports recorded today. With one, a forger could recover a
+processor's signing key from its public certificate and sign reports that show an approved release
+for a VM that runs other code. Only AMD can make its reports post-quantum.
 
 **We assume that memory encryption holds.** Against AES, a quantum computer only shortens the
 search for a key, and NIST defines its lowest
 [security category](https://csrc.nist.gov/projects/post-quantum-cryptography/post-quantum-cryptography-standardization/evaluation-criteria/security-%28evaluation-criteria%29)
 for post-quantum algorithms as the cost of that search for a 128-bit key. The key exists only
 while the VM runs.
-
-A security category compares estimated attack costs. It does not promise that an algorithm will
-resist future discoveries.
