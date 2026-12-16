@@ -65,11 +65,30 @@
 					"Catalog"
 				],
 				"summary": "Catalog",
-				"description": "Returns the root of the active public catalog: the places that data handling names, the companies that records name, authors, groups and providers in full, a summary of each model, route and deployment, the scheduled changes to them, and the parts that hold models, routes and deployments in full. The root keeps each retired record, and each record gives its retirement date.",
+				"description": "Returns the root of the active public catalog. It holds the places and companies that records name, authors, groups and providers in full, a summary of each model, route and deployment, the times at which records change, and the parts that hold models, routes and deployments in full. Retired records stay in it with their retirement date.",
 				"security": [],
+				"parameters": [
+					{
+						"name": "If-None-Match",
+						"in": "header",
+						"required": false,
+						"description": "The `ETag` of an earlier answer. The gateway answers `304` without a body while that answer is current.",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
 				"responses": {
 					"200": {
 						"description": "Root of the active public catalog, with the sequence and digest of its release.",
+						"headers": {
+							"ETag": {
+								"description": "The version of the answer, for `If-None-Match`.",
+								"schema": {
+									"type": "string"
+								}
+							}
+						},
 						"content": {
 							"application/json": {
 								"schema": {
@@ -80,6 +99,10 @@
 										"value": {
 											"sequence": 184,
 											"digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+											"chains": {
+												"sha256": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+												"size": 105694
+											},
 											"locations": {
 												"DE": {
 													"kind": "country",
@@ -194,7 +217,8 @@
 											"companies": {
 												"openai": {
 													"headquarteredCountry": "US",
-													"name": "OpenAI"
+													"name": "OpenAI",
+													"websiteUrl": "https://openai.com"
 												}
 											},
 											"parts": [
@@ -216,8 +240,8 @@
 											"periods": [
 												{
 													"kind": "deployments",
-													"id": "openai-gpt-6.1-sol",
-													"name": "Launch price",
+													"id": "openai-gpt-5.6-sol",
+													"name": "Promotional price",
 													"start": "2026-11-01T00:00:00Z",
 													"end": "2026-12-01T00:00:00Z"
 												}
@@ -243,20 +267,15 @@
 														"routeIds": [
 															"openai-chat-completions",
 															"openai-responses"
-														],
-														"stogasByok": true,
-														"stogasManaged": false
+														]
 													},
-													"openai-gpt-6.1-sol": {
-														"modelId": "gpt-6.1-sol",
+													"openai-gpt-5.6-sol": {
+														"modelId": "gpt-5.6-sol",
 														"part": 0,
-														"retirementDate": null,
 														"routeIds": [
 															"openai-chat-completions",
 															"openai-responses"
-														],
-														"stogasByok": true,
-														"stogasManaged": false
+														]
 													}
 												},
 												"groups": {},
@@ -273,21 +292,18 @@
 														"part": 1,
 														"releaseDate": "2024-05-13",
 														"retirementDate": "2027-03-31",
-														"stogasByok": true,
-														"stogasManaged": false
+														"succeeds": null
 													},
-													"gpt-6.1-sol": {
+													"gpt-5.6-sol": {
 														"aliases": [],
 														"authorId": "openai",
 														"groupIds": [
 															"gpt"
 														],
-														"name": "GPT-6.1 Sol",
+														"name": "GPT-5.6 Sol",
 														"part": 0,
-														"releaseDate": "2026-10-01",
-														"retirementDate": null,
-														"stogasByok": true,
-														"stogasManaged": false
+														"releaseDate": "2026-07-09",
+														"succeeds": null
 													}
 												},
 												"providers": {},
@@ -295,6 +311,17 @@
 											}
 										}
 									}
+								}
+							}
+						}
+					},
+					"304": {
+						"description": "Nothing has changed since the answer that `If-None-Match` names.",
+						"headers": {
+							"ETag": {
+								"description": "The version of the answer.",
+								"schema": {
+									"type": "string"
 								}
 							}
 						}
@@ -312,14 +339,14 @@
 					"Catalog"
 				],
 				"summary": "Catalog part",
-				"description": "Returns a part that the active catalog's root names: models, routes and deployments in full, with their prices and scheduled changes. `/v1/catalog` names each part by SHA-256, and a part's bytes never change.",
+				"description": "Returns a file that the active catalog's root names by SHA-256: a part, which holds models, routes and deployments in full, or the file of chain hashes. A file's bytes never change.",
 				"security": [],
 				"parameters": [
 					{
 						"name": "sha256",
 						"in": "path",
 						"required": true,
-						"description": "SHA-256 of the part in hex, as `/v1/catalog` names it.",
+						"description": "SHA-256 of the file in hex, as `/v1/catalog` names it.",
 						"schema": {
 							"type": "string",
 							"pattern": "^[0-9a-f]{64}$"
@@ -328,7 +355,7 @@
 				],
 				"responses": {
 					"200": {
-						"description": "The part, whose bytes have the SHA-256 in the path.",
+						"description": "The file, whose bytes have the SHA-256 in the path.",
 						"headers": {
 							"Cache-Control": {
 								"description": "`public, max-age=31536000, immutable`",
@@ -340,30 +367,209 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/CatalogPartResponse"
+									"oneOf": [
+										{
+											"$ref": "#/components/schemas/CatalogPartResponse"
+										},
+										{
+											"$ref": "#/components/schemas/CatalogChainsResponse"
+										}
+									]
 								},
 								"examples": {
 									"part": {
+										"summary": "A part with one deployment, shortened",
 										"value": {
+											"facts": {
+												"accountOptions": [
+													[
+														"zero-data-retention"
+													]
+												],
+												"capabilities": [
+													{
+														"functionCalling": true,
+														"streaming": true,
+														"structuredOutputs": true
+													}
+												],
+												"dataHandling": [
+													{
+														"processingLocation": "world",
+														"retentionDays": 30,
+														"storageLocation": "unknown",
+														"trainingUse": false,
+														"zeroDataRetention": false
+													}
+												],
+												"documentFormats": [
+													{
+														"extensions": [
+															".pdf"
+														],
+														"mediaTypes": [
+															"application/pdf"
+														]
+													}
+												],
+												"hostedTools": [
+													{
+														"file_search": {
+															"dataHandling": {},
+															"pricing": {
+																"openai_responses_file_search_calls": {
+																	"per_1k_calls": "2.5"
+																}
+															}
+														}
+													}
+												],
+												"inputLimits": [
+													{
+														"images": {
+															"bytes": null,
+															"count": 1500,
+															"pixels": null,
+															"totalBytes": 512000000
+														}
+													}
+												],
+												"inputModalities": [
+													[
+														"text",
+														"image"
+													]
+												],
+												"pricing": [
+													{
+														"cached_input_tokens": {
+															"per_mill_tokens": "0.4"
+														},
+														"input_tokens": {
+															"per_mill_tokens": "4"
+														},
+														"output_tokens": {
+															"per_mill_tokens": "20"
+														}
+													},
+													{
+														"cached_input_tokens": {
+															"per_mill_tokens": "0.5"
+														},
+														"input_tokens": {
+															"per_mill_tokens": "5"
+														},
+														"output_tokens": {
+															"per_mill_tokens": "30"
+														}
+													}
+												],
+												"reasoningEfforts": [
+													[
+														"low",
+														"medium",
+														"high"
+													]
+												],
+												"sampling": [
+													{
+														"temperature": true,
+														"topK": false,
+														"topP": true
+													}
+												]
+											},
 											"graph": {
 												"deployments": {
-													"openai-gpt-6.1-sol": {}
-												},
-												"models": {
-													"gpt-6.1-sol": {}
+													"openai-gpt-5.6-sol": {
+														"contextWindowTokens": 1050000,
+														"hosting": "openai",
+														"maxInputTokens": 922000,
+														"maxOutputTokens": 128000,
+														"modelId": "gpt-5.6-sol",
+														"outputModalities": [
+															"text"
+														],
+														"pricing": 0,
+														"requiredAccountOptions": [],
+														"retirementDate": null,
+														"routes": {
+															"openai-responses": {
+																"accountOptions": 0,
+																"capabilities": 0,
+																"dataHandling": 0,
+																"documentFormats": 0,
+																"hostedTools": 0,
+																"inputLimits": 0,
+																"inputModalities": 0,
+																"reasoningEfforts": 0,
+																"sampling": 0
+															}
+														},
+														"stogasByok": true,
+														"stogasManaged": false,
+														"upstream": {
+															"model": "gpt-5.6-sol",
+															"serviceTier": "standard"
+														}
+													}
 												}
 											},
 											"schedule": [
 												{
-													"start": "2026-11-01T00:00:00Z",
+													"start": "2026-12-01T00:00:00Z",
 													"graph": {
 														"deployments": {
-															"openai-gpt-6.1-sol": {}
+															"openai-gpt-5.6-sol": {
+																"contextWindowTokens": 1050000,
+																"hosting": "openai",
+																"maxInputTokens": 922000,
+																"maxOutputTokens": 128000,
+																"modelId": "gpt-5.6-sol",
+																"outputModalities": [
+																	"text"
+																],
+																"pricing": 1,
+																"requiredAccountOptions": [],
+																"retirementDate": null,
+																"routes": {
+																	"openai-responses": {
+																		"accountOptions": 0,
+																		"capabilities": 0,
+																		"dataHandling": 0,
+																		"documentFormats": 0,
+																		"hostedTools": 0,
+																		"inputLimits": 0,
+																		"inputModalities": 0,
+																		"reasoningEfforts": 0,
+																		"sampling": 0
+																	}
+																},
+																"stogasByok": true,
+																"stogasManaged": false,
+																"upstream": {
+																	"model": "gpt-5.6-sol",
+																	"serviceTier": "standard"
+																}
+															}
 														}
 													}
 												}
 											],
 											"schema": "stogas.catalog.part.v1"
+										}
+									},
+									"chains": {
+										"summary": "The file of chain hashes",
+										"value": {
+											"graph": {
+												"openai-gpt-5.6-sol": {
+													"openai-chat-completions": "sha256:89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567",
+													"openai-responses": "sha256:76543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba98"
+												}
+											},
+											"schedule": [],
+											"schema": "stogas.catalog.chains.v1"
 										}
 									}
 								}
@@ -371,7 +577,7 @@
 						}
 					},
 					"404": {
-						"description": "The active catalog names no part with this SHA-256, as when a newer catalog has replaced it, or each record in the part had retired when the gateway loaded the catalog. Read `/v1/catalog` again.",
+						"description": "The active catalog names no file with this SHA-256, as when a newer catalog has replaced it, Stogas serves none of the part's records, or all of them had retired when the gateway loaded the catalog. Read `/v1/catalog` again.",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -398,9 +604,28 @@
 				"summary": "List models",
 				"description": "Lists the IDs that the `model` field accepts, in the OpenAI format.",
 				"security": [],
+				"parameters": [
+					{
+						"name": "If-None-Match",
+						"in": "header",
+						"required": false,
+						"description": "The `ETag` of an earlier answer. The gateway answers `304` without a body while that answer is current.",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
 				"responses": {
 					"200": {
 						"description": "OpenAI-compatible model list.",
+						"headers": {
+							"ETag": {
+								"description": "The version of the answer, for `If-None-Match`.",
+								"schema": {
+									"type": "string"
+								}
+							}
+						},
 						"content": {
 							"application/json": {
 								"schema": {
@@ -426,6 +651,17 @@
 											]
 										}
 									}
+								}
+							}
+						}
+					},
+					"304": {
+						"description": "Nothing has changed since the answer that `If-None-Match` names.",
+						"headers": {
+							"ETag": {
+								"description": "The version of the answer.",
+								"schema": {
+									"type": "string"
 								}
 							}
 						}
@@ -1639,6 +1875,7 @@
 				"required": [
 					"sequence",
 					"digest",
+					"chains",
 					"locations",
 					"companies",
 					"parts",
@@ -1659,9 +1896,30 @@
 						"pattern": "^sha256:[0-9a-f]{64}$",
 						"description": "SHA-256 of the root that the release signs: this response without `sequence` and `digest`."
 					},
+					"chains": {
+						"type": "object",
+						"description": "The file of [chain hashes](/docs/request-records#catalog-history), which lists the hash of each deployment that Stogas serves, for each of its routes. Fetch it from `/v1/catalog/parts/{sha256}`.",
+						"required": [
+							"sha256",
+							"size"
+						],
+						"additionalProperties": false,
+						"properties": {
+							"sha256": {
+								"type": "string",
+								"pattern": "^[0-9a-f]{64}$"
+							},
+							"size": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 33554432,
+								"description": "Size in bytes."
+							}
+						}
+					},
 					"locations": {
 						"type": "object",
-						"description": "The places that records name, by ID: `world`; continents, such as `europe`; regions, such as `apac`; unions, such as `eu`; countries, by ISO 3166-1 alpha-2 code; and subdivisions, by ISO 3166-2 code. A continent, region or union lists every country that it covers, and every place but `world` lists the places that directly contain it: a country lies in each smallest region that lists it, a region in each smallest region that lists all of its countries, and a subdivision in its country. A deployment's `processingLocation` and `storageLocation` are places, `unknown`, or, for storage only, `none`.",
+						"description": "The places that records name, by ID: `world`, continents such as `europe`, regions such as `apac`, unions such as `eu`, countries by ISO 3166-1 alpha-2 code, subdivisions by ISO 3166-2 code, and the data center regions of cloud providers, such as `google-cloud-asia-southeast1`. Every place but `world` lists the places that directly contain it: a country lies in each smallest region that lists it, a region in each smallest region that lists all of its countries, and a subdivision or a cloud region in its country. A deployment's `processingLocation` and `storageLocation` are places, `unknown`, or, for storage only, `none`.",
 						"additionalProperties": {
 							"type": "object",
 							"required": [
@@ -1679,10 +1937,6 @@
 									},
 									"description": "Continents, regions and unions only: every country that the place covers, by ISO 3166-1 alpha-2 code and in order, including countries that the catalog does not list."
 								},
-								"description": {
-									"type": "string",
-									"description": "What the place covers, when its name does not say."
-								},
 								"kind": {
 									"type": "string",
 									"enum": [
@@ -1691,7 +1945,8 @@
 										"region",
 										"union",
 										"country",
-										"subdivision"
+										"subdivision",
+										"cloud_region"
 									],
 									"description": "What kind of place it is."
 								},
@@ -1704,6 +1959,10 @@
 										"type": "string"
 									},
 									"description": "In order. Empty only for `world`."
+								},
+								"provider": {
+									"type": "string",
+									"description": "Cloud regions only: the ID of the provider whose data center region it is."
 								}
 							}
 						}
@@ -1715,7 +1974,8 @@
 							"type": "object",
 							"required": [
 								"headquarteredCountry",
-								"name"
+								"name",
+								"websiteUrl"
 							],
 							"additionalProperties": false,
 							"properties": {
@@ -1726,13 +1986,18 @@
 								},
 								"name": {
 									"type": "string"
+								},
+								"websiteUrl": {
+									"type": "string",
+									"format": "uri",
+									"description": "The company's own site."
 								}
 							}
 						}
 					},
 					"parts": {
 						"type": "array",
-						"description": "The parts that hold models, routes and deployments in full. Parts hold the records without a retirement date first and then the others by date, and the records that Stogas does not serve last, in parts of their own. Fetch each from `/v1/catalog/parts/{sha256}`, and check that its bytes have this SHA-256 and size.",
+						"description": "The parts that hold models, routes and deployments in full. Stogas serves every record of a part in the same ways. Fetch a part from `/v1/catalog/parts/{sha256}`, and check that its bytes have this SHA-256 and size.",
 						"items": {
 							"type": "object",
 							"required": [
@@ -1760,22 +2025,22 @@
 										"null"
 									],
 									"format": "date",
-									"description": "The latest retirement date of a record in the part, or `null` when a record in it has none. Every record in the part has retired once this date has."
+									"description": "The latest retirement date in the part, after which every record in it has retired. `null` when a record in it has no date."
 								},
 								"stogasByok": {
 									"type": "boolean",
-									"description": "Whether Stogas serves a record in the part with your own credential."
+									"description": "Whether Stogas serves the records in the part with [your own credential](/docs/byok)."
 								},
 								"stogasManaged": {
 									"type": "boolean",
-									"description": "Whether Stogas serves a record in the part with its own provider account. The gateway never reads a part that Stogas serves in neither way, and a reader that shows only what Stogas serves can skip it."
+									"description": "Whether Stogas serves the records in the part with its own provider account. The gateway holds no part that Stogas serves in neither way, and answers `404` for it."
 								}
 							}
 						}
 					},
 					"periods": {
 						"type": "array",
-						"description": "The named periods that make the dated states.",
+						"description": "The named periods in which records differ, such as a promotional price.",
 						"items": {
 							"type": "object",
 							"required": [
@@ -1821,7 +2086,7 @@
 					},
 					"schedule": {
 						"type": "array",
-						"description": "Dated catalog states, oldest first. Each state lasts until the next one starts. Its `summaries` lists in full every author, group and provider that differs from `summaries` during it, and the summary of each model, route and deployment whose summary differs. Each part lists its records that differ during the state in full, under the same `start`.",
+						"description": "Each time at which records change, oldest first. `summaries` lists in full each author, group and provider that changes then, and the summary of each model, route and deployment whose summary changes. A record stays as an entry states it until a later entry lists it again, so the catalog at a given time is the root with every entry that has started applied in order. A part lists its own records that change, under the same `start`.",
 						"items": {
 							"type": "object",
 							"required": [
@@ -1847,7 +2112,7 @@
 					},
 					"summaries": {
 						"type": "object",
-						"description": "Every record of the catalog, current or retired, by kind and ID. Authors, groups and providers are whole; the part that a summary names holds its model, route or deployment in full.",
+						"description": "Every record of the catalog, current or retired, by kind and ID. Authors, groups and providers are whole. A model, route or deployment has the fields that find it, and names the `part` that holds it in full and says how Stogas serves it.",
 						"required": [
 							"authors",
 							"deployments",
@@ -1864,7 +2129,6 @@
 								"additionalProperties": {
 									"type": "object",
 									"required": [
-										"retirementDate",
 										"stogasByok",
 										"stogasManaged"
 									],
@@ -1894,7 +2158,6 @@
 								"additionalProperties": {
 									"type": "object",
 									"required": [
-										"retirementDate",
 										"stogasByok",
 										"stogasManaged"
 									],
@@ -1924,7 +2187,6 @@
 								"additionalProperties": {
 									"type": "object",
 									"required": [
-										"retirementDate",
 										"stogasByok",
 										"stogasManaged"
 									],
@@ -1953,16 +2215,13 @@
 				}
 			},
 			"CatalogRetirementDate": {
-				"type": [
-					"string",
-					"null"
-				],
+				"type": "string",
 				"format": "date",
-				"description": "The date on which the record retires, or `null` while there is none. The provider can name one for a deployment, a route or itself, and can mean the start or the end of the date in any time zone, so the gateway serves the record until the date has ended everywhere, at 12:00 UTC on the next day. A provider's date ends each of its routes, and a deployment retires once its routes have all retired. Any record retires with the last of the records it exists for, once all of them have dates: a model or a route with its deployments, a provider with its routes, an author with its models and a group with the models in it."
+				"description": "The date on which the record retires. A record without one leaves it out. The provider can name one for a deployment, a route or itself, and can mean the start or the end of the date in any time zone, so the gateway serves the record until the date has ended everywhere, at 12:00 UTC on the next day. A provider's date ends each of its routes, and a deployment retires once its routes have all retired. Any record retires with the last of the records it exists for, once all of them have dates: a model or a route with its deployments, a provider with its routes, an author with its models and a group with the models in it."
 			},
 			"CatalogModelSummary": {
 				"type": "object",
-				"description": "What the root says of a model. Its part holds the rest.",
+				"description": "The fields that find a model. Its part holds the rest.",
 				"required": [
 					"aliases",
 					"authorId",
@@ -1970,9 +2229,7 @@
 					"name",
 					"part",
 					"releaseDate",
-					"retirementDate",
-					"stogasByok",
-					"stogasManaged"
+					"succeeds"
 				],
 				"additionalProperties": false,
 				"properties": {
@@ -1997,7 +2254,7 @@
 					"part": {
 						"type": "integer",
 						"minimum": 0,
-						"description": "Index in `parts` of the part that holds the record."
+						"description": "Position in `parts` of the part that holds the record."
 					},
 					"releaseDate": {
 						"type": "string",
@@ -2006,62 +2263,68 @@
 					"retirementDate": {
 						"$ref": "#/components/schemas/CatalogRetirementDate"
 					},
-					"stogasByok": {
-						"$ref": "#/components/schemas/CatalogStogasByok"
-					},
-					"stogasManaged": {
-						"$ref": "#/components/schemas/CatalogStogasManaged"
+					"succeeds": {
+						"type": [
+							"string",
+							"null"
+						],
+						"description": "The ID of the model before it in its line, such as `gpt-5.2` for GPT-5.4, or `null` for the first listed version of a line."
 					}
 				}
 			},
 			"CatalogRouteSummary": {
 				"type": "object",
-				"description": "What the root says of a route. Its part holds the rest.",
+				"description": "The fields that find a route. Its part holds the rest.",
 				"required": [
-					"interfaces",
+					"acceptedInterfaces",
+					"interface",
 					"part",
-					"providerId",
-					"retirementDate",
-					"stogasByok",
-					"stogasManaged"
+					"providerId"
 				],
 				"additionalProperties": false,
 				"properties": {
-					"interfaces": {
+					"acceptedInterfaces": {
 						"type": "array",
+						"description": "The APIs whose requests the gateway takes on the route. It converts a request on another API than the route's own.",
 						"items": {
-							"type": "string"
+							"type": "string",
+							"enum": [
+								"chat_completions",
+								"responses",
+								"messages"
+							]
 						}
+					},
+					"interface": {
+						"type": "string",
+						"enum": [
+							"chat_completions",
+							"responses",
+							"messages",
+							"generate_content"
+						],
+						"description": "The provider's own API on the route."
 					},
 					"part": {
 						"type": "integer",
 						"minimum": 0,
-						"description": "Index in `parts` of the part that holds the record."
+						"description": "Position in `parts` of the part that holds the record."
 					},
 					"providerId": {
 						"type": "string"
 					},
 					"retirementDate": {
 						"$ref": "#/components/schemas/CatalogRetirementDate"
-					},
-					"stogasByok": {
-						"$ref": "#/components/schemas/CatalogStogasByok"
-					},
-					"stogasManaged": {
-						"$ref": "#/components/schemas/CatalogStogasManaged"
 					}
 				}
 			},
 			"CatalogDeploymentSummary": {
 				"type": "object",
-				"description": "What the root says of a deployment. Its part holds the rest.",
+				"description": "The fields that find a deployment. Its part holds the rest.",
 				"required": [
 					"modelId",
 					"part",
-					"retirementDate",
-					"routeIds",
-					"stogasByok",
-					"stogasManaged"
+					"routeIds"
 				],
 				"additionalProperties": false,
 				"properties": {
@@ -2071,58 +2334,121 @@
 					"part": {
 						"type": "integer",
 						"minimum": 0,
-						"description": "Index in `parts` of the part that holds the record."
+						"description": "Position in `parts` of the part that holds the record."
 					},
 					"retirementDate": {
 						"$ref": "#/components/schemas/CatalogRetirementDate"
 					},
 					"routeIds": {
 						"type": "array",
-						"description": "IDs of the deployment's routes, sorted.",
+						"description": "The IDs of the deployment's routes, sorted.",
 						"items": {
 							"type": "string"
 						}
-					},
-					"stogasByok": {
-						"$ref": "#/components/schemas/CatalogStogasByok"
-					},
-					"stogasManaged": {
-						"$ref": "#/components/schemas/CatalogStogasManaged"
 					}
 				}
 			},
 			"CatalogPartResponse": {
 				"type": "object",
-				"description": "A part: models, routes and deployments in full, with their changes in each dated state.",
+				"description": "A part: models, routes and deployments in full, and their changes at later times.",
 				"required": [
+					"facts",
 					"graph",
 					"schedule",
 					"schema"
 				],
 				"additionalProperties": false,
 				"properties": {
+					"facts": {
+						"type": "object",
+						"description": "The distinct values of the fields that deployments share. A deployment, or one of its `routes`, states the position of its value in the list with the name of the field, so `\"pricing\": 3` stands for `facts.pricing[3]`.",
+						"required": [
+							"accountOptions",
+							"capabilities",
+							"dataHandling",
+							"documentFormats",
+							"hostedTools",
+							"inputLimits",
+							"inputModalities",
+							"pricing",
+							"reasoningEfforts",
+							"sampling"
+						],
+						"additionalProperties": false,
+						"properties": {
+							"accountOptions": {
+								"type": "array",
+								"items": {}
+							},
+							"capabilities": {
+								"type": "array",
+								"items": {}
+							},
+							"dataHandling": {
+								"type": "array",
+								"items": {}
+							},
+							"documentFormats": {
+								"type": "array",
+								"items": {}
+							},
+							"hostedTools": {
+								"type": "array",
+								"items": {}
+							},
+							"inputLimits": {
+								"type": "array",
+								"items": {}
+							},
+							"inputModalities": {
+								"type": "array",
+								"items": {}
+							},
+							"pricing": {
+								"type": "array",
+								"items": {}
+							},
+							"reasoningEfforts": {
+								"type": "array",
+								"items": {}
+							},
+							"sampling": {
+								"type": "array",
+								"items": {}
+							}
+						}
+					},
 					"graph": {
 						"type": "object",
-						"description": "The part's records in full, by kind and ID: models, routes, and deployments with their routes, prices, limits, data handling and notes.",
+						"description": "The records in full, by kind and ID. A deployment holds its prices, its limits and, for each of its routes, its capabilities and data handling.",
 						"additionalProperties": false,
 						"properties": {
 							"deployments": {
 								"type": "object",
-								"additionalProperties": true
+								"additionalProperties": {
+									"type": "object",
+									"additionalProperties": true
+								}
 							},
 							"models": {
 								"type": "object",
-								"additionalProperties": true
+								"additionalProperties": {
+									"type": "object",
+									"additionalProperties": true
+								}
 							},
 							"routes": {
 								"type": "object",
-								"additionalProperties": true
+								"additionalProperties": {
+									"type": "object",
+									"additionalProperties": true
+								}
 							}
 						}
 					},
 					"schedule": {
 						"type": "array",
-						"description": "The dated states in which records of this part differ from `graph`, oldest first. Each lists in full the records that differ during it, and starts at a `start` of the root's `schedule`.",
+						"description": "Each time at which records of this part change, oldest first. `graph` lists in full the records that change then. A record stays as an entry states it until a later entry lists it again.",
 						"items": {
 							"type": "object",
 							"required": [
@@ -2137,7 +2463,30 @@
 								},
 								"graph": {
 									"type": "object",
-									"additionalProperties": true
+									"additionalProperties": false,
+									"properties": {
+										"deployments": {
+											"type": "object",
+											"additionalProperties": {
+												"type": "object",
+												"additionalProperties": true
+											}
+										},
+										"models": {
+											"type": "object",
+											"additionalProperties": {
+												"type": "object",
+												"additionalProperties": true
+											}
+										},
+										"routes": {
+											"type": "object",
+											"additionalProperties": {
+												"type": "object",
+												"additionalProperties": true
+											}
+										}
+									}
 								}
 							}
 						}
@@ -2145,6 +2494,61 @@
 					"schema": {
 						"type": "string",
 						"const": "stogas.catalog.part.v1"
+					}
+				}
+			},
+			"CatalogChainsResponse": {
+				"type": "object",
+				"description": "The chain hash of each deployment that Stogas serves, for each of its routes, and the hashes that change at later times.",
+				"required": [
+					"graph",
+					"schedule",
+					"schema"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"graph": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "object",
+							"additionalProperties": {
+								"type": "string",
+								"pattern": "^sha256:[0-9a-f]{64}$"
+							}
+						},
+						"description": "Chain hashes by deployment ID and route ID."
+					},
+					"schedule": {
+						"type": "array",
+						"description": "Each time at which chain hashes change, oldest first. `graph` lists every hash of each deployment that changes then.",
+						"items": {
+							"type": "object",
+							"required": [
+								"start",
+								"graph"
+							],
+							"additionalProperties": false,
+							"properties": {
+								"start": {
+									"type": "string",
+									"format": "date-time"
+								},
+								"graph": {
+									"type": "object",
+									"additionalProperties": {
+										"type": "object",
+										"additionalProperties": {
+											"type": "string",
+											"pattern": "^sha256:[0-9a-f]{64}$"
+										}
+									}
+								}
+							}
+						}
+					},
+					"schema": {
+						"type": "string",
+						"const": "stogas.catalog.chains.v1"
 					}
 				}
 			},
