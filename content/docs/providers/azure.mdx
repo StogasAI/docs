@@ -5,10 +5,11 @@ icon: logo:azure
 ---
 
 Azure deployments run models of OpenAI, Anthropic and other authors from your Microsoft Foundry
-deployments, including Azure OpenAI. The gateway calls them with a Microsoft Entra application
-that you create. Azure bills you for inference, and we charge the [BYOK fee](/docs/byok#billing).
+resource, including Azure OpenAI. The gateway calls them with the resource's API key or with a
+Microsoft Entra application that you create. Azure bills you for inference, and we charge the
+[BYOK fee](/docs/byok#billing).
 
-A deployment in your account serves the catalog deployment of the same model version and
+A deployment in your resource serves the catalog deployment of the same model version and
 [deployment type](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/deployment-types),
 which the catalog states in
 [`deployment.upstream.deploymentType`](/docs/policies/routing-fields#upstream-details). For example,
@@ -16,18 +17,38 @@ which the catalog states in
 
 - A deployment whose ID ends with `-instant` uses
   [Instant access](https://learn.microsoft.com/en-us/azure/foundry/concepts/instant-models), which
-  needs a Foundry project that the credential can reach, in a region where Microsoft offers it.
+  needs a Foundry [project](#instant-models) in a region where Microsoft offers it.
 - A deployment whose ID contains `-<company>-hosted`, such as `-anthropic-hosted`, runs at that
   company. Microsoft shares request data with the company, which runs the model under its own
   compliance and data handling rules.
 
-## Connect your account
+## Connect your resource
+
+A credential reaches one resource. It states four things:
+
+| Field           | Value                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------- |
+| Endpoint        | `https://<resource>.services.ai.azure.com`, or `https://<resource>.openai.azure.com` for Azure OpenAI   |
+| Data location   | The [Azure geography](https://learn.microsoft.com/en-us/azure/reliability/regions-list) of the resource |
+| Sign-in         | A federated credential, a client secret or an API key                                                   |
+| Instant project | Optional. The Foundry project that serves [Instant models](#instant-models)                             |
+
+The data location is where Microsoft keeps the resource's data at rest. Nothing reads it from
+Azure, and [policies](/docs/policies/routing-fields#data-handling) compare it with the storage
+locations that you allow, so select the geography of the resource's region. The endpoint stays for
+the life of the credential.
+
+The resource must allow access from all networks, or from selected networks with
+[the gateway's IP address](/docs/byok#allowlist-the-gateways-ip-address) in its firewall. A
+resource that admits only private endpoints cannot connect.
+
+### Sign in with a federated credential
 
 Create an Entra application that
 [trusts](https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation) your
 organization's [issuer](/docs/byok#federation), and give it the
-[**Foundry User**](https://learn.microsoft.com/en-us/azure/foundry/concepts/rbac-foundry) role on your model accounts, or on a resource group or subscription
-that holds them. [BYOK](/docs/byok) shows the issuer URL and the subject when you add an Azure
+[**Foundry User**](https://learn.microsoft.com/en-us/azure/foundry/concepts/rbac-foundry) role on
+the resource. [BYOK](/docs/byok) shows the issuer URL and the subject when you add an Azure
 credential.
 
 ```bash
@@ -35,7 +56,7 @@ appId=$(az ad app create --display-name stogas-gateway --query appId --output ts
 az ad sp create --id $appId
 az role assignment create --assignee $appId \
   --role 53ca6127-db72-4b80-b1b0-d745d6d5456d \
-  --scope /subscriptions/<subscription-id>/resourceGroups/<group>
+  --scope /subscriptions/<subscription-id>/resourceGroups/<group>/providers/Microsoft.CognitiveServices/accounts/<resource>
 az ad app federated-credential create --id $appId --parameters '{
   "name": "stogas",
   "issuer": "https://app.stogas.ai/api/federation/<organization-id>",
@@ -44,92 +65,107 @@ az ad app federated-credential create --id $appId --parameters '{
 }'
 ```
 
-Enter your tenant ID and `$appId` in [BYOK](/docs/byok) as the tenant ID and client ID. The
-application has no secret. Entra can take a few minutes to accept a new federated credential, so
-finding your accounts can fail until then.
+Enter your tenant ID and `$appId` as the tenant ID and client ID. The application has no secret.
+Entra can take a few minutes to accept a new federated credential or a new role, so saving the
+credential can fail until then.
 
-An account must allow access from all networks, or from selected networks with
-[the gateway's IP address](/docs/byok#allowlist-the-gateways-ip-address) in its firewall. An
-account that admits only private endpoints cannot connect.
-
-### Use a client secret instead
+### Sign in with a client secret
 
 ```bash
 az ad sp create-for-rbac --name stogas-gateway \
   --role 53ca6127-db72-4b80-b1b0-d745d6d5456d \
-  --scopes /subscriptions/<subscription-id>/resourceGroups/<group>
+  --scopes /subscriptions/<subscription-id>/resourceGroups/<group>/providers/Microsoft.CognitiveServices/accounts/<resource>
 ```
 
-Enter `tenant`, `appId` and `password` from the output in [BYOK](/docs/byok) as the tenant ID,
-client ID and client secret.
+Enter `tenant`, `appId` and `password` from the output as the tenant ID, client ID and client
+secret.
+
+### Sign in with an API key
+
+```bash
+az cognitiveservices account keys list --name <resource> --resource-group <group> \
+  --query key1 --output tsv
+```
+
+The resource must allow key authentication. A key gives full access to the resource's models, so
+prefer an application where your organization can create one.
 
 ## Customer encryption
 
-With [customer encryption](/docs/byok#customer-encryption), we store only the encrypted
-application, and only a gateway can open it with your key.
+With [customer encryption](/docs/byok#customer-encryption), we store only the encrypted sign-in,
+and only a gateway can open it with your key.
 
-1. Save the application, then encrypt it. The CLI also takes `tenantId`, `clientId` and
-   `clientSecret` in a JSON object, without `clientSecret` for an application that trusts your
-   organization's issuer.
+1. Save the sign-in as `azure.json`, then encrypt it. The file holds `tenantId`, `clientId` and
+   `clientSecret`, without `clientSecret` for an application that trusts your organization's
+   issuer, or it holds `apiKey` alone. The CLI also takes what `az ad sp create-for-rbac` prints.
 
    ```bash
-   az ad sp create-for-rbac --name stogas-gateway \
-     --role 53ca6127-db72-4b80-b1b0-d745d6d5456d \
-     --scopes /subscriptions/<subscription-id>/resourceGroups/<group> > app.json
    stogas encrypt --key-file providers.key --organization <organization-id> \
-     --credential azure --input app.json
+     --credential azure --input azure.json
    ```
 
-   Then delete `app.json`, which holds the secret.
+   Then delete `azure.json`, which holds the secret.
 
-2. Add what the CLI printed in [BYOK](/docs/byok) as a customer-encrypted credential. Each account
-   that you connect becomes its own credential.
-3. [Check the credentials](/docs/cli#check-a-credential) where you keep the key:
+2. Add what the CLI printed in [BYOK](/docs/byok) as a customer-encrypted credential, with the
+   endpoint and the data location of the resource.
+3. [Check the credential](/docs/cli#check-a-credential) where you keep the key:
 
    ```bash
-   stogas byok check <credential-id>... --organization <organization-id>
+   stogas byok check <credential-id> --organization <organization-id>
    ```
-
-   The check signs in with the application and saves each account's deployments as targets.
-
-A replaced application keeps its targets until the next request through it checks the new one.
 
 ## Targets
 
-Each deployment of a catalog model in your account becomes a target for one exact model version.
+A target names the deployment of your resource that serves one model version:
 
-- Requests for a model use the target that a check found first, and the next one when that target
-  stops serving.
-- A deployment that you turn off never receives requests. To keep a model out of Instant access,
-  change the project's model allowlist in Azure.
-- If no target of a model serves, the gateway tries the next candidate that your
-  [routing](/docs/policies/routing#retries-and-fallbacks) allows.
+| Field             | Example                     |
+| ----------------- | --------------------------- |
+| Deployment type   | Global Standard             |
+| Model and version | `gpt-5.6-sol`, `2026-07-09` |
+| Deployment name   | `my-sol`                    |
 
-We read your account's deployments again at each [check](/docs/byok#checks), which runs once a day
-while requests use the credential. After you change deployments in Azure, check the credential, so
-that requests use the change. A check that Azure refuses or fails keeps the targets, and the
-credential shows the reason.
+You add a target for each deployment that the credential serves, in the dashboard or with
+[`setAzureTargets`](/docs/reference/dashboard/byok/setAzureTargets). Nothing reads your
+deployments from Azure.
 
-Azure can upgrade a deployment to a new model version, as its `versionUpgradeOption` allows. The
-next check makes the deployment a target of the new version, which requests use when your policies
-allow that version. Until that check, Azure answers from the new version, and the request log names
-it.
+- One deployment serves each combination of model version, hosting company and deployment type.
+  It serves every catalog deployment with those values, whatever the service tier.
+- A save replaces every target of the credential, and a credential has at most 1,000 targets.
+- A request for a model without a target goes to the next candidate that your
+  [routing](/docs/policies/routing#retries-and-fallbacks) allows, and fails with
+  `byok_target_unavailable` when none is left.
+- Requests through an API key whose Azure credentials have more than 20,000 targets together fail
+  with `key_configuration_too_large`.
 
-A check fails when an account has more than 20,000 targets, or when it would take the targets of
-all your organization's Azure credentials past the organization's limit, which is 20,000 by
-default and which we can raise. The credential then keeps the targets of its last check. Requests
-through an API key whose Azure credentials have more than 20,000 serving targets together fail with
-`key_configuration_too_large`.
+### Instant models
+
+Enter the name of a Foundry project as the credential's Instant project. The project then serves
+every Instant model of the catalog, including models that the catalog adds later, and needs no
+target for each. The endpoint must be a Foundry resource, on `services.ai.azure.com`. To keep a
+model out of Instant access, change the project's model allowlist in Azure.
+
+### Stopped targets
+
+Azure names the model and version that ran on each reply. When a reply names another model or
+version than its target, the target stops:
+
+- That request is delivered and billed as the model that you declared.
+- Later requests for the model go to the next candidate that your routing allows.
+- The credential shows what the reply named. Select the model and version that the deployment runs
+  and save, and the target serves again.
+
+Azure can upgrade a deployment to a new model version by itself, which stops its target. To keep a
+deployment on its version, turn automatic upgrades off in its
+[version update policy](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/working-with-models).
+After you upgrade a deployment yourself, select the new version in its target.
 
 ## Account options
 
-Each [check](/docs/byok#checks) reads from your account whether Azure stores content for abuse
-monitoring. When Microsoft has turned that storage off for the account, the credential shows the
-[account option](/docs/byok#account-options) as reported by Azure, and you do not turn it on
-yourself.
+Turn on an [account option](/docs/byok#account-options) when Microsoft has approved it for the
+resource, such as modified abuse monitoring. Nothing reads the approval from Azure.
 
 A model that needs approval, which the catalog lists under `requiredAccountOptions`, needs no
-account option on Azure. Azure lets your account deploy the model only after the approval, so your
+account option on Azure. Azure lets your resource deploy the model only after the approval, so your
 deployment of it is enough.
 
 ## Prompt caching
