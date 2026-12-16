@@ -64,9 +64,16 @@ routing and our TLS certificate.
 - **The hardware boundary can fail.** Each release fixes strict VM settings, such as debugging
   and migration off, and the [hardware policy](/docs/verification#hardware-policy) sets the
   minimum firmware for each chip. The SDK checks both in every hardware report.
-- **Defense in depth.** Gateway memory is already encrypted, yet E2EE still deletes each record's
-  key after use, and its ratchet keeps adding fresh secrets. If a key leaks from a gateway,
-  earlier traffic stays protected and later exchanges can lock the attacker out.
+- **Defense in depth.** We designed E2EE on the assumption that a gateway's memory can leak,
+  because published side channel attacks have read keys out of confidential VMs. So E2EE deletes
+  each record's key after use, exchanges fresh keys as a session's messages alternate, and ends
+  every session after two minutes. If a key leaks from a gateway, earlier traffic stays protected
+  and later exchanges can lock the attacker out. This limits what a leak exposes. It does not
+  prevent one, and an attacker who keeps reading a gateway's memory reads what that gateway
+  handles.
+- **The gateway is the point that every request passes.** Your prompt is at most as private as
+  the [provider](/docs/providers) that answers it. A gateway still handles the requests of every
+  customer, so we protect it beyond what the hardware promises.
 - **We design for a future with quantum computers.**
   [Post-quantum protection](#post-quantum-protection) lists what already resists them and what
   does not.
@@ -93,17 +100,18 @@ routing and our TLS certificate.
 
 ## Post-quantum protection
 
-| Part                                                                 | Algorithms                                                                                                                               | Post-quantum |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| Attested TLS                                                         | TLS 1.3 with SecP384r1MLKEM1024 and an ML-DSA-87 certificate                                                                             | Yes          |
-| E2EE                                                                 | P-384, ML-KEM-1024, FrodoKEM-1344 and X448 by [default](/docs/connection-modes#key-exchanges), then a ratchet with P-384 and ML-KEM-1024 | Yes          |
-| Our signatures on key manifests, evidence, boot records and receipts | Composite ML-DSA-87 and ECDSA P-384                                                                                                      | Yes          |
-| A gateway's signature on each session's attestation                  | Composite ML-DSA-87 and ECDSA P-384                                                                                                      | Yes          |
-| Gateway to provider                                                  | A post-quantum hybrid on [routes](/docs/providers) that support one, and otherwise P-384                                                 | Varies       |
-| Gateway memory                                                       | AES with a 128-bit or 256-bit key, by processor generation                                                                               | Assumed      |
-| AMD reports, build proofs and Rekor                                  | Classical signatures                                                                                                                     | No           |
+| Part                                                                 | Algorithms                                                                                                                                     | Post-quantum |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Attested TLS                                                         | TLS 1.3 with SecP384r1MLKEM1024 and an ML-DSA-87 certificate                                                                                   | Yes          |
+| E2EE                                                                 | P-384, ML-KEM-1024, FrodoKEM-1344 and X448 by [default](/docs/connection-modes#key-exchanges), then a ratchet with P-384, ML-KEM-1024 and X448 | Yes          |
+| Our signatures on key manifests, evidence, boot records and receipts | Composite ML-DSA-87 and ECDSA P-384                                                                                                            | Yes          |
+| A gateway's signature on each session's attestation                  | Composite ML-DSA-87 and ECDSA P-384                                                                                                            | Yes          |
+| Gateway to provider                                                  | A post-quantum hybrid on [routes](/docs/providers) that support one, and otherwise P-384                                                       | Varies       |
+| Gateway memory                                                       | AES with a 128-bit or 256-bit key, by processor generation                                                                                     | Assumed      |
+| AMD reports, build proofs and Rekor                                  | Classical signatures                                                                                                                           | No           |
 
-The chain of trust as a whole is not quantum safe. Three rules decide what is post-quantum today.
+The chain of trust as a whole is not quantum safe. Three rules decide what is post-quantum today,
+and [Algorithm choices](/docs/algorithm-choices) explains each algorithm.
 
 **Secrecy must last for decades.** Someone can record your traffic now and decrypt it once a
 quantum computer exists, so every key exchange between your device and a gateway combines a
@@ -112,9 +120,13 @@ the structured lattices that ML-KEM depends on.
 
 **A signature has to hold only when you check it.** A forgery needs a quantum computer at the time
 of the connection and opens nothing that someone recorded earlier, so we accept AMD's classical
-signature on hardware reports for now. Each session also needs the composite signature of its
-gateway's boot key, so a forged AMD signature alone cannot stand in for a running gateway,
-although AMD's signature still decides which boot we admit.
+signature on hardware reports for now. A hardware report is not quantum resistant: a quantum
+computer could recover a processor's signing key from its public certificate and then sign fresh
+reports. Each report answers a random challenge and is checked within minutes, so a report that
+someone recorded cannot be used again, but that does not stop a forger who holds the key. Each
+session also needs the composite signature of its gateway's boot key, so a forged AMD signature
+alone cannot stand in for a running gateway, although AMD's signature still decides which boot we
+admit.
 
 **We assume that memory encryption holds.** Against AES, a quantum computer only shortens the
 search for a key, and NIST defines its lowest

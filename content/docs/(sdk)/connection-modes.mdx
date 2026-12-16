@@ -56,7 +56,7 @@ CDN or proxy, but the inner encryption ends inside the verified gateway.
 | Where encryption ends        | TLS ends at the verified gateway                            | E2EE ends at the verified gateway, inside ordinary HTTPS                                     |
 | What a network observer sees | Addresses, timing and encrypted traffic sizes               | The same. An HTTPS terminator also sees outer HTTP requests, session IDs and request numbers |
 | Credentials and content      | Encrypted by TLS                                            | Encrypted inside the HTTPS body, including the API key and inner HTTP headers                |
-| New key material             | Key updates derive from current secrets                     | Fresh P-384 and ML-KEM secrets as traffic flows in both directions                           |
+| New key material             | Key updates derive from current secrets                     | Fresh secrets from every algorithm of the session's ratchet as traffic flows both ways       |
 | Setup cost                   | Fresh attestation per connection, then ordinary TLS records | Fresh attestation per session, plus record framing and encryption inside HTTPS               |
 
 After a key leaks, TLS recovers only on a new verified connection. E2EE recovers once the attacker
@@ -84,17 +84,23 @@ key exchange across releases.
 not use the structured lattices that ML-KEM depends on, and X448 is a curve with other parameters
 and a larger field than P-384. A session stays secret while any one of the four algorithms holds.
 Each session setup sends 43 KB more than `mlkem1024-p384`. Choose `mlkem1024-p384` where that size
-matters.
+matters, or where your rules accept only NIST algorithms.
+[Algorithm choices](/docs/algorithm-choices) gives the reasons.
+
+After setup, each side sends a fresh public key with its next message, so the keys of a session
+keep changing. Both key exchanges do this with P-384 and ML-KEM-1024, and
+`mlkem1024-p384-frodokem-1344-x448` adds X448. FrodoKEM runs once, at setup.
 
 ## Sessions
 
 Setup costs more than ordinary HTTPS because it checks fresh evidence, so reuse one transport for
 the life of your application.
 
-The SDK opens a new session when a gateway shuts down for an update, when a session has started no
-request for one minute, or when a session reaches its key limit. Requests that are already running
-finish on the old session. Error responses, including rate limits and provider errors, do not end
-a session.
+The SDK opens a new session when a gateway shuts down for an update, when a session is two minutes
+old, when it has started no request for one minute, or when it reaches its key limit. The gateway
+enforces both times and no setting extends them, so a session key that leaks from a gateway opens
+only the requests that one session started. Requests that are already running finish on the old
+session. Error responses, including rate limits and provider errors, do not end a session.
 
 The SDK sends a request once more, on a new connection or session, only when the gateway refused it
 before starting it, for example while it shuts down for an update or when it closed the connection
