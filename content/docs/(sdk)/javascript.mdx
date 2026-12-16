@@ -85,14 +85,12 @@ Use `AbortSignal` to cancel.
 ```ts
 const transport = await StogasTransport.create({
 	maxConnections: 4,
-	fetch: globalThis.fetch.bind(globalThis),
-	onMetadata: (metadata) => console.log(metadata)
+	fetch: globalThis.fetch.bind(globalThis)
 });
 ```
 
 `StogasTransport.create` takes `baseURL`, `keyExchange`, `maxConnections`, `encryptionKeys`,
-`requirements`, `fetch`, `onMetadata` and `proxied`, as [Options](/docs/sdk-overview#options)
-describes.
+`requirements`, `fetch` and `proxied`, as [Options](/docs/sdk-overview#options) describes.
 
 - `await transport.refreshEvidence()` loads new evidence now.
 - `transport.evidenceSnapshot` shows the verified evidence, evidence URL, fetch time, verification
@@ -101,17 +99,21 @@ describes.
 
 ## Receipts
 
-Send `Stogas-Metadata: v1` to get a signed [receipt](/docs/receipts):
+Send `Stogas-Metadata: v1` to get a signed [receipt](/docs/receipts) in the response's `stogas`
+object:
 
 ```ts
 const response = await client.responses.create(
 	{ model: 'chutes-gemma-4-31b', input: 'Say hello.' },
 	{ headers: { 'Stogas-Metadata': 'v1' } }
 );
+if ('stogas' in response) console.log(response.stogas);
 ```
 
-The transport checks the receipt automatically. For a stream, read it to the end, because the
-receipt comes last. A failed check throws an error and does not send the request again.
+The transport checks the receipt before it returns the response. A failed check throws an error and
+does not send the request again. A stream carries the `stogas` object in
+[its last event](/docs/receipts#get-a-receipt), and the transport checks the receipt when the stream
+ends, so use the object after the stream ends without an error.
 
 ## Check evidence offline
 
