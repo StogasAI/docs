@@ -262,11 +262,7 @@ or `reasoning.summary` to `none`.
   `maxOutputTokens`, as each model's [page at Google](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models)
   states. A reply cut there ends with `finish_reason` `length`, or `incomplete` in Responses. Stream
   to get the whole limit.
-- Gemini caches long prompts automatically. Where a deployment's price in the
-  [catalog](https://stogas.ai/catalog) includes `cache_write_input_tokens`, Google charges that price
-  for the tokens that it writes to the cache, but does not report how many it wrote. The request log
-  prices them as ordinary input, so your Google bill can be higher than the log. If your prompts do
-  not repeat, [turn caching off](#zero-data-retention) for the project to avoid the charge.
+- Gemini [caches long prompts](#prompt-caching-for-gemini) automatically.
 - A Responses request runs Gemini's own tools: `web_search` is Grounding with Google Search,
   `web_fetch` is URL context, and `code_interpreter` with `"container": { "type": "auto" }` is
   code execution. Google takes no options for them, so a tool with any other field, `max_tool_calls`
@@ -313,6 +309,31 @@ without passing through the gateway.
   refuse such requests too.
 - The request log lists `vertex_ai_search` in
   [`provider_state`](/docs/request-records#request-settings).
+
+### Prompt caching for Gemini
+
+```json title="Write nothing to the cache"
+{
+	"model": "google-cloud-gemini-3.8-flash",
+	"messages": [{ "role": "user", "content": "<a long document that no later request repeats>" }],
+	"prompt_cache_options": { "mode": "explicit" }
+}
+```
+
+Gemini caches long prompts automatically, and a later request that starts the same way reads them at
+the cache price.
+
+- Where a deployment's price in the [catalog](https://stogas.ai/catalog) includes
+  `cache_write_input_tokens`, Google charges that price for the tokens that it writes to the cache.
+  For prompts that do not repeat, send `prompt_cache_options` with the `mode` `explicit` and no
+  breakpoint. Google then writes nothing, and the request still reads what earlier requests cached.
+- Google does not report how many tokens it wrote. The request log prices them as ordinary input, so
+  your Google bill can be higher than the log.
+- Google can send the requests that share a `prompt_cache_key` to the same server, so that a new
+  conversation reads the system prompt and tools that another one cached. Google turns this on for a
+  project when you ask your Google Cloud account team to enable `session_id` routing on Agent
+  Platform, and ignores the key in other projects. Give each shared prompt a key of its own, because
+  one server answers every request with the key.
 
 ### Flex and Fast
 
