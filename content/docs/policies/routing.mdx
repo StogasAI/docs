@@ -16,7 +16,7 @@ A **candidate** is one deployment with one of your provider credentials. For eac
 ```jsonc title="policy.json"
 {
 	"routing": {
-		"providers": { "allow": ["openai", "chutes"] },
+		"providers": { "allow": ["openai", "anthropic"] },
 		"filter": "deployment.dataHandling.trainingUse == false", // Providers that do not train on prompts.
 		"sort": [{ "by": "deployment.pricing.output_tokens.per_mill_tokens", "direction": "asc" }]
 	}
@@ -45,7 +45,7 @@ serves the request.
 | `attachment_unsupported`                  | No candidate can read an attachment, named by `param`.                                                                                                          | See [Images and files](/docs/input-files#when-no-candidate-reads-a-file). |
 | `provider_state_unsupported`              | No candidate can keep or read a stored response, named by `param`.                                                                                              | See [Stored responses](/docs/providers/openai#stored-responses).          |
 
-Filters and lists from every policy apply together, so an OpenAI-only policy and a Chutes-only
+Filters and lists from every policy apply together, so an OpenAI-only policy and an Anthropic-only
 policy leave no candidate. Sending the request again does not help, and a policy cannot widen the
 request's `model`. When filters and lists removed every candidate, the message says which policy
 did:
@@ -400,19 +400,16 @@ Credential policies, and rules whose `when` reads `author`, `model`, `deployment
 and `missingEncryptionKeys`, which belong to one candidate, but not `fallbacks`, which belongs to
 the whole request:
 
-```json title="Retry Chutes TEE deployments up to three times"
+```json title="Retry AWS deployments up to three times"
 {
 	"rules": {
-		"chutes_tee": {
-			"when": "provider.id == 'chutes' && deployment.dataHandling.tee == true",
+		"aws": {
+			"when": "provider.id == 'aws'",
 			"routing": { "retries": 3 }
 		}
 	}
 }
 ```
-
-Some providers also retry on another instance when they prove that the first did not run the
-request. Those calls count as retries.[^instance-retries]
 
 ### The candidate that a fallback calls
 
@@ -542,7 +539,3 @@ send and uses the others. Set `missingEncryptionKeys` to `fail` to fail the requ
 ## Field reference
 
 <PolicyFields section="routing" />
-
-[^instance-retries]:
-    [Chutes](/docs/providers/chutes#retries) does this on its end-to-end encrypted
-    deployments.
