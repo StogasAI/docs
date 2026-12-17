@@ -59,24 +59,30 @@ Each preset in `presets` turns on a group of detectors:
 | `hidden_characters`      | Characters that a reader cannot see and a model reads             | `<HIDDEN_CHARACTERS>`                                                                   |
 
 Detectors check the format, checksum and nearby labels, so ordinary numbers do not match. Some
-values match only with a label nearby, such as `ITIN`, `NHS` or `routing number`. Known sample values, such as the card number
-`4242 4242 4242 4242` and the SSN `123-45-6789`, never match. Numbers written with other digits,
-such as full-width or Arabic-Indic digits, also match.
+values match only with a label, such as `ITIN`, `NHS` or `routing number`. A label is a word near
+the value, the JSON key or form field that holds it, or the heading of its column in a CSV,
+tab-separated or Markdown table. Labels match in English and in the languages of the countries
+that issue each identifier. Known sample values, such as the card number `4242 4242 4242 4242` and
+the SSN `123-45-6789`, never match. Numbers written with other digits, such as full-width or
+Arabic-Indic digits, also match.
 
 <Accordions type="multiple">
 <Accordion title="Email addresses">
 
-Covers plus-addressing, subdomains and Unicode letters, such as `élise@bücher.de`. Addresses at
-reserved domains, such as `example.com` and `.test`, stay unchanged. Quoted local parts, IP address
+Covers plus-addressing, subdomains and Unicode letters, such as `élise@bücher.de`, and addresses
+that a URL writes with `%40`. The domain must end in a real top-level domain. Addresses at reserved
+domains, such as `example.com` and `.test`, stay unchanged, and so do names that only hold an at
+sign, such as `git@github.com:team/app.git` and `icon@2x.png`. Quoted local parts, IP address
 literals and obfuscated addresses, such as `name at domain dot com`, are not detected.
 
 </Accordion>
 <Accordion title="Phone numbers">
 
 Covers formatted North American numbers, such as `(415) 555-2671` and `+1 415-555-2671`, and
-international formats such as `+44 20 7946 0958`. A marked extension of up to ten digits, such as
-`ext. 204`, `x204` or `;ext=204`, is replaced with the number. Unformatted strings of digits are
-not detected.
+international formats such as `+44 20 7946 0958`. A national number in another format, such as
+`020 7946 0958`, matches after a label such as `Tel.`, `phone` or `mobile`, with at least seven
+digits. A marked extension of up to ten digits, such as `ext. 204`, `x204` or `;ext=204`, is
+replaced with the number. Unformatted strings of digits without a label are not detected.
 
 </Accordion>
 <Accordion title="Social Security numbers and payment cards">
@@ -85,9 +91,17 @@ SSNs match in the form `NNN-NN-NNNN`. Other forms need a nearby `SSN` or `social
 Numbers that the Social Security Administration never issues, such as area `000`, `666` or
 `900`–`999`, do not match.
 
-Payment cards need a known network prefix and length, a valid Luhn checksum, and the usual grouping
-of digits or a nearby card label. `national_identifiers` does not include SSNs, and
+Payment cards need a known network prefix and length and a valid Luhn checksum. Cards of 16
+digits from the large networks and American Express cards match with or without spaces. Other
+lengths need a nearby card label. `national_identifiers` does not include SSNs, and
 `bank_identifiers` does not include payment cards.
+
+</Accordion>
+<Accordion title="IP addresses">
+
+IPv4 addresses, and IPv6 addresses in full and shortened forms, with a zone if they have one. Four
+numbers that the text marks as something else stay unchanged, such as the version in
+`Chrome/119.0.0.0` or `1.2.3.4-rc1`, a section number, and the `::` of source code.
 
 </Accordion>
 <Accordion title="Bank identifiers">
@@ -139,18 +153,25 @@ Diagnoses, medical notes and patient record numbers are not detected.
 </Accordion>
 <Accordion title="API keys and secrets">
 
-- Labeled passwords, API keys, access tokens and client secrets, including `Bearer` and `Basic`
-  authorization text in a prompt.
+- Passwords, API keys, access tokens and client secrets after a label, in several languages:
+  in a sentence such as `the password is …`, in a setting such as `DB_PASSWORD=…`, in JSON, YAML,
+  XML and HTML form fields, in a table column, and in a `Cookie` or `Set-Cookie` header.
+- `Bearer` and `Basic` authorization text, and the user and password of a command such as
+  `curl -u`.
+- A random value in a setting whose name is in capitals and ends in `_KEY`, and the signature of a
+  signed URL.
+- Password hashes that name their scheme, such as bcrypt and Argon2.
 - PEM private keys and JSON Web Tokens.
 - Credentials in HTTP, HTTPS, FTP, FTPS and SFTP URLs.
 - Database URLs with credentials, for PostgreSQL, CockroachDB, MySQL, MariaDB, MongoDB, SQL Server,
   Redis and AMQP.
-- Token formats from AWS and Bedrock, GitHub, GitLab, Google, Slack, Stogas, Anthropic, OpenAI,
-  Stripe, Hugging Face, Groq, npm, PyPI, Doppler, 1Password, PlanetScale, Pulumi, Sentry, Vault,
-  Databricks, DigitalOcean, Perplexity, Twilio, Shopify, Linear, Atlassian, age, SendGrid,
-  Telegram and Notion.
+- The key and token formats of more than 150 services, such as AWS, GitHub, GitLab, Google, Slack,
+  Stripe, OpenAI, Anthropic and Stogas. These match with no label.
 
-A secret with no label and no known format may not match.
+Source code stays unchanged: in `password = getPassword()` the value is code and no secret. So do
+placeholders such as `changeme` and `<your-api-key>`, and keys that are public by design, such as a
+publishable key. Detection never contacts a service to check a key. A secret with no label and no
+known format may not match.
 
 </Accordion>
 <Accordion title="Hidden characters">
@@ -332,8 +353,9 @@ Done. li@contoso.com has the note.
   the next turn.
 - A placeholder that the model changes, such as `<EMAIL ADDRESS 1>`, stays as it is.
 - A tool that the provider runs, such as web search, gets the placeholder.
-- Citations keep the character positions that the provider wrote, so a position after a value
-  that changed length can be off.
+- Citations keep the text and the character positions that the provider wrote, so a position
+  after a value that changed length can be off. Use the citation's URL and title, and treat its
+  positions as approximate.
 - The request record and the [export](/docs/export) keep the request with its placeholders.
 - With `stream: true`, text arrives as the model writes it. Only a text that may be the start of a
   placeholder waits for the events that complete it.
@@ -385,9 +407,10 @@ Three redactions hold every event until the provider's stream ends, and the gate
 A response that `refuse` matches fails with `redaction_refused`, and the provider's usage is
 charged.
 
-Signed or encrypted reasoning, images, audio, citations and log probabilities stay as the provider
-wrote them. A request that asks for log probabilities fails with `400` while a redaction replaces
-or refuses in `response`.
+Signed or encrypted reasoning, images, audio and log probabilities stay as the provider wrote them.
+A citation's quoted text is redacted, and its character positions stay as the provider wrote them,
+so a position after a replaced value can be off by the difference in length. A request that asks
+for log probabilities fails with `400` while a redaction replaces or refuses in `response`.
 
 ## What is scanned
 
@@ -397,9 +420,10 @@ calls the provider.
 | Scanned                                                             | Not scanned                                      |
 | ------------------------------------------------------------------- | ------------------------------------------------ |
 | Message and `input` text, message names, and instructions           | Model, routing and policy fields                 |
-| Tool definitions and tool call arguments                            | Headers, `metadata`, sampling and cache settings |
+| Tool descriptions, parameters and tool call arguments               | Tool names, headers and sampling settings        |
 | Structured output schemas and stop sequences                        | Signed or encrypted reasoning from earlier turns |
 | Files that [text extraction](/docs/text-extraction) turns into text | Encrypted web search results from earlier turns  |
+| [End-user and cache identifiers](#identifiers)                      |                                                  |
 
 Redaction cannot read images, audio, URLs, file IDs or other files, so it refuses them, and
 [routing](/docs/input-files#when-no-candidate-reads-a-file) leaves out each candidate whose policy
@@ -413,7 +437,23 @@ credentials and tool filters, are not scanned, because a changed token or addres
   count the redacted text.
 - Each detector reads the original text, and overlapping matches become one placeholder. A
   placeholder that the client sends does not protect the text around it.
-- In a message's `name`, a placeholder has no angle brackets, such as `EMAIL_ADDRESS`.
+- In a message's `name`, a placeholder has no angle brackets, such as `EMAIL_ADDRESS`. A name that
+  its placeholders would make longer than 64 characters becomes one placeholder.
+- A tool's name is never changed, because the model's tool calls must match it. Keep personal data
+  out of tool names.
+
+### Identifiers
+
+No model reads `user`, `safety_identifier`, `prompt_cache_key`, request labels, or the `metadata`
+of a response that the provider stores. A placeholder there would give all your users one
+identifier. So a value that a redaction matches becomes a hash instead, such as an email address
+used as a user ID:
+
+- The same value always gives the same hash in your organization, so the provider can still tell
+  your users apart and prompt caching still works.
+- The hash is keyed with your organization ID, which the provider does not get.
+- `refuse` fails the request, and the error names the field.
+- The response returns `metadata` as you sent it.
 
 ## Combine scopes
 
@@ -451,10 +491,19 @@ A request policy can set it when `delegation.requests` permits `input.asciiOnly`
 | `413`  | `request_too_large`         | The request exceeded a redaction limit                               |
 | `503`  | `gateway_capacity_exceeded` | The gateway cannot load the redaction policy now                     |
 
-The redaction limits for one request are 65,536 matches in one text value, 100,000 replacements,
-128 levels of JSON nesting, and one shared scan budget. Complex patterns and long text use more of
-the budget, so a valid pattern can still exceed it. To fix a `413`, narrow the pattern or send less
-text. Retry a `503` with backoff.
+The redaction limits for one request, and for one response, are:
+
+| Limit                  | Maximum                                                      |
+| ---------------------- | ------------------------------------------------------------ |
+| Matches in one text    | One for every 8 bytes of the text, or 65,536 if that is more |
+| Replacements           | 1,048,576                                                    |
+| Levels of JSON nesting | 128                                                          |
+| Scan work              | One shared budget for every pattern, term and preset         |
+
+Complex patterns, short terms that match very often, and long text use more of the budget, so a
+valid rule can still exceed it. The gateway accepts such a rule when you save it, because the cost
+depends on the text of each request. To fix a `413`, narrow the pattern or term, or send less text.
+Retry a `503` with backoff.
 
 These errors happen before the provider receives the request, and they are not charged. The one
 exception is a [response that a redaction refuses](#a-redaction-of-the-response-delays-the-stream).
