@@ -9,11 +9,12 @@ resource, including Azure OpenAI. The gateway calls them with the resource's API
 Microsoft Entra application that you create. Azure bills you for inference, and we charge the
 [BYOK fee](/docs/byok#billing).
 
-A deployment in your resource serves the catalog deployment of the same model version and
-[deployment type](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/deployment-types),
-which the catalog states in
-[`deployment.upstream.deploymentType`](/docs/policies/routing-fields#upstream-details). For example,
-`azure-gpt-5.6-sol-us` needs a US Data Zone Standard deployment of GPT-5.6 Sol.
+A deployment in your resource serves the catalog deployment of the same
+[deployment type](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/deployment-types)
+and one of its model versions, which the catalog states in
+[`deployment.upstream.deploymentType`](/docs/policies/routing-fields#upstream-details) and
+`deployment.upstream.modelVersions`. For example, `azure-gpt-5.6-sol-us` needs a US Data Zone
+Standard deployment of GPT-5.6 Sol.
 
 - A deployment whose ID ends with `-instant` uses
   [Instant access](https://learn.microsoft.com/en-us/azure/foundry/concepts/instant-models), which
@@ -134,6 +135,9 @@ deployments from Azure.
 
 - One deployment serves each combination of model version, hosting company and deployment type.
   It serves every catalog deployment with those values, whatever the service tier.
+- A catalog deployment lists only the versions that Azure sells with the same weights at the same
+  prices. When the credential has targets for two of them, requests use the target of the version
+  that the catalog lists first.
 - A save replaces every target of the credential, and a credential has at most 1,000 targets.
 - A request for a model without a target goes to the next candidate that your
   [routing](/docs/policies/routing#retries-and-fallbacks) allows, and fails with
@@ -145,21 +149,23 @@ deployments from Azure.
 
 Enter the name of a Foundry project as the credential's Instant project. The project then serves
 every Instant model of the catalog, including models that the catalog adds later, and needs no
-target for each. The endpoint must be a Foundry resource, on `services.ai.azure.com`. To keep a
-model out of Instant access, change the project's model allowlist in Azure.
+target for each. It runs the first version that the catalog lists for the model. The endpoint must
+be a Foundry resource, on `services.ai.azure.com`. To keep a model out of Instant access, change
+the project's model allowlist in Azure.
 
 ### Stopped targets
 
-Azure names the model and version that ran on each reply. When a reply names another model or
-version than its target, the target stops:
+Azure names the model and version that ran on each reply. When a reply names another model than
+its target, or a version that the catalog deployment does not list, the target stops:
 
 - That request is delivered and billed as the model that you declared.
 - Later requests for the model go to the next candidate that your routing allows.
 - The credential shows what the reply named. Select the model and version that the deployment runs
   and save, and the target serves again.
 
-Azure can upgrade a deployment to a new model version by itself, which stops its target. To keep a
-deployment on its version, turn automatic upgrades off in its
+Azure can upgrade a deployment to a new model version by itself, which stops its target unless
+the catalog deployment lists the new version. To keep a deployment on its version, turn automatic
+upgrades off in its
 [version update policy](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/working-with-models).
 After you upgrade a deployment yourself, select the new version in its target.
 
