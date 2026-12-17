@@ -344,30 +344,56 @@ them.
 
 ## Check on the Trust page
 
-The [Trust page](https://stogas.ai/trust) checks the same proofs in your
-browser, with the verifier that the CLI uses. Paste each part or choose its file. Nothing is
-uploaded.
+The [Trust page](https://stogas.ai/trust?tab=proof) checks the same proofs in your browser, with the
+verifier that the CLI uses. Paste each part, choose its file, or drop files or a folder on the page.
+Your browser does not upload them.
 
-| You add                                                                | It checks                                        |
-| ---------------------------------------------------------------------- | ------------------------------------------------ |
-| A saved response with its `stogas` object, or a complete saved stream  | The receipt, the metadata and the response       |
-| A `stogas` object on its own, such as a shared proof's `metadata.json` | The receipt and the metadata                     |
-| A request or a response, together with either of the above             | That side, when the `stogas` object has its salt |
-| A request record's proof                                               | The record and its batch                         |
-| A record's proof, its shared salts file, and a request or a response   | That side against the record, without a receipt  |
+| You add                                                                                       | It checks                                        |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| A saved response with its `stogas` object, or a complete saved stream                         | The receipt, the metadata and the response       |
+| A `stogas` object on its own, such as a shared proof's `metadata.json`                        | The receipt and the metadata                     |
+| A request or a response, together with either of the above                                    | That side, when the `stogas` object has its salt |
+| A request record's proof                                                                      | The record and its batch                         |
+| A record's proof, its shared salts file, and a request, a response or a complete saved stream | That side against the record, without a receipt  |
+| A [commitment](#check-a-hash-instead-of-content), together with a receipt or a record's proof | That the gateway signed this commitment          |
 
 A part can be text as a tool gave it to you:
 
-- A request and its response in one paste
-- A response with its HTTP status line and headers
+- A `curl` command and what it printed, with the HTTP headers of `-i` or `-v`
+- The events of a stream as an SDK returned them, in a list or one on each line
+- A log entry that holds the request, the response or both
 - A fenced code block from a document or a chat
 - A browser's HAR export of one request
+- A record that an [export](/docs/export) sent, which has no salts, so the page checks only its
+  receipt
 
 Add the parts of one request. When they hold both a receipt and a record's proof, the check also
 compares the record's `receipt_commitments` with the receipt.
 
 To check a proof without relying on our web servers, use the [CLI](/docs/cli) or an
 [SDK](/docs/sdk-overview).
+
+### Check a hash instead of content
+
+```python
+import hashlib
+import json
+
+from stogas import request_digest
+
+salt = bytes.fromhex(json.load(open("metadata.json"))["salts"]["request"])
+digest = request_digest(open("request.json", "rb").read())
+print(hashlib.sha512(b"stogas.receipt.v1.commitment\0request\0" + salt + digest).hexdigest())
+```
+
+To keep a request or a response from the page, paste its commitment, the salted hash that the
+gateway signed. This example computes a request's commitment from your own copy. For a response, use
+`response_digest`, the `response` salt, and `response` in place of `request` in the prefix.
+
+The page finds which side a commitment is for, so you can paste it alone or as JSON, such as
+`{"request": "41d7...", "response": "c08e..."}`. It needs no salt for a commitment, so you can leave
+`salts` out of the `stogas` object that you paste. With the salts, you can paste a side's digest from
+`request_digest` or `response_digest` as hex, and the page computes the commitment.
 
 ## What a receipt does not prove
 
