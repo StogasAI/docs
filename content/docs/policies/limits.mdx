@@ -91,9 +91,16 @@ Gradual limits take no `anchor` or `timeZone`. A gradual month gives back its am
 
 ## Shared limits
 
-A limit counts every request of its resource. An organization limit counts all the organization's
-keys, a folder limit counts the keys in the folder and in the folders inside it, and a key limit counts
-only that key.
+A limit counts every request of its resource:
+
+| Policy       | Its limits count                                           |
+| ------------ | ---------------------------------------------------------- |
+| Organization | All keys of the organization                               |
+| Folder       | The keys in the folder and in the folders inside it        |
+| Role         | The member keys of every member who has the role, together |
+| Member       | All member keys of the member                              |
+| Credential   | Every request that the credential serves                   |
+| Key          | Only that key                                              |
 
 For example, an organization allows $1,000 a month, a folder $200 a month and a key $10 a day. A
 request must fit all three. If other keys have used all but $2 of the organization's $1,000, the key
@@ -128,6 +135,24 @@ can spend only $2 more that month, even though its own limit allows $10 a day.
 - A limit for each folder in a parent's policy is a cap that the managers of the folders inside cannot raise, and it applies to a new folder from the start. Keys that sit directly in the policy's folder, or in no folder, skip it.
 - A folder, member or key starts counting with its first request. Moving a key out of a folder and back, or a member out of a role and back, keeps its count.
 - Deleting a folder or key, or removing a member from the organization, deletes their counts.
+
+`key` counts member keys and service keys alike. To give each kind its own amount, put the limit in a
+rule on [`request.keyKind`](/docs/policies/routing-fields#request):
+
+```json title="$20 a day for each service key"
+{
+	"rules": {
+		"service_keys": {
+			"when": "request.keyKind == 'service'",
+			"limits": {
+				"daily": { "usd": "20", "per": { "count": 1, "unit": "day" }, "each": "key" }
+			}
+		}
+	}
+}
+```
+
+To give every member of a role their own amount, set a limit for each member in the role's policy.
 
 ## Spending
 
