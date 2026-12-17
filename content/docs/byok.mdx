@@ -35,7 +35,7 @@ A provider can still refuse one model through a credential that passes its check
 model that your provider account can't use. The request's
 [result](/docs/request-records#provider-results) names the refusal, and
 [Analytics](/docs/analytics) filtered by the credential shows every refused call. To keep such
-requests away from the credential, [limit it to models](#limit-a-credential-to-models).
+requests away from the credential, set its [model access](#model-access).
 
 ## Federation
 
@@ -171,32 +171,37 @@ request records then state its data handling as fact.
 - Each provider attempt in a [request record](/docs/request-records#account-options) lists the
   options that applied.
 
-## Limit a credential to models
+## Model access
 
-```json title="A credential's policy that serves one model"
+```json title="A credential whose account calls Google's models and Claude Sonnet 5.5"
 {
-	"routing": {
-		"models": { "allow": ["claude-sonnet-5-5"] }
+	"modelAccess": {
+		"mode": "only",
+		"authors": ["google"],
+		"models": ["claude-sonnet-5-5"],
+		"deployments": []
 	}
 }
 ```
 
 A provider account can lack a model that its provider offers, for example because nobody turned
-the model on in the account. We cannot read that from the provider, so routing can choose the
-credential for such a model. The provider then refuses the call, and the request fails unless a
-[fallback](/docs/policies/routing#retries-and-fallbacks) serves it.
+the model on in the account. We cannot read that from the provider, so set the credential's model
+access to what the account can call. Routing and the Playground then pass over the credential for
+every other model, and the key's other credentials still serve it.
 
-List what the account can call in the credential's [policy](/docs/policies/scopes), and routing
-never chooses the credential for anything else. The policy applies to this credential alone, so
-the key's other credentials still serve every model.
+| `modelAccess`      | The credential serves                                   |
+| ------------------ | ------------------------------------------------------- |
+| `null`             | Every model                                             |
+| `"mode": "only"`   | The authors, models and deployments that the list names |
+| `"mode": "except"` | Every model except those that the list names            |
 
-- `routing.authors`, `routing.models` and `routing.deployments` each take `allow`, `deny` or both,
-  as [allow and deny lists](/docs/policies/routing#allow-and-deny-lists) describe.
-- A model that the catalog adds later needs a new entry in an `allow` list. A `deny` list keeps new
-  models.
-- A request that only this credential could serve fails with
-  [`model_unavailable`](/docs/policies/routing#when-no-deployment-fits), which names the
-  credential's policy.
+- A list names authors, models and deployments by their catalog ID or alias, 1,000 at most
+  together. A deployment matches when the list names it, its model or its model's author.
+- A name that the catalog does not list matches nothing.
+- An `only` list serves a model that the catalog adds later only after you add it, and an `except`
+  list serves it at once.
+- A request that no credential of the key can serve fails with `byok_target_unavailable`.
+- A change needs **Manage** on the credential, and [Activity](/docs/activity) records it.
 
 ## Order credentials
 

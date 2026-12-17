@@ -130,11 +130,16 @@ A target names the deployment of your resource that serves one model version:
 | Deployment name   | `my-sol`                    |
 
 You add a target for each deployment that the credential serves, in the dashboard or with
-[`setAzureTargets`](/docs/reference/dashboard/byok/setAzureTargets). Nothing reads your
-deployments from Azure.
+[`setAzureTargets`](/docs/reference/dashboard/byok/setAzureTargets).
 
+- A target names a deployment of the type that it states. Azure sends what a provisioned
+  deployment cannot serve to its
+  [spillover deployment](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/spillover-traffic-management),
+  which can be of another type and process it in another place.
 - One deployment serves each combination of model version, hosting company and deployment type.
-  It serves every catalog deployment with those values, whatever the service tier.
+  It serves every catalog deployment with those values, whatever the service tier. To spread
+  requests over two such deployments, add a second credential for the resource and
+  [balance](/docs/byok#balance-credentials) the two.
 - A catalog deployment lists only the versions that Azure sells with the same weights at the same
   prices. When the credential has targets for two of them, requests use the target of the version
   that the catalog lists first.
@@ -144,6 +149,20 @@ deployments from Azure.
   `byok_target_unavailable` when none is left.
 - Requests through an API key whose Azure credentials have more than 20,000 targets together fail
   with `key_configuration_too_large`.
+
+### Import from Azure
+
+An import reads the deployments of a stored credential's resource with the credential's sign-in,
+and adds or updates a target for each deployment whose model the catalog sells. Nothing changes
+until you save.
+
+- With an [Instant project](#instant-models), Azure lists the version and deployment type of each
+  deployment. Without one, Azure lists only the model, so you select a new target's version or
+  deployment type when the catalog sells more than one.
+- An import leaves out provisioned deployments, models or deployment types that the catalog does
+  not sell, and a deployment of a model version and type that another target serves. A second
+  credential for the resource can serve it.
+- A customer-encrypted credential cannot import, because only your key opens its sign-in.
 
 ### Instant models
 
@@ -163,11 +182,16 @@ its target, or a version that the catalog deployment does not list, the target s
 - The credential shows what the reply named. Select the model and version that the deployment runs
   and save, and the target serves again.
 
-Azure can upgrade a deployment to a new model version by itself, which stops its target unless
-the catalog deployment lists the new version. To keep a deployment on its version, turn automatic
-upgrades off in its
-[version update policy](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/working-with-models).
-After you upgrade a deployment yourself, select the new version in its target.
+### Version upgrades
+
+Azure can upgrade a deployment to a new model version by itself, as its
+[version update policy](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/working-with-models#model-deployment-upgrade-configuration)
+allows. The upgrade [stops](#stopped-targets) the target unless the catalog deployment lists the
+new version.
+
+To keep a deployment on its version, set its policy to `NoAutoUpgrade`. A deployment with this
+policy stops working when its version retires, so upgrade it yourself before then. Then select the
+new version in its target, or [import](#import-from-azure) the targets again.
 
 ## Account options
 
