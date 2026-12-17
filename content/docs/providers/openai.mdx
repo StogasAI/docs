@@ -223,6 +223,40 @@ and reach the model without passing through the gateway.
   your OpenAI credentials can serve it. Name the provider in the model, such as
   `provider:openai gpt-5.6-sol`, or use a key with one OpenAI credential for the model.
 
+## Compaction
+
+```json title="Compact when the input passes 200,000 tokens"
+{
+	"model": "provider:openai gpt-5.6-sol",
+	"context_management": [{ "type": "compaction", "compact_threshold": 200000 }],
+	"input": [{ "role": "user", "content": "<a long conversation>" }]
+}
+```
+
+```json title="Compact now"
+{
+	"model": "provider:openai gpt-5.6-sol",
+	"input": [
+		{ "role": "user", "content": "<a long conversation>" },
+		{ "type": "compaction_trigger" }
+	]
+}
+```
+
+The reply holds `compaction` items, which stand for the conversation before them. Send a
+`compaction` item back unchanged in place of that conversation. On Responses, OpenAI's models
+compact this way without [stored responses](#stored-responses), and
+[OpenAI's guide](https://developers.openai.com/api/docs/guides/conversation-state#managing-the-context-window)
+lists the thresholds and limits.
+
+- A request with `context_management` as a list, a `compaction_trigger` item or a `compaction`
+  item reaches only OpenAI models on OpenAI and Azure.
+- Only the provider account that wrote a compaction can read it. A request with a `compaction` item
+  goes to the [credential](/docs/byok) that returned it, and fails with `400` when your key cannot
+  use that credential.
+- You pay for a compaction as output tokens, within `max_output_tokens`.
+- `POST /v1/responses/compact` is not available. A `compaction_trigger` item does the same.
+
 ## Stored responses
 
 ```json title="A request that continues a stored response"
