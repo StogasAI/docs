@@ -1,6 +1,6 @@
 ---
 title: Export
-description: Send each request and its response to your own webhook as JSON or as an OpenTelemetry trace.
+description: Send each request and its response to your own webhook, database or object store as JSON, or as an OpenTelemetry trace.
 icon: Webhook
 ---
 
@@ -40,7 +40,7 @@ Add a destination to a [policy](/docs/policies/editing):
 - Headers go only to your webhook. To keep them private,
   [encrypt the export](/docs/customer-encryption#encrypt-plugin-settings).
 - Destinations from every policy that applies to a request add together. One policy, counting its
-  rules, can have up to eight. Destinations with the same URL, headers, signing secret and format
+  rules, can have up to eight. Destinations that differ only in `content`, `sample` and `sampleBy`
   get one record. They get it if any of them would, and it has bodies if one of them that would get
   it sends bodies.
 - An empty `destinations` array replaces
@@ -62,10 +62,12 @@ answered, before a request needs it. The policy editor tests each export plugin 
 
 - The record has the fields of a request record, `"test": true` and the model `stogas-test`, and
   names no key, provider or usage. A trace carries `stogas.test`.
-- The record goes out as delivery sends one, with the destination's headers, signature and format,
-  and with bodies if the destination takes them. Rule conditions and `sample` don't apply.
+- The record goes out as delivery sends one, with the destination's method, URL, headers,
+  signature, format and compression, and with bodies if the destination takes them. Rule conditions
+  and `sample` don't apply.
 - Each destination gets one attempt, without a retry, and fails if it gives no status within 10
   seconds.
+- A destination whose `roleArn` AWS refuses reports that, and gets no request.
 - When a key [encrypts](/docs/customer-encryption#encrypt-plugin-settings) any export setting of a
   policy or a rule, only the CLI tests its destinations, with the key in `--key` or `--key-file`, or
   else with the organization's keys that `stogas encryption-key` saved on your machine.
@@ -128,7 +130,8 @@ export function verify(secret: string, headers: Headers, body: string) {
   the new secret.
 - To keep the secret private, encrypt it with
   [`stogas encrypt`](/docs/customer-encryption#encrypt-plugin-settings).
-- OTLP formats take no signing secret. Send their receiver a credential in `headers`.
+- A destination with a `format` or with `compression` takes no signing secret, because the signature
+  covers one record as the receiver reads it. Send its receiver a credential in `headers`.
 
 ## Send some of the records
 
@@ -210,8 +213,8 @@ that reads sessions, such as a trace or evaluation tool.
 - To repeat the choice, take the SHA-256 of the record's `session_id`.
 - The caller names the session, so the caller can decide which of its requests a destination
   gets. To oversee requests, leave `sampleBy` out.
-- Destinations with the same URL, headers, signing secret and format that sample in different ways
-  each get their own records, and a record that both choose is sent once.
+- Destinations that differ only in how they sample each get their own records, and a record that
+  both choose is sent once.
 
 ## Send traces to an OpenTelemetry receiver
 
@@ -277,6 +280,83 @@ receiver reads. `sample`, `content` and the [delivery rules](#delivery) work as 
   object's own `id`, `status`, `type`, `role` and `index` are left out, and so is an empty field.
 - A destination keeps the attributes of the version that its `format` names. A later version of the
   conventions gets its own value.
+- `resourceAttributes` adds attributes to the resource of each trace, such as
+  `"deployment.environment.name": "production"`. The resource names the service `stogas-gateway`
+  with the gateway's version, unless `resourceAttributes` has a `service.name`. A destination takes
+  up to 32 attributes, of 8,192 bytes in total.
+
+## Send records in batches
+
+```jsonc title="policy.json"
+{
+	"plugins": {
+		"export": {
+			"destinations": [
+				{
+					"url": "https://logs.contoso.com/insert/jsonline",
+					"headers": { "Authorization": "Bearer YOUR_RECEIVER_TOKEN" },
+					"format": "ndjson",
+					"compression": "gzip" // Optional.
+				}
+			]
+		}
+	}
+}
+```
+
+With `"format": "ndjson"`, the destination gets the records that finish within 200 milliseconds of
+the first as the lines of one request, with `Content-Type: application/x-ndjson`. Each line is one
+record as [JSON](#record-format), and a line break ends every line. Use it for a receiver that reads
+a row from each line, such as a database or a log store, to send it fewer requests.
+
+- A request holds up to 1 MB of records, and a larger record goes alone.
+- `"compression": "gzip"` sends the body of each request as one gzip member with
+  `Content-Encoding: gzip`. It works with every format.
+
+## Store records in an object store
+
+```jsonc title="policy.json"
+{
+	"plugins": {
+		"export": {
+			"destinations": [
+				{
+					// One object for each record, under the day and hour when its request started.
+					"url": "https://contoso-logs.s3.eu-central-1.amazonaws.com/stogas/dt={date}/hour={hour}/{request_id}.json.gz",
+					"sigv4": {
+						"region": "eu-central-1",
+						"roleArn": "arn:aws:iam::123456789012:role/stogas-export"
+					},
+					"compression": "gzip"
+				}
+			]
+		}
+	}
+}
+```
+
+A URL with `{request_id}` in its path stores each request as an object of its own. The gateway
+sends it with `PUT`, so a retry replaces the object and never adds a second one. `sigv4` signs each
+request with AWS Signature Version 4, which Amazon S3 and the object stores with its API check.
+
+| Placeholder    | Value                                                           |
+| -------------- | --------------------------------------------------------------- |
+| `{request_id}` | The record's `request_id`.                                      |
+| `{date}`       | The day when the request started, in UTC, such as `2027-01-31`. |
+| `{hour}`       | The hour when the request started, in UTC, from `00` to `23`.   |
+
+- Placeholders work only in the path, and in any destination. With `"format": "ndjson"`, an object
+  holds the records of one batch and has the values of the first.
+- `roleArn` names an IAM role that trusts your organization, so the destination holds no secret.
+  Create the role as for an [AWS credential](/docs/providers/aws#create-a-credential), with a
+  policy that allows `s3:PutObject` on the bucket. `region` must then be a commercial AWS Region.
+- For another object store, or for an access key, give `accessKeyId` and `secretAccessKey` in
+  place of `roleArn`, with the `region` that the store states. To keep the secret private,
+  [encrypt the destination](/docs/customer-encryption#encrypt-plugin-settings).
+- The signature covers the body and every header, so `headers` can set the store's own, such as
+  `x-amz-server-side-encryption`. It cannot set `Authorization` or the `x-amz-date`,
+  `x-amz-content-sha256` and `x-amz-security-token` headers, which the signature writes.
+- `service` names another AWS service that checks the signature. It defaults to `s3`.
 
 ## Record format
 
@@ -315,7 +395,8 @@ Each record is the request record with these fields added:
   audio clip, PDF, image mask or skill archive, is replaced by an object with its declared
   `media_type`, and the `size` in bytes and hex `sha256` of the decoded file. Each image that
   [image generation](/docs/providers/openai#image-generation) returns, partial images included, is
-  replaced by its `size` and `sha256`. Use the hash to match a file that you keep. File URLs and
+  replaced by its `size` and `sha256`, and so is each image and audio clip that a Chat Completions
+  response holds inline. Use the hash to match a file that you keep. File URLs and
   file IDs stay as sent.
 
   ```json
@@ -344,24 +425,26 @@ Each record is the request record with these fields added:
 ## Delivery
 
 Each record is a `POST` with an `Idempotency-Key` header equal to its `request_id`, and with
-`Content-Type: application/json` unless the destination has a `format`. Any `2xx` response acknowledges it. The gateway ignores the response body and does
-not follow redirects. Each destination receives records on its own, so a slow receiver does not
-delay the others.
+`Content-Type: application/json` unless the destination has a `format`. A URL that
+[names the record](#store-records-in-an-object-store) gets a `PUT`. Any `2xx` response acknowledges
+it. The gateway ignores the response body and does not follow redirects. Each destination receives
+records on its own, so a slow receiver does not delay the others.
 
-With an OTLP `format`, the records that finish within 200 milliseconds of the first share one
-request of up to 1 MB, as one trace each, and a larger record goes alone. Such a request has the
+With a `format`, the records that finish within 200 milliseconds of the first share one request of
+up to 1 MB, as one trace or one line each, and a larger record goes alone. Such a request has the
 `Idempotency-Key` of its first record.
 
-| Rule        | Behavior                                                                                         |
-| ----------- | ------------------------------------------------------------------------------------------------ |
-| Retry       | One retry after a connection failure or `429`, `502`, `503` or `504`. Other responses are final. |
-| Retry delay | `Retry-After` if present. Otherwise about five seconds, randomized.                              |
-| Time limits | Ten seconds each to connect, finish TLS, and receive response headers after the upload.          |
-| Lifetime    | One minute from capture, including the retry. A longer `Retry-After` ends delivery.              |
-| Shutdown    | A gateway that shuts down has five seconds to finish deliveries in progress.                     |
+| Rule        | Behavior                                                                                                                        |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Retry       | One retry after a connection failure or `429`, `502`, `503` or `504`, and after a `500` for a `PUT`. Other responses are final. |
+| Retry delay | `Retry-After` if present. Otherwise about five seconds, randomized.                                                             |
+| Time limits | Ten seconds each to connect, finish TLS, and receive response headers after the upload.                                         |
+| Lifetime    | One minute from capture, including the retry. A longer `Retry-After` ends delivery.                                             |
+| Shutdown    | A gateway that shuts down has five seconds to finish deliveries in progress.                                                    |
 
 A retry can send a record that your receiver already accepted, so ignore duplicate
-`Idempotency-Key` values, or for traces, spans that you already have. The gateway does not store records for later delivery. If the gateway needs
+`Idempotency-Key` values, or for traces, spans that you already have. A `PUT` replaces its object.
+The gateway does not store records for later delivery. If the gateway needs
 memory for requests, it drops the oldest records that wait for delivery. It never cuts a record
 short, and an export never makes a request fail.
 
@@ -373,8 +456,9 @@ short, and an export never makes a request fail.
 		"export": {
 			"destinations": [
 				{
-					"url": "https://YOUR_HOST:8443/?query=INSERT%20INTO%20stogas_records%20FORMAT%20JSONEachRow&date_time_input_format=best_effort&async_insert=1",
-					"headers": { "X-ClickHouse-User": "YOUR_USER", "X-ClickHouse-Key": "YOUR_PASSWORD" }
+					"url": "https://YOUR_HOST:8443/?query=INSERT%20INTO%20stogas_records%20FORMAT%20JSONEachRow&date_time_input_format=best_effort",
+					"headers": { "X-ClickHouse-User": "YOUR_USER", "X-ClickHouse-Key": "YOUR_PASSWORD" },
+					"format": "ndjson"
 				}
 			]
 		}
@@ -393,9 +477,10 @@ CREATE TABLE stogas_records (
 ) ENGINE = ReplacingMergeTree ORDER BY request_id
 ```
 
-The HTTP interface of ClickHouse reads each record as one row, so the webhook needs no receiver in
-between. Add a column for each field that you keep. ClickHouse ignores the other fields.
-`ReplacingMergeTree` removes the second row that a retry can insert.
+The HTTP interface of ClickHouse reads each line as one row, so the destination needs no receiver
+in between, and each [batch](#send-records-in-batches) is one insert. Add a column for each field
+that you keep. ClickHouse ignores the other fields. `ReplacingMergeTree` removes the second row that
+a retry can insert.
 
 ## Find missing records
 

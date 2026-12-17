@@ -7407,7 +7407,7 @@
 																					"type": "string",
 																					"maxLength": 2048,
 																					"format": "uri",
-																					"description": "Complete ingestion URL. No path is appended."
+																					"description": "Complete ingestion URL. No path is appended. The path can hold `{request_id}`, `{date}` and `{hour}`, which each request replaces with the ID of its record, and the day (`2027-01-31`) and hour (`00` to `23`) in UTC when the request started. With `{request_id}` in the path, each request is a `PUT` that stores an object of its own."
 																				},
 																				{
 																					"type": "object",
@@ -7468,8 +7468,43 @@
 																				"pattern": "^[^\\x00-\\x08\\x0a-\\x1f\\x7f]*$"
 																			}
 																		},
+																		"sigv4": {
+																			"description": "Signs each request with AWS Signature Version 4, which Amazon S3, the object stores with its API and other AWS endpoints check. The signature covers the body and every header.",
+																			"type": "object",
+																			"properties": {
+																				"region": {
+																					"type": "string",
+																					"pattern": "^[a-z0-9-]{1,64}$",
+																					"description": "The Region that the signature names, such as `us-east-1`, or the one that another object store states, such as `auto`."
+																				},
+																				"service": {
+																					"description": "The service that the signature names. Defaults to `s3`.",
+																					"type": "string",
+																					"pattern": "^[a-z0-9-]{1,64}$"
+																				},
+																				"roleArn": {
+																					"description": "An IAM role that trusts your organization, which the gateway assumes as it does for an AWS provider credential. It holds no secret, and `region` must be a commercial AWS Region.",
+																					"type": "string",
+																					"pattern": "^arn:aws:iam::[0-9]{12}:role\\/[A-Za-z0-9+=,.@_/-]{1,576}$"
+																				},
+																				"accessKeyId": {
+																					"description": "The ID of an access key, for AWS or another object store. Use it with `secretAccessKey` in place of `roleArn`.",
+																					"type": "string",
+																					"pattern": "^[A-Za-z0-9_.-]{1,128}$"
+																				},
+																				"secretAccessKey": {
+																					"description": "The secret of the access key. Encrypt the destination to keep it private when saved.",
+																					"type": "string",
+																					"pattern": "^[!-~]{1,256}$"
+																				}
+																			},
+																			"required": [
+																				"region"
+																			],
+																			"additionalProperties": false
+																		},
 																		"signingSecret": {
-																			"description": "Signs each JSON record as the Standard Webhooks specification says, so that the receiver can check that the record came from a gateway and is unchanged: `whsec_` and the Base64 of 24 to 64 random bytes. Each record then carries `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. OTLP formats take none.",
+																			"description": "Signs each JSON record as the Standard Webhooks specification says, so that the receiver can check that the record came from a gateway and is unchanged: `whsec_` and the Base64 of 24 to 64 random bytes. Each record then carries `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. A destination with a `format` or with `compression` takes none.",
 																			"anyOf": [
 																				{
 																					"type": "string",
@@ -7577,14 +7612,131 @@
 																			]
 																		},
 																		"format": {
-																			"description": "How each record is sent. Without it, the record is one JSON document. `otlp-genai-0.1` and `otlp-genai-1.41` send it as an OpenTelemetry trace over OTLP/HTTP in binary Protobuf, with the attributes of the version of the GenAI semantic conventions that the value names.",
+																			"description": "How each record is sent. Without it, the record is one JSON document in a request of its own. `ndjson` sends the records that finish together as the lines of one request, each record one line of JSON. `otlp-genai-0.1` and `otlp-genai-1.41` send it as an OpenTelemetry trace over OTLP/HTTP in binary Protobuf, with the attributes of the version of the GenAI semantic conventions that the value names.",
 																			"anyOf": [
 																				{
 																					"type": "string",
 																					"enum": [
+																						"ndjson",
 																						"otlp-genai-0.1",
 																						"otlp-genai-1.41"
 																					]
+																				},
+																				{
+																					"type": "object",
+																					"properties": {
+																						"encrypted": {
+																							"type": "object",
+																							"properties": {
+																								"version": {
+																									"type": "number",
+																									"const": 1
+																								},
+																								"keyId": {
+																									"type": "string",
+																									"pattern": "^[0-9a-f]{64}$"
+																								},
+																								"salt": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																								},
+																								"nonce": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{16}$"
+																								},
+																								"blob": {
+																									"type": "string",
+																									"minLength": 22,
+																									"maxLength": 349547,
+																									"pattern": "^[A-Za-z0-9_-]+$"
+																								}
+																							},
+																							"required": [
+																								"version",
+																								"keyId",
+																								"salt",
+																								"nonce",
+																								"blob"
+																							],
+																							"additionalProperties": false
+																						}
+																					},
+																					"required": [
+																						"encrypted"
+																					],
+																					"additionalProperties": false,
+																					"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																				}
+																			]
+																		},
+																		"resourceAttributes": {
+																			"description": "Attributes of the resource of each trace, for an OTLP `format`, such as `deployment.environment.name`. Without `service.name`, the resource names the gateway as the service, with its version.",
+																			"anyOf": [
+																				{
+																					"type": "object",
+																					"propertyNames": {
+																						"type": "string",
+																						"minLength": 1
+																					},
+																					"additionalProperties": {
+																						"type": "string",
+																						"minLength": 1,
+																						"pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]*$"
+																					}
+																				},
+																				{
+																					"type": "object",
+																					"properties": {
+																						"encrypted": {
+																							"type": "object",
+																							"properties": {
+																								"version": {
+																									"type": "number",
+																									"const": 1
+																								},
+																								"keyId": {
+																									"type": "string",
+																									"pattern": "^[0-9a-f]{64}$"
+																								},
+																								"salt": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																								},
+																								"nonce": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{16}$"
+																								},
+																								"blob": {
+																									"type": "string",
+																									"minLength": 22,
+																									"maxLength": 349547,
+																									"pattern": "^[A-Za-z0-9_-]+$"
+																								}
+																							},
+																							"required": [
+																								"version",
+																								"keyId",
+																								"salt",
+																								"nonce",
+																								"blob"
+																							],
+																							"additionalProperties": false
+																						}
+																					},
+																					"required": [
+																						"encrypted"
+																					],
+																					"additionalProperties": false,
+																					"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																				}
+																			]
+																		},
+																		"compression": {
+																			"description": "Compresses each request body. `gzip` sends it as one gzip member with `Content-Encoding: gzip`.",
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"const": "gzip"
 																				},
 																				{
 																					"type": "object",
@@ -7976,7 +8128,7 @@
 														"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
 													}
 												],
-												"description": "Independent destinations from required policies are combined. Destinations with the same URL, headers, signing secret and format are one receiver, which gets each record once, with bodies if one of them that gets the record sends bodies. One policy, counting its rules, holds at most eight destinations. An empty array adds none and replaces plugin defaults."
+												"description": "Independent destinations from required policies are combined. Destinations that differ only in `content`, `sample` and `sampleBy` are one receiver, which gets each record once, with bodies if one of them that gets the record sends bodies. One policy, counting its rules, holds at most eight destinations. An empty array adds none and replaces plugin defaults."
 											}
 										},
 										"required": [
@@ -10288,7 +10440,7 @@
 																								"type": "string",
 																								"maxLength": 2048,
 																								"format": "uri",
-																								"description": "Complete ingestion URL. No path is appended."
+																								"description": "Complete ingestion URL. No path is appended. The path can hold `{request_id}`, `{date}` and `{hour}`, which each request replaces with the ID of its record, and the day (`2027-01-31`) and hour (`00` to `23`) in UTC when the request started. With `{request_id}` in the path, each request is a `PUT` that stores an object of its own."
 																							},
 																							{
 																								"type": "object",
@@ -10349,8 +10501,43 @@
 																							"pattern": "^[^\\x00-\\x08\\x0a-\\x1f\\x7f]*$"
 																						}
 																					},
+																					"sigv4": {
+																						"description": "Signs each request with AWS Signature Version 4, which Amazon S3, the object stores with its API and other AWS endpoints check. The signature covers the body and every header.",
+																						"type": "object",
+																						"properties": {
+																							"region": {
+																								"type": "string",
+																								"pattern": "^[a-z0-9-]{1,64}$",
+																								"description": "The Region that the signature names, such as `us-east-1`, or the one that another object store states, such as `auto`."
+																							},
+																							"service": {
+																								"description": "The service that the signature names. Defaults to `s3`.",
+																								"type": "string",
+																								"pattern": "^[a-z0-9-]{1,64}$"
+																							},
+																							"roleArn": {
+																								"description": "An IAM role that trusts your organization, which the gateway assumes as it does for an AWS provider credential. It holds no secret, and `region` must be a commercial AWS Region.",
+																								"type": "string",
+																								"pattern": "^arn:aws:iam::[0-9]{12}:role\\/[A-Za-z0-9+=,.@_/-]{1,576}$"
+																							},
+																							"accessKeyId": {
+																								"description": "The ID of an access key, for AWS or another object store. Use it with `secretAccessKey` in place of `roleArn`.",
+																								"type": "string",
+																								"pattern": "^[A-Za-z0-9_.-]{1,128}$"
+																							},
+																							"secretAccessKey": {
+																								"description": "The secret of the access key. Encrypt the destination to keep it private when saved.",
+																								"type": "string",
+																								"pattern": "^[!-~]{1,256}$"
+																							}
+																						},
+																						"required": [
+																							"region"
+																						],
+																						"additionalProperties": false
+																					},
 																					"signingSecret": {
-																						"description": "Signs each JSON record as the Standard Webhooks specification says, so that the receiver can check that the record came from a gateway and is unchanged: `whsec_` and the Base64 of 24 to 64 random bytes. Each record then carries `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. OTLP formats take none.",
+																						"description": "Signs each JSON record as the Standard Webhooks specification says, so that the receiver can check that the record came from a gateway and is unchanged: `whsec_` and the Base64 of 24 to 64 random bytes. Each record then carries `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. A destination with a `format` or with `compression` takes none.",
 																						"anyOf": [
 																							{
 																								"type": "string",
@@ -10458,14 +10645,131 @@
 																						]
 																					},
 																					"format": {
-																						"description": "How each record is sent. Without it, the record is one JSON document. `otlp-genai-0.1` and `otlp-genai-1.41` send it as an OpenTelemetry trace over OTLP/HTTP in binary Protobuf, with the attributes of the version of the GenAI semantic conventions that the value names.",
+																						"description": "How each record is sent. Without it, the record is one JSON document in a request of its own. `ndjson` sends the records that finish together as the lines of one request, each record one line of JSON. `otlp-genai-0.1` and `otlp-genai-1.41` send it as an OpenTelemetry trace over OTLP/HTTP in binary Protobuf, with the attributes of the version of the GenAI semantic conventions that the value names.",
 																						"anyOf": [
 																							{
 																								"type": "string",
 																								"enum": [
+																									"ndjson",
 																									"otlp-genai-0.1",
 																									"otlp-genai-1.41"
 																								]
+																							},
+																							{
+																								"type": "object",
+																								"properties": {
+																									"encrypted": {
+																										"type": "object",
+																										"properties": {
+																											"version": {
+																												"type": "number",
+																												"const": 1
+																											},
+																											"keyId": {
+																												"type": "string",
+																												"pattern": "^[0-9a-f]{64}$"
+																											},
+																											"salt": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																											},
+																											"nonce": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{16}$"
+																											},
+																											"blob": {
+																												"type": "string",
+																												"minLength": 22,
+																												"maxLength": 349547,
+																												"pattern": "^[A-Za-z0-9_-]+$"
+																											}
+																										},
+																										"required": [
+																											"version",
+																											"keyId",
+																											"salt",
+																											"nonce",
+																											"blob"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"encrypted"
+																								],
+																								"additionalProperties": false,
+																								"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																							}
+																						]
+																					},
+																					"resourceAttributes": {
+																						"description": "Attributes of the resource of each trace, for an OTLP `format`, such as `deployment.environment.name`. Without `service.name`, the resource names the gateway as the service, with its version.",
+																						"anyOf": [
+																							{
+																								"type": "object",
+																								"propertyNames": {
+																									"type": "string",
+																									"minLength": 1
+																								},
+																								"additionalProperties": {
+																									"type": "string",
+																									"minLength": 1,
+																									"pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]*$"
+																								}
+																							},
+																							{
+																								"type": "object",
+																								"properties": {
+																									"encrypted": {
+																										"type": "object",
+																										"properties": {
+																											"version": {
+																												"type": "number",
+																												"const": 1
+																											},
+																											"keyId": {
+																												"type": "string",
+																												"pattern": "^[0-9a-f]{64}$"
+																											},
+																											"salt": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																											},
+																											"nonce": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{16}$"
+																											},
+																											"blob": {
+																												"type": "string",
+																												"minLength": 22,
+																												"maxLength": 349547,
+																												"pattern": "^[A-Za-z0-9_-]+$"
+																											}
+																										},
+																										"required": [
+																											"version",
+																											"keyId",
+																											"salt",
+																											"nonce",
+																											"blob"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"encrypted"
+																								],
+																								"additionalProperties": false,
+																								"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																							}
+																						]
+																					},
+																					"compression": {
+																						"description": "Compresses each request body. `gzip` sends it as one gzip member with `Content-Encoding: gzip`.",
+																						"anyOf": [
+																							{
+																								"type": "string",
+																								"const": "gzip"
 																							},
 																							{
 																								"type": "object",
@@ -10857,7 +11161,7 @@
 																	"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
 																}
 															],
-															"description": "Independent destinations from required policies are combined. Destinations with the same URL, headers, signing secret and format are one receiver, which gets each record once, with bodies if one of them that gets the record sends bodies. One policy, counting its rules, holds at most eight destinations. An empty array adds none and replaces plugin defaults."
+															"description": "Independent destinations from required policies are combined. Destinations that differ only in `content`, `sample` and `sampleBy` are one receiver, which gets each record once, with bodies if one of them that gets the record sends bodies. One policy, counting its rules, holds at most eight destinations. An empty array adds none and replaces plugin defaults."
 														}
 													},
 													"required": [
