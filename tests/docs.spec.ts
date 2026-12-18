@@ -761,6 +761,35 @@ test.describe('touch accessibility', () => {
 	});
 });
 
+// Forced colors drop fills and shadows, so whatever only they drew needs an edge of its own.
+test('forced colors keep an edge on filled controls and mark the current page', async ({
+	page
+}) => {
+	await page.emulateMedia({ forcedColors: 'active' });
+	await page.goto('/docs');
+	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+	const edge = (locator: Locator, pseudo: string | null = null) =>
+		locator.evaluate((element, pseudo) => {
+			const style = getComputedStyle(element, pseudo);
+			return {
+				border: `${style.borderTopWidth} ${style.borderTopStyle}`,
+				outline: `${style.outlineWidth} ${style.outlineStyle}`
+			};
+		}, pseudo);
+	const current = page.locator('#nd-sidebar a[aria-current="page"]').first();
+	expect((await edge(current)).outline).toBe('1px solid');
+	const copy = page.getByRole('button', { name: 'Copy Markdown' });
+	expect((await edge(copy)).border).toBe('1px solid');
+	expect((await edge(page.locator('.fd-step').first(), '::before')).border).toBe('1px solid');
+	// A heading's own link is no card, so it takes no box.
+	expect((await edge(page.locator('h2 > a[data-card]').first())).border).toMatch(/^0px/);
+	// Both sidebar toggles share Fumadocs' button classes, so one stands for both.
+	const toggle = page.getByRole('button', { name: 'Toggle Sidebar' }).first();
+	await toggle.focus();
+	expect(await toggle.evaluate((element) => element.matches(':focus-visible'))).toBe(true);
+	expect((await edge(toggle)).outline).toBe('2px solid');
+});
+
 test('keeps English routes and search when the browser prefers another language', async ({
 	browser
 }) => {
