@@ -121,9 +121,10 @@ and only a gateway can open it with your key.
    stogas byok check <credential-id> --organization <organization-id>
    ```
 
-## Targets
+## Deployments
 
-A target names the deployment of your resource that serves one model version:
+List each deployment of your resource that the credential serves, with the model version that it
+runs:
 
 | Field             | Example                     |
 | ----------------- | --------------------------- |
@@ -131,10 +132,10 @@ A target names the deployment of your resource that serves one model version:
 | Model and version | `gpt-5.6-sol`, `2026-07-09` |
 | Deployment name   | `my-sol`                    |
 
-You add a target for each deployment that the credential serves, in the dashboard or with
-[`setAzureTargets`](/docs/reference/dashboard/byok/setAzureTargets).
+You list them in the dashboard or with
+[`setAzureDeployments`](/docs/reference/dashboard/byok/setAzureDeployments).
 
-- A target names a deployment of the type that it states. Azure sends what a provisioned
+- List each deployment under its own type. Azure sends what a provisioned
   deployment cannot serve to its
   [spillover deployment](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/spillover-traffic-management),
   which can be of another type and process it in another place.
@@ -142,49 +143,50 @@ You add a target for each deployment that the credential serves, in the dashboar
   It serves every catalog deployment with those values, whatever the service tier. To spread
   requests over two such deployments, add a second credential for the resource and
   [balance](/docs/byok#balance-credentials) the two.
-- A save replaces every target of the credential, and a credential has at most 1,000 targets.
-- A request for a model without a target goes to the next candidate that your
+- A save replaces every deployment of the credential, and a credential lists at most 1,000.
+- A request for a model that no listed deployment runs goes to the next candidate that your
   [routing](/docs/policies/routing#retries-and-fallbacks) allows, and fails with
   `byok_target_unavailable` when none is left.
-- Requests through an API key whose Azure credentials have more than 20,000 targets together fail
-  with `key_configuration_too_large`.
+- Requests through an API key whose Azure credentials list more than 20,000 deployments together
+  fail with `key_configuration_too_large`.
 
 ### Import from Azure
 
 An import reads the deployments of a stored credential's resource with the credential's sign-in,
-and adds or updates a target for each deployment whose model the catalog sells. Nothing changes
-until you save.
+and adds or updates each deployment whose model the catalog sells. Nothing changes until you
+save.
 
 - With an [Instant project](#instant-models), Azure lists the version and deployment type of each
-  deployment. Without one, Azure lists only the model, so you select a new target's version or
-  deployment type when the catalog sells more than one.
+  deployment. Without one, Azure lists only the model, so you select a new deployment's version or
+  type when the catalog sells more than one.
 - An import leaves out provisioned deployments, models or deployment types that the catalog does
-  not sell, and a deployment of a model version and type that another target serves. A second
-  credential for the resource can serve it.
+  not sell, and a deployment of a model version and type that another deployment in the list
+  serves. A second credential for the resource can serve it.
 - A customer-encrypted credential cannot import, because only your key opens its sign-in.
 
 ### Instant models
 
 Enter the name of a Foundry project as the credential's Instant project. The project then serves
 every Instant model of the catalog, including models that the catalog adds later, and needs no
-target for each. The endpoint must be a Foundry resource, on `services.ai.azure.com`. To keep a
+deployment for each. The endpoint must be a Foundry resource, on `services.ai.azure.com`. To keep a
 model out of Instant access, change the project's model allowlist in Azure.
 
-### Stopped targets
+### Stopped deployments
 
 Azure names the model and version that ran on each reply. When a reply names another model or
-version than its target, the target stops:
+version than you listed for the deployment, the deployment stops:
 
-- That request is delivered and billed as the model that you declared.
+- That request is delivered and billed as the model that you listed.
 - Later requests for the model go to the next candidate that your routing allows.
 - The credential shows what the reply named. Select the model and version that the deployment runs
-  and save, and the target serves again.
+  and save, and the deployment serves again.
 
 ### Version upgrades
 
 Azure can upgrade a deployment to a new model version by itself, as its
 [version update policy](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/working-with-models#model-deployment-upgrade-configuration)
-allows, and the upgrade [stops](#stopped-targets) the target. Select the new version in the target.
+allows, and the upgrade [stops](#stopped-deployments) the deployment. Select the new version in
+the credential's list.
 With an [Instant project](#instant-models), an [import](#import-from-azure) selects it for you.
 
 To keep a deployment on its version, set its policy to `NoAutoUpgrade`. A deployment with this
