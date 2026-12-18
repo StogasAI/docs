@@ -45,26 +45,32 @@ Every setting is optional. An empty `redaction` object adds no rules and replace
 
 Each preset in `presets` turns on a group of detectors:
 
-| Preset                   | Replaces                                                          | Placeholders                                                                            |
-| ------------------------ | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `email_address`          | Email addresses                                                   | `<EMAIL_ADDRESS>`                                                                       |
-| `phone_number`           | Formatted phone numbers, including international numbers          | `<PHONE_NUMBER>`                                                                        |
-| `social_security_number` | U.S. Social Security numbers                                      | `<US_SSN>`                                                                              |
-| `credit_card_number`     | Payment card numbers                                              | `<PAYMENT_CARD>`                                                                        |
-| `ip_address`             | IPv4 and IPv6 addresses                                           | `<IP_ADDRESS>`                                                                          |
-| `api_keys_and_secrets`   | Passwords, API keys, tokens, private keys and credentials in URLs | `<CREDENTIAL>`, `<VENDOR_TOKEN>`, `<PRIVATE_KEY>`, `<JSON_WEB_TOKEN>`, `<DATABASE_URL>` |
-| `bank_identifiers`       | IBANs and U.S. ABA routing numbers                                | `<IBAN>`, `<US_ROUTING_NUMBER>`                                                         |
-| `national_identifiers`   | National, tax and business IDs from many countries                | One for each type, such as `<UK_NATIONAL_INSURANCE_NUMBER>`                             |
-| `health_identifiers`     | Health insurance and provider IDs from several countries          | One for each type, such as `<US_NPI>`                                                   |
-| `hidden_characters`      | Characters that a reader cannot see and a model reads             | `<HIDDEN_CHARACTERS>`                                                                   |
+| Preset                   | Replaces                                                                                                                    | Placeholders                                                                                 |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `email_address`          | Email addresses                                                                                                             | `<EMAIL_ADDRESS>`                                                                            |
+| `phone_number`           | Formatted phone numbers, including international numbers                                                                    | `<PHONE_NUMBER>`                                                                             |
+| `social_security_number` | U.S. Social Security numbers                                                                                                | `<US_SSN>`                                                                                   |
+| `credit_card_number`     | Payment card numbers and card security codes                                                                                | `<PAYMENT_CARD>`, `<CARD_SECURITY_CODE>`                                                     |
+| `ip_address`             | IPv4, IPv6 and MAC addresses                                                                                                | `<IP_ADDRESS>`, `<MAC_ADDRESS>`                                                              |
+| `api_keys_and_secrets`   | Passwords, API keys, tokens, private keys and credentials in URLs                                                           | `<CREDENTIAL>`, `<VENDOR_TOKEN>`, `<PRIVATE_KEY>`, `<JSON_WEB_TOKEN>`, `<DATABASE_URL>`      |
+| `bank_identifiers`       | IBANs, routing numbers, account numbers, SWIFT codes and cryptocurrency addresses                                           | `<IBAN>`, `<US_ROUTING_NUMBER>`, `<BANK_ACCOUNT_NUMBER>`, `<SWIFT_CODE>`, `<CRYPTO_ADDRESS>` |
+| `national_identifiers`   | Passport, driver's license, ID card, tax, company and vehicle numbers, license plates, and national IDs from many countries | One for each type, such as `<PASSPORT_NUMBER>`                                               |
+| `health_identifiers`     | Medical record, health insurance and provider numbers                                                                       | One for each type, such as `<US_NPI>`                                                        |
+| `hidden_characters`      | Characters that a reader cannot see and a model reads                                                                       | `<HIDDEN_CHARACTERS>`                                                                        |
 
 Detectors check the format, checksum and nearby labels, so ordinary numbers do not match. Some
 values match only with a label, such as `ITIN`, `NHS` or `routing number`. A label is a word near
 the value, the JSON key or form field that holds it, or the heading of its column in a CSV,
-tab-separated or Markdown table. Labels match in English and in the languages of the countries
-that issue each identifier. Known sample values, such as the card number `4242 4242 4242 4242` and
-the SSN `123-45-6789`, never match. Numbers written with other digits, such as full-width or
-Arabic-Indic digits, also match.
+tab-separated or Markdown table. Labels match in English and in the languages of the countries that
+issue each identifier. Passport, driver's license, ID card, bank account, tax, company, vehicle and
+medical record numbers, license plates, SWIFT codes and card security codes look like ordinary words
+and numbers, so they match only right after a label in English or one of many other languages, such
+as `Passport No.:` or `"account_number":`, or under a column heading that names them. A word after
+the label that names another field, such as `expiry`, `balance` or `PIN`, stops the match. A label
+that is also an ordinary word, such as `TIN`, needs a colon, an equals sign, a number sign or a
+quote after it, as in `TIN: 123-456-789`. Known sample values, such as the card number
+`4242 4242 4242 4242` and the SSN `123-45-6789`, never match. Numbers written with other digits,
+such as full-width or Arabic-Indic digits, also match.
 
 <Accordions type="multiple">
 <Accordion title="Email addresses">
@@ -93,62 +99,87 @@ Numbers that the Social Security Administration never issues, such as area `000`
 
 Payment cards need a known network prefix and length and a valid Luhn checksum. Cards of 16
 digits from the large networks and American Express cards match with or without spaces. Other
-lengths need a nearby card label. `national_identifiers` does not include SSNs, and
+lengths need a nearby card label. A card security code of 3 or 4 digits matches after a label such
+as `CVV`, `CVC` or `security code`. `national_identifiers` does not include SSNs, and
 `bank_identifiers` does not include payment cards.
 
 </Accordion>
-<Accordion title="IP addresses">
+<Accordion title="IP and MAC addresses">
 
 IPv4 addresses, and IPv6 addresses in full and shortened forms, with a zone if they have one. Four
 numbers that the text marks as something else stay unchanged, such as the version in
 `Chrome/119.0.0.0` or `1.2.3.4-rc1`, a section number, and the `::` of source code.
 
+MAC addresses in the forms `00:1A:2B:3C:4D:5E`, `00-1a-2b-3c-4d-5e` and `001a.2b3c.4d5e`. An address
+needs at least one of the letters A to F, because groups of decimal digits alone are more often a
+time or a serial number. The broadcast address `FF:FF:FF:FF:FF:FF` and longer runs of such groups,
+such as a key fingerprint, stay unchanged.
+
 </Accordion>
 <Accordion title="Bank identifiers">
 
 IBANs, with or without spaces, for every country length, with checksum validation. Nine-digit U.S.
-ABA routing numbers, with a nearby routing label and checksum validation. Account numbers, SWIFT/BIC
-codes and cryptocurrency wallet addresses are not detected.
+ABA routing numbers, with a nearby routing label and checksum validation. Account numbers of 6 to
+18 digits, in groups that a space or hyphen separates, after a label such as `account number`,
+`acct` or `Kontonummer`. SWIFT codes, also called BICs, of 8 or 11 capital letters and digits with a
+valid country code, after a label such as `SWIFT` or `BIC`.
+
+Cryptocurrency addresses match with no label, because each one carries a checksum: Bitcoin,
+Litecoin, Dogecoin, Tron and other addresses in base58, Bitcoin and Litecoin addresses that start
+with `bc1` or `ltc1`, Ethereum addresses, which many other chains also use, and Monero addresses. An
+Ethereum address in one case has no checksum, so `0x` and any 40 hexadecimal digits match.
 
 </Accordion>
 <Accordion title="National, tax and business identifiers">
 
-| Country        | Identifiers                                                             |
-| -------------- | ----------------------------------------------------------------------- |
-| Australia      | Tax File Number (TFN), Business Number (ABN), Company Number (ACN)      |
-| Brazil         | Individual taxpayer number (CPF), business taxpayer number (CNPJ)       |
-| Canada         | Social Insurance Number (SIN)                                           |
-| China          | Resident identity card number                                           |
-| Finland        | Personal identity code (HETU)                                           |
-| Germany        | Tax identification number (Steuer-ID), social security number (RVNR)    |
-| India          | Aadhaar number                                                          |
-| Israel         | National ID number                                                      |
-| Italy          | Fiscal code (codice fiscale), VAT number (partita IVA)                  |
-| Nigeria        | National Identification Number (NIN)                                    |
-| Poland         | PESEL number                                                            |
-| Singapore      | NRIC and FIN numbers                                                    |
-| South Africa   | National ID number                                                      |
-| South Korea    | Resident or foreigner registration number, business registration number |
-| Spain          | DNI and NIE numbers                                                     |
-| Sweden         | Personal identity number (personnummer)                                 |
-| Thailand       | National ID number                                                      |
-| Türkiye        | National identity number (TCKN)                                         |
-| United Kingdom | National Insurance number (NINO)                                        |
-| United States  | Individual Taxpayer Identification Number (ITIN)                        |
+| Country        | Identifiers                                                                                                 |
+| -------------- | ----------------------------------------------------------------------------------------------------------- |
+| Australia      | Tax File Number (TFN), Business Number (ABN), Company Number (ACN)                                          |
+| Brazil         | Individual taxpayer number (CPF), business taxpayer number (CNPJ)                                           |
+| Canada         | Social Insurance Number (SIN)                                                                               |
+| China          | Resident identity card number                                                                               |
+| Finland        | Personal identity code (HETU)                                                                               |
+| Germany        | Tax identification number (Steuer-ID), social security number (RVNR), commercial register number (HRA, HRB) |
+| India          | Aadhaar number, permanent account number (PAN), voter ID (EPIC), GST identification number (GSTIN)          |
+| Israel         | National ID number                                                                                          |
+| Italy          | Fiscal code (codice fiscale), VAT number (partita IVA)                                                      |
+| Nigeria        | National Identification Number (NIN)                                                                        |
+| Poland         | PESEL number                                                                                                |
+| Singapore      | NRIC and FIN numbers, unique entity number (UEN)                                                            |
+| South Africa   | National ID number                                                                                          |
+| South Korea    | Resident or foreigner registration number, business registration number                                     |
+| Spain          | DNI and NIE numbers                                                                                         |
+| Sweden         | Personal identity number (personnummer)                                                                     |
+| Thailand       | National ID number                                                                                          |
+| Türkiye        | National identity number (TCKN)                                                                             |
+| United Kingdom | National Insurance number (NINO), unique taxpayer reference (UTR), driving licence number                   |
+| United States  | Individual Taxpayer Identification Number (ITIN)                                                            |
 
-Passport numbers, driver's license numbers and IDs from other countries are not detected.
+Passport, driver's license, ID card, tax, company registration and vehicle identification numbers
+from any country match after a label, such as `Passport No.:`, `DL#`, `VAT number`, `Company No.` or
+`VIN`. Such a number has 6 to 18 letters and digits, all capitals or all small letters, with at
+least two digits, in groups that a space or hyphen separates. A slash can separate the groups of a
+number with ten digits or more, such as the German tax number `181/815/08155`. National numbers that
+the table leaves out match after their label too, such as `BSN`, `CURP` or
+`numéro de sécurité sociale`.
+
+License plates match after a label such as `License plate` or `Kennzeichen`. A plate has 5 to 10
+letters and digits in one case, with at least one digit, such as `AB12 CDE` or `B-MW 1234`.
 
 </Accordion>
 <Accordion title="Health identifiers">
 
-| Country        | Identifiers                                                               |
-| -------------- | ------------------------------------------------------------------------- |
-| Australia      | Medicare number                                                           |
-| Germany        | Health insurance number (KVNR)                                            |
-| United Kingdom | NHS number                                                                |
-| United States  | National Provider Identifier (NPI), Medicare Beneficiary Identifier (MBI) |
+| Country        | Identifiers                                                                                        |
+| -------------- | -------------------------------------------------------------------------------------------------- |
+| Australia      | Medicare number                                                                                    |
+| Germany        | Health insurance number (KVNR), physician number (LANR), practice number (BSNR)                    |
+| United Kingdom | NHS number                                                                                         |
+| United States  | National Provider Identifier (NPI), Medicare Beneficiary Identifier (MBI), DEA registration number |
 
-Diagnoses, medical notes and patient record numbers are not detected.
+Medical record, patient, member, insurance policy, claim and prescription numbers match after a
+label, such as `MRN`, `Patient ID`, `Member ID` or `Rx #`, when they have 6 to 18 letters and digits
+with at least two digits. The German physician and practice numbers match after `LANR` and `BSNR`.
+Diagnoses and medical notes are not detected.
 
 </Accordion>
 <Accordion title="API keys and secrets">
@@ -555,7 +586,8 @@ redaction data in its record, but redaction may still have run.
 ## What redaction does not detect
 
 - Names, street addresses, places, dates, UUIDs and numbers without a format or label.
-- IDs that no preset lists.
+- Card expiry dates, PINs, bank sort codes, postal codes and coordinates.
+- IDs that no preset lists and no label names.
 
 Before you rely on a rule, test it with typical prompts, including values that must stay unchanged.
 Redaction does not detect prompt injection or harmful content.
