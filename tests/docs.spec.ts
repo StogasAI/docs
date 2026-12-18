@@ -783,6 +783,20 @@ test('forced colors keep an edge on filled controls and mark the current page', 
 	expect((await edge(page.locator('.fd-step').first(), '::before')).border).toBe('1px solid');
 	// A heading's own link is no card, so it takes no box.
 	expect((await edge(page.locator('h2 > a[data-card]').first())).border).toMatch(/^0px/);
+	// The outline's bar marks the sections in view, so their links take no box.
+	const outline = page.locator('#nd-toc');
+	expect((await edge(outline.locator('a[data-active="true"]').first())).outline).toMatch(/none$/);
+	const strokes = await outline.evaluate((element) => {
+		const probe = document.body.appendChild(document.createElement('span'));
+		probe.style.color = 'Highlight';
+		const highlight = getComputedStyle(probe).color;
+		probe.remove();
+		return {
+			bar: getComputedStyle(element.querySelector('path.stroke-fd-primary')!).stroke,
+			highlight
+		};
+	});
+	expect(strokes.bar).toBe(strokes.highlight);
 	// Both sidebar toggles share Fumadocs' button classes, so one stands for both.
 	const toggle = page.getByRole('button', { name: 'Toggle Sidebar' }).first();
 	await toggle.focus();
