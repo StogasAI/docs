@@ -441,20 +441,34 @@ each of deployments A and B:
 }
 ```
 
-`routing.fallbackOrder` replaces the rule above with one order for every failure. With two fallbacks,
-and two credentials on each of deployments A and B:
+`routing.fallbackOrder` replaces the rule above with one order for every failure. With two fallbacks
+and these candidates in routing order:
 
-| `fallbackOrder`        | Calls after each failure                                           |
-| ---------------------- | ------------------------------------------------------------------ |
-| `failure`, the default | What failed decides, as the table above shows                      |
-| `credentials`          | A with credential 1, A with credential 2, then B with credential 1 |
-| `deployments`          | A with credential 1, B with credential 1, then A with credential 2 |
+| Candidate | Deployment      | Provider | Model |
+| --------- | --------------- | -------- | ----- |
+| 1         | A, credential 1 | P        | M     |
+| 2         | A, credential 2 | P        | M     |
+| 3         | B               | P        | N     |
+| 4         | C               | Q        | M     |
+
+| `fallbackOrder`        | Calls after each failure                      |
+| ---------------------- | --------------------------------------------- |
+| `failure`, the default | What failed decides, as the table above shows |
+| `credentials`          | 1, 2, then 3                                  |
+| `deployments`          | 1, 3, then 4                                  |
+| `providers`            | 1, 4, then 2                                  |
+| `models`               | 1, 3, then 2                                  |
 
 - `credentials` always calls the next candidate in routing order. Use it when your accounts of one
   deployment fail for separate reasons, such as separate regions or capacity reservations.
-- `deployments` always makes the failed deployment's other credentials wait until no other deployment
-  is left. Use it when another account of the same deployment rarely helps, such as accounts that
-  share one rate limit.
+- `deployments`, `routes`, `providers`, `models` and `authors` make the other candidates of the
+  failed candidate's deployment, route, provider, model or author wait after any failure, until no
+  candidate of another one is left. Then the rest follow in routing order.
+- Use `deployments` when another account of the same deployment rarely helps, such as accounts that
+  share one rate limit, and `providers` when an outage of a provider reaches all of its deployments.
+  Use `models` or `authors` when a request can use several models, such as a request for a
+  [group](/docs/models#groups), and you want another model to answer before the same model is tried
+  again.
 - The broadest policy that sets it decides: the organization's, then each folder's from the top
   level inward, the key's and the request's. A role, member or credential policy cannot set it, and
   neither can a rule whose condition reads a candidate.
