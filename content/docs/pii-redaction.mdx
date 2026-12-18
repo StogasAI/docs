@@ -221,15 +221,18 @@ to every string in `values`:
 - Terms are plain text: `.` and `*` have no special meaning. Every match becomes `<CUSTOM_PII>`.
 - With `wholeWord` on, the characters next to a match cannot be letters, numbers, combining marks or
   underscores.
-- `ignoreCase` treats ASCII `A`–`Z` and `a`–`z` as equal. Other letters keep their case.
+- `ignoreCase` matches the letters of every script in any case, such as `ß` and `SS`, or the dotted
+  and dotless `i` of Turkish.
 - `fuzzy` also matches one inserted, deleted or changed character, or two swapped neighbors. A fuzzy
   term needs 8–64 printable ASCII characters, a letter, digit or underscore at each end, and
   `wholeWord` on.
-- Text is not normalized. Composed and decomposed Unicode, look-alike characters, percent-encoding
-  and abbreviations count as different text.
+- A term matches every way of writing the same text: composed and decomposed accents, full-width
+  letters and ligatures, invisible characters such as a soft hyphen, any run of white space, curly
+  quotes and dashes, and escapes such as `\u00fc`, `%C3%BC` and `&uuml;`. Letters of two alphabets
+  that only look alike, such as Latin `a` and Cyrillic `а`, stay different, and so do abbreviations.
 
-Each term can be up to 256 bytes. One policy, counting its rules, can have up to 1,000 terms and
-65,536 bytes of term text.
+Each term can be up to 256 bytes as written and once normalized, and needs a visible character. One
+policy, counting its rules, can have up to 1,000 terms and 65,536 bytes of term text.
 
 ## Custom pattern
 
@@ -379,33 +382,38 @@ Done. li@contoso.com has the note.
 - The request, the response and the stream stay as they are. Attachments and log probabilities
   stay allowed.
 - A match that a stricter redaction replaces or restores counts for that redaction only.
-- The [redaction limits](#errors) still apply.
+- A request that needs more than the [work budget](#work-budget) still fails with `413`.
 
 ### A redaction of the response delays the stream
 
 A redaction that replaces in `response` can decide a match only after it has read the text that
-follows, because a value can span two stream events. With `stream: true`:
+follows, because a value can span two stream events. With `stream: true`, text waits only while
+the text after it can still change it:
 
-- The end of each text, up to 512 bytes, waits until more text follows it or the text ends. Text
-  leaves in steps of 128 bytes or more.
-- A [custom pattern](#custom-pattern) whose longest match is over 127 characters makes the wait
-  as long as that match, counted at 4 bytes for each character.
+| Text that waits                                            | Until                                                          |
+| ---------------------------------------------------------- | -------------------------------------------------------------- |
+| The last word                                              | The next character shows that it ended                         |
+| A number with the format and check digits of an identifier | 40 bytes follow it without a word that names it, such as `ssn` |
+| A word such as `password` or `token`                       | Its value ends, or the words after it show that none follows   |
+| A private key block                                        | Its `END` line arrives                                         |
+| The start of a term or a custom pattern match              | The match ends or can no longer happen                         |
+
+- Prose arrives a word or two behind the model. A custom pattern that can match a long span, such
+  as `(?s)BEGIN.*?END`, holds the text from `BEGIN` until `END` arrives.
 - The text is the same as in a response without `stream`. A placeholder arrives whole in one
   delta, so some deltas are empty.
-- Tool call arguments, JSON output and reasoning arrive when their output item or content block
-  ends. On Chat Completions they arrive when the stream ends, with every event after them.
+- The gateway scans a text again each time it grows by more than a 64th, so a long text arrives
+  in steps of up to a 64th of its length. These scans have a [work budget](#work-budget) of their
+  own, and if they use it up, the rest of the text arrives when it ends.
+- Tool call arguments and JSON output arrive when their output item or content block ends. On
+  Chat Completions they arrive when the stream ends, with every event after them.
+- On Chat Completions, reasoning that the provider can sign waits for its signature or the end of
+  the stream.
 
-Three redactions hold every event until the provider's stream ends, and the gateway sends
-[keepalive comments](/docs/streaming) until then:
-
-| Redaction of `response`                                                            | Reason                                         |
-| ---------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `refuse`                                                                           | A refused response gives your client no text.  |
-| The `api_keys_and_secrets` preset                                                  | A secret has no length limit.                  |
-| A custom pattern with `*`, `+` or `{n,}`, or a longest match over 1,023 characters | The wait would be most or all of the response. |
-
-A response that `refuse` matches fails with `redaction_refused`, and the provider's usage is
-charged.
+A redaction that refuses in `response` holds every event until the provider's stream ends, because
+a refused response gives your client no text. The gateway sends [keepalive comments](/docs/streaming)
+until then. A response that `refuse` matches fails with `redaction_refused`, and the provider's
+usage is charged.
 
 Signed or encrypted reasoning, images, audio and log probabilities stay as the provider wrote them.
 A citation's quoted text is redacted, and its character positions stay as the provider wrote them,
@@ -446,12 +454,25 @@ credentials and tool filters, are not scanned, because a changed token or addres
 
 No model reads `user`, `safety_identifier`, `prompt_cache_key`, request labels, or the `metadata`
 of a response that the provider stores. A placeholder there would give all your users one
-identifier. So a value that a redaction matches becomes a hash instead, such as an email address
-used as a user ID:
+identifier, so the gateway leaves out a value that a redaction replaces or restores:
 
-- The same value always gives the same hash in your organization, so the provider can still tell
-  your users apart and prompt caching still works.
-- The hash is keyed with your organization ID, which the provider does not get.
+```json title="Your request"
+{
+	"user": "ana.silva@contoso.com",
+	"safety_identifier": "user-8c1f",
+	"labels": { "owner": "ana.silva@contoso.com", "team": "search" }
+}
+```
+
+```json title="What the provider receives"
+{
+	"safety_identifier": "user-8c1f",
+	"labels": { "team": "search" }
+}
+```
+
+- Send IDs that mean nothing outside your application, so that the provider can tell your users
+  apart and can find the prompt cache of a key.
 - `refuse` fails the request, and the error names the field.
 - The response returns `metadata` as you sent it.
 
@@ -461,8 +482,7 @@ Redaction from every scope that applies to a request adds together. For example,
 detection, a folder's banking detection and a key's custom pattern all run on the same request. A
 child scope cannot turn off a preset, term or pattern that another scope requires.
 
-Every pattern and term list reads the whole text, and one request has one
-[scan budget](#errors). Each one that a scope adds lowers the largest text that a request can send.
+The patterns, terms and matches of every scope share one [work budget](#work-budget) in a request.
 To keep terms and patterns private, [encrypt the plugin
 settings](/docs/customer-encryption#encrypt-plugin-settings).
 
@@ -488,26 +508,27 @@ A request policy can set it when `delegation.requests` permits `input.asciiOnly`
 | `400`  | `attachment_unsupported`    | Redaction or ASCII-only input is on, and an attachment is not text   |
 | `400`  | `input_ascii_required`      | ASCII-only input is on, and the prompt has other characters          |
 | `400`  | `redaction_refused`         | A redaction with `refuse` matched. The message names the placeholder |
-| `413`  | `request_too_large`         | The request exceeded a redaction limit                               |
+| `413`  | `request_too_large`         | Redaction needs more than its [work budget](#work-budget)            |
 | `503`  | `gateway_capacity_exceeded` | The gateway cannot load the redaction policy now                     |
-
-The redaction limits for one request, and for one response, are:
-
-| Limit                  | Maximum                                                      |
-| ---------------------- | ------------------------------------------------------------ |
-| Matches in one text    | One for every 8 bytes of the text, or 65,536 if that is more |
-| Replacements           | 1,048,576                                                    |
-| Levels of JSON nesting | 128                                                          |
-| Scan work              | One shared budget for every pattern, term and preset         |
-
-Complex patterns, short terms that match very often, and long text use more of the budget, so a
-valid rule can still exceed it. The gateway accepts such a rule when you save it, because the cost
-depends on the text of each request. To fix a `413`, narrow the pattern or term, or send less text.
-Retry a `503` with backoff.
 
 These errors happen before the provider receives the request, and they are not charged. The one
 exception is a [response that a redaction refuses](#a-redaction-of-the-response-delays-the-stream).
 The gateway never sends a request without its required redaction.
+
+### Work budget
+
+Each request has one budget for the work of all its patterns, terms and matches, and each response
+has its own. The budget grows with the text, so each of these fits it, whatever the length and the
+language of the text:
+
+- In every policy that applies, a list of terms and a pattern that starts with fixed text, such as
+  `EMP-[0-9]{6}`.
+- A term that matches every second character.
+
+A pattern such as `a.*z|a` can exceed it, because each match reads the rest of the text. So can
+several patterns that start with a repetition, such as `\w+-\d+`, on a text of more than a million
+characters. The gateway accepts such a pattern when you save it, because its cost depends on the text.
+To fix a `413`, start the pattern with fixed text, bound its repetitions, or send less text.
 
 ## Check results
 
