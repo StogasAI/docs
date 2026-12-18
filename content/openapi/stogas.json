@@ -1111,7 +1111,7 @@
 											"maxLength": 43,
 											"pattern": "^[A-Za-z0-9_-]{43}$"
 										},
-										"description": "Encryption keys by label, as unpadded base64url. Send the keys of encrypted exports and redactions to check them too. The gateway never stores or logs them."
+										"description": "Encryption keys by label, as unpadded base64url. Send the keys of encrypted plugins to check them too. The gateway never stores or logs them."
 									}
 								}
 							}
@@ -1171,7 +1171,8 @@
 													"plugin": {
 														"enum": [
 															"export",
-															"redaction"
+															"redaction",
+															"screening"
 														],
 														"description": "The encrypted plugin that was not checked."
 													}
@@ -1217,19 +1218,19 @@
 				}
 			}
 		},
-		"/v1/policies/test-export": {
+		"/v1/policies/test-plugins": {
 			"post": {
-				"operationId": "testPolicyExport",
-				"summary": "Send test export records",
+				"operationId": "testPolicyPlugins",
+				"summary": "Test exports and screening",
 				"tags": [
 					"Policies"
 				],
 				"security": [
 					{
-						"exportTestGrant": []
+						"pluginTestGrant": []
 					}
 				],
-				"description": "Sends a test record to each [export](/docs/export#test-a-destination) destination of one policy, saved or not, and returns what each destination answered. Send the grant from `POST /api/{orgId}/policies/export-test-grant` in place of an API key.",
+				"description": "Sends a test record to each [export](/docs/export#test-a-destination) destination of one policy, saved or not, asks each [screening](/docs/screening#test-a-service) service about a test request, and returns what each one answered. Send the grant from `POST /api/{orgId}/policies/plugin-test-grant` in place of an API key.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -1243,7 +1244,7 @@
 								"properties": {
 									"policy": {
 										"type": "object",
-										"description": "The policy, as you save it. Only its export settings and those of its rules are used."
+										"description": "The policy, as you save it. Only its export and screening settings and those of its rules are used."
 									},
 									"encryption_keys": {
 										"type": "object",
@@ -1257,7 +1258,7 @@
 											"maxLength": 43,
 											"pattern": "^[A-Za-z0-9_-]{43}$"
 										},
-										"description": "Encryption keys by label, as unpadded base64url. Send the keys of encrypted exports to test their destinations too. The gateway never stores or logs them."
+										"description": "Encryption keys by label, as unpadded base64url. Send the keys of encrypted exports and screening to test them too. The gateway never stores or logs them."
 									}
 								}
 							}
@@ -1266,73 +1267,103 @@
 				},
 				"responses": {
 					"200": {
-						"description": "What each destination answered.",
+						"description": "What each destination and service answered.",
 						"content": {
 							"application/json": {
 								"schema": {
 									"type": "object",
 									"required": [
-										"destinations",
+										"results",
 										"untested"
 									],
 									"properties": {
-										"destinations": {
+										"results": {
 											"type": "array",
 											"items": {
 												"type": "object",
 												"additionalProperties": false,
 												"required": [
+													"plugin",
 													"index"
 												],
 												"properties": {
+													"plugin": {
+														"enum": [
+															"export",
+															"screening"
+														],
+														"description": "The plugin that lists the destination or the service."
+													},
 													"rule": {
 														"type": "string",
 														"pattern": "^[a-z][a-z0-9_-]{0,47}$",
-														"description": "The rule that lists the destination, when the policy's own settings do not."
+														"description": "The rule that holds the plugin, when the policy's own settings do not."
 													},
 													"index": {
 														"type": "integer",
 														"minimum": 0,
-														"description": "The destination's place in its `destinations` array."
+														"description": "Its place in the `destinations` or `services` array."
 													},
 													"status": {
 														"type": "integer",
 														"minimum": 100,
 														"maximum": 599,
-														"description": "The HTTP status that the destination answered."
+														"description": "The HTTP status that it answered."
 													},
 													"error": {
 														"type": "string",
-														"description": "Why the destination gave no status: `dns` for a host that did not resolve, `address` for one whose address is not public, `tls` for a failed TLS handshake, `timeout` for no answer within 10 seconds, and `connection` for any other failure. Read a value that you do not know as `connection`."
+														"description": "Why it gave no status: `dns` for a host that did not resolve, `address` for one whose address is not public, `tls` for a failed TLS handshake, `timeout` for no answer in time, which is 10 seconds for a destination and `timeoutSeconds` for a service, `credentials` for an AWS role that AWS refused, and `connection` for any other failure. Read a value that you do not know as `connection`."
+													},
+													"allowed": {
+														"type": "boolean",
+														"description": "Whether the service allowed the test request. A service whose answer does not decide has none, and neither does a destination."
 													}
 												}
 											},
-											"description": "Each destination in the policy's order: the policy's own, then each rule's by rule name."
+											"description": "Each destination and service in the policy's order: the policy's own, then each rule's by rule name."
 										},
 										"untested": {
 											"type": "array",
 											"items": {
 												"type": "object",
 												"additionalProperties": false,
+												"required": [
+													"plugin"
+												],
 												"properties": {
+													"plugin": {
+														"enum": [
+															"export",
+															"screening"
+														],
+														"description": "The encrypted plugin."
+													},
 													"rule": {
 														"type": "string",
 														"pattern": "^[a-z][a-z0-9_-]{0,47}$",
-														"description": "The rule whose export is encrypted, when the policy's own is not."
+														"description": "The rule that holds the plugin, when the policy's own settings do not."
 													}
 												}
 											},
-											"description": "Each export whose encrypted settings no sent key opens."
+											"description": "Each plugin whose encrypted settings no sent key opens."
 										}
 									}
 								},
 								"example": {
-									"destinations": [
+									"results": [
 										{
+											"plugin": "export",
 											"index": 0,
 											"status": 200
 										},
 										{
+											"plugin": "screening",
+											"index": 0,
+											"status": 200,
+											"allowed": true
+										},
+										{
+											"plugin": "export",
 											"rule": "eu",
 											"index": 0,
 											"error": "timeout"
@@ -1340,6 +1371,7 @@
 									],
 									"untested": [
 										{
+											"plugin": "screening",
 											"rule": "audit"
 										}
 									]
@@ -1541,11 +1573,11 @@
 				"bearerFormat": "Policy check grant",
 				"description": "Send the grant from `POST /api/{orgId}/policies/check-grant` as `Authorization: Bearer <grant>`. For five minutes, it lets you check policies for that organization."
 			},
-			"exportTestGrant": {
+			"pluginTestGrant": {
 				"type": "http",
 				"scheme": "bearer",
-				"bearerFormat": "Export test grant",
-				"description": "Send the grant from `POST /api/{orgId}/policies/export-test-grant` as `Authorization: Bearer <grant>`. For five minutes, it lets you send test export records for that organization."
+				"bearerFormat": "Plugin test grant",
+				"description": "Send the grant from `POST /api/{orgId}/policies/plugin-test-grant` as `Authorization: Bearer <grant>`. For five minutes, it lets you test the exports and the screening of policies for that organization."
 			}
 		},
 		"parameters": {
@@ -9156,6 +9188,521 @@
 										"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
 									}
 								]
+							},
+							"screening": {
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"services": {
+												"anyOf": [
+													{
+														"maxItems": 8,
+														"type": "array",
+														"items": {
+															"anyOf": [
+																{
+																	"type": "object",
+																	"properties": {
+																		"url": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"maxLength": 2048,
+																					"format": "uri",
+																					"description": "Complete URL of the service. No path is appended."
+																				},
+																				{
+																					"type": "object",
+																					"properties": {
+																						"encrypted": {
+																							"type": "object",
+																							"properties": {
+																								"version": {
+																									"type": "number",
+																									"const": 1
+																								},
+																								"keyId": {
+																									"type": "string",
+																									"pattern": "^[0-9a-f]{64}$"
+																								},
+																								"salt": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																								},
+																								"nonce": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{16}$"
+																								},
+																								"blob": {
+																									"type": "string",
+																									"minLength": 22,
+																									"maxLength": 349547,
+																									"pattern": "^[A-Za-z0-9_-]+$"
+																								}
+																							},
+																							"required": [
+																								"version",
+																								"keyId",
+																								"salt",
+																								"nonce",
+																								"blob"
+																							],
+																							"additionalProperties": false
+																						}
+																					},
+																					"required": [
+																						"encrypted"
+																					],
+																					"additionalProperties": false,
+																					"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																				}
+																			]
+																		},
+																		"headers": {
+																			"description": "Headers that authenticate the gateway to the service. Encrypt the service to keep them private when saved.",
+																			"type": "object",
+																			"propertyNames": {
+																				"type": "string",
+																				"pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"
+																			},
+																			"additionalProperties": {
+																				"type": "string",
+																				"pattern": "^[^\\x00-\\x08\\x0a-\\x1f\\x7f]*$"
+																			}
+																		},
+																		"signingSecret": {
+																			"description": "Signs each question as the Standard Webhooks specification says, so that the service can check that it came from a gateway and is unchanged: `whsec_` and the Base64 of 24 to 64 random bytes. Each question then carries `webhook-id`, `webhook-timestamp` and `webhook-signature` headers.",
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"maxLength": 94
+																				},
+																				{
+																					"type": "object",
+																					"properties": {
+																						"encrypted": {
+																							"type": "object",
+																							"properties": {
+																								"version": {
+																									"type": "number",
+																									"const": 1
+																								},
+																								"keyId": {
+																									"type": "string",
+																									"pattern": "^[0-9a-f]{64}$"
+																								},
+																								"salt": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																								},
+																								"nonce": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{16}$"
+																								},
+																								"blob": {
+																									"type": "string",
+																									"minLength": 22,
+																									"maxLength": 349547,
+																									"pattern": "^[A-Za-z0-9_-]+$"
+																								}
+																							},
+																							"required": [
+																								"version",
+																								"keyId",
+																								"salt",
+																								"nonce",
+																								"blob"
+																							],
+																							"additionalProperties": false
+																						}
+																					},
+																					"required": [
+																						"encrypted"
+																					],
+																					"additionalProperties": false,
+																					"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																				}
+																			]
+																		},
+																		"previousSigningSecret": {
+																			"description": "The secret that `signingSecret` replaces. Each question also carries a signature with it, so a service that still checks the old secret accepts the question while you change the secret. Remove it once the service checks the new one.",
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"maxLength": 94
+																				},
+																				{
+																					"type": "object",
+																					"properties": {
+																						"encrypted": {
+																							"type": "object",
+																							"properties": {
+																								"version": {
+																									"type": "number",
+																									"const": 1
+																								},
+																								"keyId": {
+																									"type": "string",
+																									"pattern": "^[0-9a-f]{64}$"
+																								},
+																								"salt": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																								},
+																								"nonce": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{16}$"
+																								},
+																								"blob": {
+																									"type": "string",
+																									"minLength": 22,
+																									"maxLength": 349547,
+																									"pattern": "^[A-Za-z0-9_-]+$"
+																								}
+																							},
+																							"required": [
+																								"version",
+																								"keyId",
+																								"salt",
+																								"nonce",
+																								"blob"
+																							],
+																							"additionalProperties": false
+																						}
+																					},
+																					"required": [
+																						"encrypted"
+																					],
+																					"additionalProperties": false,
+																					"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																				}
+																			]
+																		},
+																		"content": {
+																			"description": "What the service gets of the request. `all` is the whole request with its files. `text` has the media type, size and hash of each inline file in its place. `none` is only what the request record states, such as the key, the member and the model. Defaults to `all`.",
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"enum": [
+																						"all",
+																						"text",
+																						"none"
+																					]
+																				},
+																				{
+																					"type": "object",
+																					"properties": {
+																						"encrypted": {
+																							"type": "object",
+																							"properties": {
+																								"version": {
+																									"type": "number",
+																									"const": 1
+																								},
+																								"keyId": {
+																									"type": "string",
+																									"pattern": "^[0-9a-f]{64}$"
+																								},
+																								"salt": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																								},
+																								"nonce": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{16}$"
+																								},
+																								"blob": {
+																									"type": "string",
+																									"minLength": 22,
+																									"maxLength": 349547,
+																									"pattern": "^[A-Za-z0-9_-]+$"
+																								}
+																							},
+																							"required": [
+																								"version",
+																								"keyId",
+																								"salt",
+																								"nonce",
+																								"blob"
+																							],
+																							"additionalProperties": false
+																						}
+																					},
+																					"required": [
+																						"encrypted"
+																					],
+																					"additionalProperties": false,
+																					"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																				}
+																			]
+																		},
+																		"timeoutSeconds": {
+																			"description": "How long a request waits for the answer of the service, from connecting to the end of the answer. Defaults to 5.",
+																			"anyOf": [
+																				{
+																					"type": "integer",
+																					"minimum": 1,
+																					"maximum": 30
+																				},
+																				{
+																					"type": "object",
+																					"properties": {
+																						"encrypted": {
+																							"type": "object",
+																							"properties": {
+																								"version": {
+																									"type": "number",
+																									"const": 1
+																								},
+																								"keyId": {
+																									"type": "string",
+																									"pattern": "^[0-9a-f]{64}$"
+																								},
+																								"salt": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																								},
+																								"nonce": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{16}$"
+																								},
+																								"blob": {
+																									"type": "string",
+																									"minLength": 22,
+																									"maxLength": 349547,
+																									"pattern": "^[A-Za-z0-9_-]+$"
+																								}
+																							},
+																							"required": [
+																								"version",
+																								"keyId",
+																								"salt",
+																								"nonce",
+																								"blob"
+																							],
+																							"additionalProperties": false
+																						}
+																					},
+																					"required": [
+																						"encrypted"
+																					],
+																					"additionalProperties": false,
+																					"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																				}
+																			]
+																		},
+																		"onFailure": {
+																			"description": "What happens to a request when the service gives no answer in time, or one that is neither yes nor no. `refuse` refuses the request, and `allow` lets it go on unchecked. Defaults to `refuse`. A service that says no always refuses the request.",
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"enum": [
+																						"refuse",
+																						"allow"
+																					]
+																				},
+																				{
+																					"type": "object",
+																					"properties": {
+																						"encrypted": {
+																							"type": "object",
+																							"properties": {
+																								"version": {
+																									"type": "number",
+																									"const": 1
+																								},
+																								"keyId": {
+																									"type": "string",
+																									"pattern": "^[0-9a-f]{64}$"
+																								},
+																								"salt": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																								},
+																								"nonce": {
+																									"type": "string",
+																									"pattern": "^[A-Za-z0-9_-]{16}$"
+																								},
+																								"blob": {
+																									"type": "string",
+																									"minLength": 22,
+																									"maxLength": 349547,
+																									"pattern": "^[A-Za-z0-9_-]+$"
+																								}
+																							},
+																							"required": [
+																								"version",
+																								"keyId",
+																								"salt",
+																								"nonce",
+																								"blob"
+																							],
+																							"additionalProperties": false
+																						}
+																					},
+																					"required": [
+																						"encrypted"
+																					],
+																					"additionalProperties": false,
+																					"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																				}
+																			]
+																		}
+																	},
+																	"required": [
+																		"url"
+																	],
+																	"additionalProperties": false
+																},
+																{
+																	"type": "object",
+																	"properties": {
+																		"encrypted": {
+																			"type": "object",
+																			"properties": {
+																				"version": {
+																					"type": "number",
+																					"const": 1
+																				},
+																				"keyId": {
+																					"type": "string",
+																					"pattern": "^[0-9a-f]{64}$"
+																				},
+																				"salt": {
+																					"type": "string",
+																					"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																				},
+																				"nonce": {
+																					"type": "string",
+																					"pattern": "^[A-Za-z0-9_-]{16}$"
+																				},
+																				"blob": {
+																					"type": "string",
+																					"minLength": 22,
+																					"maxLength": 349547,
+																					"pattern": "^[A-Za-z0-9_-]+$"
+																				}
+																			},
+																			"required": [
+																				"version",
+																				"keyId",
+																				"salt",
+																				"nonce",
+																				"blob"
+																			],
+																			"additionalProperties": false
+																		}
+																	},
+																	"required": [
+																		"encrypted"
+																	],
+																	"additionalProperties": false,
+																	"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																}
+															]
+														}
+													},
+													{
+														"type": "object",
+														"properties": {
+															"encrypted": {
+																"type": "object",
+																"properties": {
+																	"version": {
+																		"type": "number",
+																		"const": 1
+																	},
+																	"keyId": {
+																		"type": "string",
+																		"pattern": "^[0-9a-f]{64}$"
+																	},
+																	"salt": {
+																		"type": "string",
+																		"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																	},
+																	"nonce": {
+																		"type": "string",
+																		"pattern": "^[A-Za-z0-9_-]{16}$"
+																	},
+																	"blob": {
+																		"type": "string",
+																		"minLength": 22,
+																		"maxLength": 349547,
+																		"pattern": "^[A-Za-z0-9_-]+$"
+																	}
+																},
+																"required": [
+																	"version",
+																	"keyId",
+																	"salt",
+																	"nonce",
+																	"blob"
+																],
+																"additionalProperties": false
+															}
+														},
+														"required": [
+															"encrypted"
+														],
+														"additionalProperties": false,
+														"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+													}
+												],
+												"description": "Services that decide whether a request may go to its provider. The gateway asks all of them at once before each request starts, and every service must allow it. The services of every policy apply, and services that differ in any setting are separate checks. One policy, counting its rules, holds at most eight services. An empty array adds none and replaces plugin defaults."
+											}
+										},
+										"required": [
+											"services"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"encrypted": {
+												"type": "object",
+												"properties": {
+													"version": {
+														"type": "number",
+														"const": 1
+													},
+													"keyId": {
+														"type": "string",
+														"pattern": "^[0-9a-f]{64}$"
+													},
+													"salt": {
+														"type": "string",
+														"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+													},
+													"nonce": {
+														"type": "string",
+														"pattern": "^[A-Za-z0-9_-]{16}$"
+													},
+													"blob": {
+														"type": "string",
+														"minLength": 22,
+														"maxLength": 349547,
+														"pattern": "^[A-Za-z0-9_-]+$"
+													}
+												},
+												"required": [
+													"version",
+													"keyId",
+													"salt",
+													"nonce",
+													"blob"
+												],
+												"additionalProperties": false
+											}
+										},
+										"required": [
+											"encrypted"
+										],
+										"additionalProperties": false,
+										"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+									}
+								]
 							}
 						},
 						"additionalProperties": false,
@@ -12146,6 +12693,521 @@
 													},
 													"additionalProperties": false,
 													"description": "An empty object adds no redaction and replaces redaction defaults. Required redaction from other policies still applies."
+												},
+												{
+													"type": "object",
+													"properties": {
+														"encrypted": {
+															"type": "object",
+															"properties": {
+																"version": {
+																	"type": "number",
+																	"const": 1
+																},
+																"keyId": {
+																	"type": "string",
+																	"pattern": "^[0-9a-f]{64}$"
+																},
+																"salt": {
+																	"type": "string",
+																	"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																},
+																"nonce": {
+																	"type": "string",
+																	"pattern": "^[A-Za-z0-9_-]{16}$"
+																},
+																"blob": {
+																	"type": "string",
+																	"minLength": 22,
+																	"maxLength": 349547,
+																	"pattern": "^[A-Za-z0-9_-]+$"
+																}
+															},
+															"required": [
+																"version",
+																"keyId",
+																"salt",
+																"nonce",
+																"blob"
+															],
+															"additionalProperties": false
+														}
+													},
+													"required": [
+														"encrypted"
+													],
+													"additionalProperties": false,
+													"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+												}
+											]
+										},
+										"screening": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"services": {
+															"anyOf": [
+																{
+																	"maxItems": 8,
+																	"type": "array",
+																	"items": {
+																		"anyOf": [
+																			{
+																				"type": "object",
+																				"properties": {
+																					"url": {
+																						"anyOf": [
+																							{
+																								"type": "string",
+																								"maxLength": 2048,
+																								"format": "uri",
+																								"description": "Complete URL of the service. No path is appended."
+																							},
+																							{
+																								"type": "object",
+																								"properties": {
+																									"encrypted": {
+																										"type": "object",
+																										"properties": {
+																											"version": {
+																												"type": "number",
+																												"const": 1
+																											},
+																											"keyId": {
+																												"type": "string",
+																												"pattern": "^[0-9a-f]{64}$"
+																											},
+																											"salt": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																											},
+																											"nonce": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{16}$"
+																											},
+																											"blob": {
+																												"type": "string",
+																												"minLength": 22,
+																												"maxLength": 349547,
+																												"pattern": "^[A-Za-z0-9_-]+$"
+																											}
+																										},
+																										"required": [
+																											"version",
+																											"keyId",
+																											"salt",
+																											"nonce",
+																											"blob"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"encrypted"
+																								],
+																								"additionalProperties": false,
+																								"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																							}
+																						]
+																					},
+																					"headers": {
+																						"description": "Headers that authenticate the gateway to the service. Encrypt the service to keep them private when saved.",
+																						"type": "object",
+																						"propertyNames": {
+																							"type": "string",
+																							"pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"
+																						},
+																						"additionalProperties": {
+																							"type": "string",
+																							"pattern": "^[^\\x00-\\x08\\x0a-\\x1f\\x7f]*$"
+																						}
+																					},
+																					"signingSecret": {
+																						"description": "Signs each question as the Standard Webhooks specification says, so that the service can check that it came from a gateway and is unchanged: `whsec_` and the Base64 of 24 to 64 random bytes. Each question then carries `webhook-id`, `webhook-timestamp` and `webhook-signature` headers.",
+																						"anyOf": [
+																							{
+																								"type": "string",
+																								"maxLength": 94
+																							},
+																							{
+																								"type": "object",
+																								"properties": {
+																									"encrypted": {
+																										"type": "object",
+																										"properties": {
+																											"version": {
+																												"type": "number",
+																												"const": 1
+																											},
+																											"keyId": {
+																												"type": "string",
+																												"pattern": "^[0-9a-f]{64}$"
+																											},
+																											"salt": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																											},
+																											"nonce": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{16}$"
+																											},
+																											"blob": {
+																												"type": "string",
+																												"minLength": 22,
+																												"maxLength": 349547,
+																												"pattern": "^[A-Za-z0-9_-]+$"
+																											}
+																										},
+																										"required": [
+																											"version",
+																											"keyId",
+																											"salt",
+																											"nonce",
+																											"blob"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"encrypted"
+																								],
+																								"additionalProperties": false,
+																								"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																							}
+																						]
+																					},
+																					"previousSigningSecret": {
+																						"description": "The secret that `signingSecret` replaces. Each question also carries a signature with it, so a service that still checks the old secret accepts the question while you change the secret. Remove it once the service checks the new one.",
+																						"anyOf": [
+																							{
+																								"type": "string",
+																								"maxLength": 94
+																							},
+																							{
+																								"type": "object",
+																								"properties": {
+																									"encrypted": {
+																										"type": "object",
+																										"properties": {
+																											"version": {
+																												"type": "number",
+																												"const": 1
+																											},
+																											"keyId": {
+																												"type": "string",
+																												"pattern": "^[0-9a-f]{64}$"
+																											},
+																											"salt": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																											},
+																											"nonce": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{16}$"
+																											},
+																											"blob": {
+																												"type": "string",
+																												"minLength": 22,
+																												"maxLength": 349547,
+																												"pattern": "^[A-Za-z0-9_-]+$"
+																											}
+																										},
+																										"required": [
+																											"version",
+																											"keyId",
+																											"salt",
+																											"nonce",
+																											"blob"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"encrypted"
+																								],
+																								"additionalProperties": false,
+																								"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																							}
+																						]
+																					},
+																					"content": {
+																						"description": "What the service gets of the request. `all` is the whole request with its files. `text` has the media type, size and hash of each inline file in its place. `none` is only what the request record states, such as the key, the member and the model. Defaults to `all`.",
+																						"anyOf": [
+																							{
+																								"type": "string",
+																								"enum": [
+																									"all",
+																									"text",
+																									"none"
+																								]
+																							},
+																							{
+																								"type": "object",
+																								"properties": {
+																									"encrypted": {
+																										"type": "object",
+																										"properties": {
+																											"version": {
+																												"type": "number",
+																												"const": 1
+																											},
+																											"keyId": {
+																												"type": "string",
+																												"pattern": "^[0-9a-f]{64}$"
+																											},
+																											"salt": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																											},
+																											"nonce": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{16}$"
+																											},
+																											"blob": {
+																												"type": "string",
+																												"minLength": 22,
+																												"maxLength": 349547,
+																												"pattern": "^[A-Za-z0-9_-]+$"
+																											}
+																										},
+																										"required": [
+																											"version",
+																											"keyId",
+																											"salt",
+																											"nonce",
+																											"blob"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"encrypted"
+																								],
+																								"additionalProperties": false,
+																								"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																							}
+																						]
+																					},
+																					"timeoutSeconds": {
+																						"description": "How long a request waits for the answer of the service, from connecting to the end of the answer. Defaults to 5.",
+																						"anyOf": [
+																							{
+																								"type": "integer",
+																								"minimum": 1,
+																								"maximum": 30
+																							},
+																							{
+																								"type": "object",
+																								"properties": {
+																									"encrypted": {
+																										"type": "object",
+																										"properties": {
+																											"version": {
+																												"type": "number",
+																												"const": 1
+																											},
+																											"keyId": {
+																												"type": "string",
+																												"pattern": "^[0-9a-f]{64}$"
+																											},
+																											"salt": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																											},
+																											"nonce": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{16}$"
+																											},
+																											"blob": {
+																												"type": "string",
+																												"minLength": 22,
+																												"maxLength": 349547,
+																												"pattern": "^[A-Za-z0-9_-]+$"
+																											}
+																										},
+																										"required": [
+																											"version",
+																											"keyId",
+																											"salt",
+																											"nonce",
+																											"blob"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"encrypted"
+																								],
+																								"additionalProperties": false,
+																								"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																							}
+																						]
+																					},
+																					"onFailure": {
+																						"description": "What happens to a request when the service gives no answer in time, or one that is neither yes nor no. `refuse` refuses the request, and `allow` lets it go on unchecked. Defaults to `refuse`. A service that says no always refuses the request.",
+																						"anyOf": [
+																							{
+																								"type": "string",
+																								"enum": [
+																									"refuse",
+																									"allow"
+																								]
+																							},
+																							{
+																								"type": "object",
+																								"properties": {
+																									"encrypted": {
+																										"type": "object",
+																										"properties": {
+																											"version": {
+																												"type": "number",
+																												"const": 1
+																											},
+																											"keyId": {
+																												"type": "string",
+																												"pattern": "^[0-9a-f]{64}$"
+																											},
+																											"salt": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																											},
+																											"nonce": {
+																												"type": "string",
+																												"pattern": "^[A-Za-z0-9_-]{16}$"
+																											},
+																											"blob": {
+																												"type": "string",
+																												"minLength": 22,
+																												"maxLength": 349547,
+																												"pattern": "^[A-Za-z0-9_-]+$"
+																											}
+																										},
+																										"required": [
+																											"version",
+																											"keyId",
+																											"salt",
+																											"nonce",
+																											"blob"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"encrypted"
+																								],
+																								"additionalProperties": false,
+																								"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																							}
+																						]
+																					}
+																				},
+																				"required": [
+																					"url"
+																				],
+																				"additionalProperties": false
+																			},
+																			{
+																				"type": "object",
+																				"properties": {
+																					"encrypted": {
+																						"type": "object",
+																						"properties": {
+																							"version": {
+																								"type": "number",
+																								"const": 1
+																							},
+																							"keyId": {
+																								"type": "string",
+																								"pattern": "^[0-9a-f]{64}$"
+																							},
+																							"salt": {
+																								"type": "string",
+																								"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																							},
+																							"nonce": {
+																								"type": "string",
+																								"pattern": "^[A-Za-z0-9_-]{16}$"
+																							},
+																							"blob": {
+																								"type": "string",
+																								"minLength": 22,
+																								"maxLength": 349547,
+																								"pattern": "^[A-Za-z0-9_-]+$"
+																							}
+																						},
+																						"required": [
+																							"version",
+																							"keyId",
+																							"salt",
+																							"nonce",
+																							"blob"
+																						],
+																						"additionalProperties": false
+																					}
+																				},
+																				"required": [
+																					"encrypted"
+																				],
+																				"additionalProperties": false,
+																				"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																			}
+																		]
+																	}
+																},
+																{
+																	"type": "object",
+																	"properties": {
+																		"encrypted": {
+																			"type": "object",
+																			"properties": {
+																				"version": {
+																					"type": "number",
+																					"const": 1
+																				},
+																				"keyId": {
+																					"type": "string",
+																					"pattern": "^[0-9a-f]{64}$"
+																				},
+																				"salt": {
+																					"type": "string",
+																					"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																				},
+																				"nonce": {
+																					"type": "string",
+																					"pattern": "^[A-Za-z0-9_-]{16}$"
+																				},
+																				"blob": {
+																					"type": "string",
+																					"minLength": 22,
+																					"maxLength": 349547,
+																					"pattern": "^[A-Za-z0-9_-]+$"
+																				}
+																			},
+																			"required": [
+																				"version",
+																				"keyId",
+																				"salt",
+																				"nonce",
+																				"blob"
+																			],
+																			"additionalProperties": false
+																		}
+																	},
+																	"required": [
+																		"encrypted"
+																	],
+																	"additionalProperties": false,
+																	"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																}
+															],
+															"description": "Services that decide whether a request may go to its provider. The gateway asks all of them at once before each request starts, and every service must allow it. The services of every policy apply, and services that differ in any setting are separate checks. One policy, counting its rules, holds at most eight services. An empty array adds none and replaces plugin defaults."
+														}
+													},
+													"required": [
+														"services"
+													],
+													"additionalProperties": false
 												},
 												{
 													"type": "object",

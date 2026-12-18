@@ -12,6 +12,9 @@ const sections = {
 	exportDestination:
 		policy.properties.plugins.properties.export.anyOf[0]!.properties.destinations!.anyOf[0]!.items!
 			.anyOf[0]!,
+	screeningService:
+		policy.properties.plugins.properties.screening.anyOf[0]!.properties.services!.anyOf[0]!.items!
+			.anyOf[0]!,
 	limit: policy.properties.limits.additionalProperties,
 	limitPeriod: policy.properties.limits.additionalProperties.properties.per,
 	accessPeriod: policy.properties.access.properties.schedule.properties.allow.items,
@@ -29,6 +32,7 @@ export const policySectionNames: Record<PolicySection, string> = {
 	input: 'input',
 	timeouts: 'timeouts',
 	exportDestination: 'plugins.export.destinations[]',
+	screeningService: 'plugins.screening.services[]',
 	limit: 'limits.<name>',
 	limitPeriod: 'limits.<name>.per',
 	accessPeriod: 'access.schedule.allow[] and access.schedule.deny[]',
@@ -64,7 +68,7 @@ const documentFields = {
 	},
 	plugins: {
 		description:
-			'Extract or redact request text, export request JSON to your own webhook, and pad traffic.',
+			'Extract or redact request text, ask your own service about each request, export request JSON to your own webhook, and pad traffic.',
 		href: '/docs/policies#plugins'
 	},
 	delegation: {

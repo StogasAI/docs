@@ -8,7 +8,8 @@ const topics = [
 	'/docs/policies',
 	...navigation.pages.map((slug) => `/docs/policies/${slug}`),
 	'/docs/pii-redaction',
-	'/docs/export'
+	'/docs/export',
+	'/docs/screening'
 ];
 
 for (const width of [390, 1440]) {
@@ -86,6 +87,10 @@ test('policy topics retain complete field exports and working links to their own
 		'/docs/export': [
 			schema.properties.plugins.properties.export.anyOf[0]!.properties.destinations!.anyOf[0]!
 				.items!.anyOf[0]!
+		],
+		'/docs/screening': [
+			schema.properties.plugins.properties.screening.anyOf[0]!.properties.services!.anyOf[0]!.items!
+				.anyOf[0]!
 		]
 	};
 	const links = new Set<string>();

@@ -1,4 +1,4 @@
-// Each value inside an export or redaction plugin also takes an encrypted envelope, the last form
+// Each value inside a plugin that a key can encrypt also takes an encrypted envelope, the last form
 // of its anyOf, which Customer encryption documents. The reference shows only the settings.
 export function withoutEnvelopes(schema: unknown): unknown {
 	if (Array.isArray(schema)) return schema.map(withoutEnvelopes);

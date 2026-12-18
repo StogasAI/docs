@@ -1,0 +1,201 @@
+---
+title: Screening
+description: Ask your own service whether each request may go to a model, before a provider receives it.
+icon: ShieldQuestionMark
+---
+
+The `screening` plugin asks a service of yours about each request before a provider receives it. The
+service answers yes or no, and a no refuses the request. Use it for a check that a policy cannot
+express, such as your own classifier, a data loss prevention tool or a list of approved projects.
+
+## Add a service
+
+Add a service to a [policy](/docs/policies/editing):
+
+```jsonc title="policy.json"
+{
+	"plugins": {
+		"screening": {
+			"services": [
+				{
+					"url": "https://screening.contoso.com/check", // The full URL. No path is added.
+					"headers": { "Authorization": "Bearer YOUR_SERVICE_TOKEN" }, // Optional.
+					"content": "text", // Optional. Leaves out the contents of files.
+					"timeoutSeconds": 3 // Optional. 5 by default.
+				}
+			]
+		}
+	}
+}
+```
+
+<PolicyFields section="screeningService" />
+
+- The URL must use HTTPS and reach a public address.
+- Headers go only to your service. To keep them private,
+  [encrypt the service](/docs/customer-encryption#encrypt-plugin-settings).
+
+## Answer a question
+
+The gateway posts each question as JSON:
+
+```json title="Question"
+{
+	"schema_version": 1,
+	"type": "request.screening",
+	"request_id": "01a14a2c-7ee1-7ad7-bbf6-4d3c4c79bfad",
+	"organization_id": "019cadd2-42e0-7534-9c4f-8b78b86a3daf",
+	"api_key_id": "019e275c-0e88-7b1d-bcdb-39ba5923457e",
+	"member_id": "019cadd2-3ef8-7bb7-bbb5-1290cb42edc8",
+	"model": "gpt-5.6-sol",
+	"metadata": { "team": "legal" },
+	"request": {
+		"messages": [{ "role": "user", "content": "Summarize the Falcon contract." }]
+	}
+}
+```
+
+Your service answers with one object:
+
+```json title="Answer"
+{ "allowed": false, "reason": "Project Falcon needs the approved workspace." }
+```
+
+| Answer                                                                                                    | What happens to the request                                   |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `{"allowed": true}` with a `2xx` status                                                                   | It goes on, if every other service allows it too.             |
+| `{"allowed": false}` with any status                                                                      | It is [refused](#what-your-client-receives), with the reason. |
+| Anything else: no answer in time, an error status, a redirect, another body, or a body larger than 64 KiB | [`onFailure`](#when-a-service-does-not-answer) decides.       |
+
+This service refuses requests that name a project:
+
+```ts title="service.ts"
+export default {
+	async fetch(request: Request) {
+		if (request.headers.get('authorization') !== `Bearer ${process.env.SERVICE_TOKEN}`)
+			return new Response(null, { status: 401 });
+		const question = await request.json();
+		return Response.json(
+			JSON.stringify(question.request).includes('Falcon')
+				? { allowed: false, reason: 'Project Falcon needs the approved workspace.' }
+				: { allowed: true }
+		);
+	}
+};
+```
+
+## What the service gets
+
+A question has the [request record](/docs/request-records) fields that are known before a provider
+answers, under the same names: `request_id`, `created_at`, `organization_id`, `api_key_id`,
+`member_folder_id`, `member_id`, `authentication`, `workload_identity_id`, `interface`, `stream`,
+`session_id`, `trace_id`, `metadata`, `app_title`, `app_url`, `agent_id`, `parent_agent_id`,
+`agent_name`, `transport`, `key_exchange` and `client_country`. `model` is the catalog ID of the model
+that the request goes to.
+
+`content` sets what else the question holds:
+
+| `content`          | `request`                                                                                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `all`, the default | The whole request with its inline files. Your service must accept bodies up to the [request limit](/docs/reference/security#limits). |
+| `text`             | The request with the media type, size and SHA-256 of each inline file in its place, as in an [export](/docs/export#record-format).   |
+| `none`             | No `request`. Use it for a service that decides by key, member, model or metadata.                                                   |
+
+- The service gets the request as the provider would: after [redaction](/docs/pii-redaction) and
+  [text extraction](/docs/text-extraction).
+- A [Messages](/docs/reference/provider-behavior#messages) request is in the Responses format.
+- The credentials of [remote MCP servers](/docs/model-tools#remote-mcp-servers) read `"[omitted]"`,
+  as in an export.
+
+## When the gateway asks
+
+- The gateway asks once a request has passed its other policies, its limits and the balance check,
+  and before the provider gets anything. A request that those refuse asks nothing.
+- It asks all services at once, and the first no ends the request. The request waits for its
+  slowest service, so a service adds its time to the time to first token.
+- A retry, and a fallback to the same model, keep the answer. A fallback to another model asks
+  again.
+- A [policy check](/docs/policies/editing#check-a-policy-before-saving), a
+  [routing simulation](/docs/policies/editing#simulate-routing) and a
+  [dry run](/docs/reference/provider-behavior#see-what-the-provider-receives) ask no service.
+
+## When a service does not answer
+
+`"onFailure": "refuse"`, the default, refuses each request that a service does not answer. With
+`"onFailure": "allow"`, such a request goes on unchecked.
+
+<Callout type="warn">
+	With `"onFailure": "allow"`, a caller who can make your service fail or time out, for example with
+	a very large request, can send unchecked requests. Use it only for checks that requests may skip.
+</Callout>
+
+To find the requests that passed unchecked, filter [Analytics](/docs/analytics#filters) with
+`unanswered_screenings>0`.
+
+## What your client receives
+
+```json title="400 Bad Request"
+{
+	"error": {
+		"message": "A screening service refused this request: Project Falcon needs the approved workspace.",
+		"type": "invalid_request_error",
+		"code": "screening_refused"
+	}
+}
+```
+
+| Status | Code                    | Cause                                                                                 |
+| ------ | ----------------------- | ------------------------------------------------------------------------------------- |
+| `400`  | `screening_refused`     | A service said no. The message ends with its reason, if it gave one.                  |
+| `503`  | `screening_unavailable` | A service did not answer, and its `onFailure` refuses. The request can be sent again. |
+
+- A refused request reaches no provider and costs nothing. It counts toward
+  [`requests` limits](/docs/policies/limits#requests), so they bound how often a key can make the
+  gateway call your service.
+- The reason goes to the caller on one line of up to 500 bytes, and request records do not keep it.
+
+## Check who asks
+
+With a `signingSecret`, each question is signed as
+[export signs a record](/docs/export#sign-records), and the same code checks it. `webhook-id` names
+the question, because one request can ask twice. `previousSigningSecret` changes the secret without
+a gap.
+
+## Test a service
+
+```console
+stogas policy test-plugins key <key-id>
+```
+
+A test asks each service about a short request with `"test": true` and the model `stogas-test`, and
+passes when the service allows or refuses it. The policy editor tests the draft, and the CLI tests
+the saved policy or a file. [Test a destination](/docs/export#test-a-destination) has the options
+and the limits, which exports share.
+
+## In the request record
+
+```json title="Request record"
+{
+	"plugins": {
+		"screening": { "asked": 2, "unanswered": 0, "duration_us": 84210 }
+	}
+}
+```
+
+`asked` counts the questions, `unanswered` those without a yes or a no, and `duration_us` is how long
+the request waited for the answers. Gateway duration in Analytics leaves this wait out.
+
+## How policies combine
+
+- The services of every policy that applies to a request add together, and all of them must allow
+  the request. One policy, counting its rules, can have up to eight.
+- Services with the same settings are asked once. Services that differ in any setting are separate
+  checks.
+- An empty `services` array replaces [default services](/docs/policies/rules#defaults), but it cannot
+  remove a service that another scope requires.
+- Only the organization policy of a new organization can add services. To let other policies add
+  them, change its [delegation](/docs/policies/delegation).
+- A permitted [request policy](/docs/policies/request-policies) can add a service for one request.
+  The permission is `plugins.screening`.
+- The services of a credential's policy see only the requests that go to that credential. When one
+  refuses, the request tries the next credential or deployment.
