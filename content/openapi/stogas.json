@@ -3086,13 +3086,20 @@
 							"string",
 							"object"
 						],
-						"description": "`auto`, `none`, `required`, or one named function."
+						"description": "`auto`, `none`, `required`, or one named function or custom tool."
 					},
 					"tools": {
 						"type": "array",
-						"description": "Function tools. See [Tools](/docs/model-tools).",
+						"description": "Function and custom tools. See [Tools](/docs/model-tools).",
 						"items": {
-							"$ref": "#/components/schemas/ChatFunctionTool"
+							"oneOf": [
+								{
+									"$ref": "#/components/schemas/ChatFunctionTool"
+								},
+								{
+									"$ref": "#/components/schemas/ChatCustomTool"
+								}
+							]
 						}
 					},
 					"top_logprobs": {
@@ -3477,6 +3484,16 @@
 				]
 			},
 			"ChatToolCall": {
+				"oneOf": [
+					{
+						"$ref": "#/components/schemas/ChatFunctionToolCall"
+					},
+					{
+						"$ref": "#/components/schemas/ChatCustomToolCall"
+					}
+				]
+			},
+			"ChatFunctionToolCall": {
 				"type": "object",
 				"additionalProperties": false,
 				"required": [
@@ -3513,6 +3530,48 @@
 							"arguments": {
 								"type": "string",
 								"description": "A string that encodes a JSON object."
+							}
+						}
+					}
+				}
+			},
+			"ChatCustomToolCall": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": [
+					"id",
+					"type",
+					"custom"
+				],
+				"properties": {
+					"index": {
+						"type": "integer",
+						"minimum": 0,
+						"description": "The call's position in a reply. You can send it back, and no provider receives it."
+					},
+					"id": {
+						"type": "string"
+					},
+					"type": {
+						"type": "string",
+						"enum": [
+							"custom"
+						]
+					},
+					"custom": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": [
+							"name",
+							"input"
+						],
+						"properties": {
+							"name": {
+								"type": "string"
+							},
+							"input": {
+								"type": "string",
+								"description": "The text that the model wrote for the tool."
 							}
 						}
 					}
@@ -3556,6 +3615,94 @@
 					},
 					"cache_control": {
 						"$ref": "#/components/schemas/AnthropicCacheControl"
+					}
+				}
+			},
+			"ChatCustomTool": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": [
+					"type",
+					"custom"
+				],
+				"properties": {
+					"type": {
+						"type": "string",
+						"enum": [
+							"custom"
+						]
+					},
+					"custom": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": [
+							"name"
+						],
+						"properties": {
+							"name": {
+								"type": "string",
+								"pattern": "^[A-Za-z0-9_-]{1,64}$"
+							},
+							"description": {
+								"type": "string"
+							},
+							"format": {
+								"description": "Free-form text, the default, or text that a grammar limits.",
+								"oneOf": [
+									{
+										"type": "object",
+										"additionalProperties": false,
+										"required": [
+											"type"
+										],
+										"properties": {
+											"type": {
+												"type": "string",
+												"enum": [
+													"text"
+												]
+											}
+										}
+									},
+									{
+										"type": "object",
+										"additionalProperties": false,
+										"required": [
+											"type",
+											"grammar"
+										],
+										"properties": {
+											"type": {
+												"type": "string",
+												"enum": [
+													"grammar"
+												]
+											},
+											"grammar": {
+												"type": "object",
+												"additionalProperties": false,
+												"required": [
+													"definition",
+													"syntax"
+												],
+												"properties": {
+													"definition": {
+														"type": "string"
+													},
+													"syntax": {
+														"type": "string",
+														"enum": [
+															"lark",
+															"regex"
+														]
+													}
+												}
+											}
+										}
+									}
+								]
+							}
+						}
 					}
 				}
 			},

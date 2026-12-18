@@ -7,7 +7,7 @@ icon: Wrench
 A request can give the model three kinds of tools:
 
 - **Your tools** run in your application. `function` tools work on both endpoints and every
-  provider. `custom` tools take free-form text input and work on Responses[^custom]. Some models
+  provider. [`custom` tools](#take-free-form-input) take text that a grammar can limit. Some models
   also know a shell tool, a file editing tool and a computer tool of their provider[^provider-tools].
   You pay only for tokens.
 - **Hosted tools**, such as web search, run at the provider during the request. They can have a
@@ -91,11 +91,11 @@ text, image and file parts ([Files in tool results](/docs/input-files#files-in-t
 Request records link each call to the request that sends its result by the
 [call ID](/docs/request-records#tool-calls), so analytics shows how long your app took.
 
-`tool_choice` accepts `auto`, `none`, `required` or a named function, which the model calls exactly
-once. Some models cannot be forced to call a tool[^forced], and a request with `required` or a
-named function leaves their deployments out. On some deployments the model can still call a tool
-under `none`, or write a call into its text, most often after an earlier call. A request with tools
-and `none` goes only to deployments whose `capabilities.toolChoiceNone` is true.
+`tool_choice` accepts `auto`, `none`, `required` or a named function or custom tool, which the
+model calls exactly once. Some models cannot be forced to call a tool[^forced], and a request with
+`required` or a named tool leaves their deployments out. On some deployments the model can still
+call a tool under `none`, or write a call into its text, most often after an earlier call. A
+request with tools and `none` goes only to deployments whose `capabilities.toolChoiceNone` is true.
 
 `parallel_tool_calls: false` returns at most one tool call per turn on every deployment. Some
 models write several calls anyway, and you then get the first call and pay for the tokens of all of
@@ -104,6 +104,35 @@ them.
 On Responses, an `additional_tools` input item can also declare tools, as Codex does for some
 models. Its `tools` count as tools of the request on every provider, and a later declaration of a
 tool replaces the earlier one.
+
+## Take free-form input
+
+A `custom` tool gets text in place of JSON arguments. A grammar, in Lark or as a regular
+expression[^grammar], limits what the model can write:
+
+```jsonc title="Chat Completions"
+"tools": [
+	{
+		"type": "custom",
+		"custom": {
+			"name": "dial",
+			"description": "Dials a phone number.",
+			"format": {
+				"type": "grammar",
+				"grammar": { "syntax": "regex", "definition": "^[0-9]{3}-[0-9]{4}$" }
+			}
+		}
+	}
+]
+```
+
+The call has `"type": "custom"` and the text in `custom.input`, and you send the result in a `tool`
+message, as for a function. On Responses, the tool holds `name`, `description` and `format`
+itself, with `syntax` and `definition` in `format`. The call is a `custom_tool_call` item, which you
+answer with a `custom_tool_call_output` item.
+
+A request with custom tools, or with a custom tool call in its conversation, goes only to
+deployments whose `capabilities.customTools` is true. Their models keep the text to the grammar.
 
 ## Group tools in namespaces
 
@@ -597,7 +626,9 @@ These tools return `400` before the gateway calls a provider:
 - Computer tools[^computer]
 - Provider memory
 
-[^custom]: On OpenAI models, at [OpenAI](/docs/providers/openai#tools) and [Azure](/docs/providers/azure).
+[^grammar]:
+    [OpenAI's guide](https://developers.openai.com/api/docs/guides/function-calling) lists the Lark
+    features that a grammar can use and how complex it can be.
 
 [^provider-tools]:
     [OpenAI's `shell` and `apply_patch`](/docs/providers/openai#shell-and-apply_patch) and
