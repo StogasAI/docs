@@ -145,9 +145,11 @@ OpenAI rate limited the first call, so the gateway called Azure:
 	"node_id": "amber-falcon-69f9fdca1fa162f4d0ec706c70b3729d77cff726031f28d8c0b8a3586d50aeae",
 	"performance": {
 		"total_ms": 1975,
+		"gateway_us": 29840,
 		"rate_limit_wait_ms": 0,
-		"first_output_ms": 702,
-		"ttft_ms": 702
+		"ttfc_ms": 702,
+		"ttft_ms": 702,
+		"ttfat_ms": 702
 	},
 	"usage": {
 		"upstream_cost_usd": "0.022952",
@@ -666,7 +668,7 @@ The [example](#example) record has this timeline:
   14 ms  The OpenAI call starts.               provider_attempts[0].start_ms
  110 ms  OpenAI answers 429.
  118 ms  The Azure call starts.                provider_attempts[1].start_ms
- 702 ms  The first token arrives.              first_output_ms, ttft_ms
+ 702 ms  The first token arrives.              ttfc_ms, ttft_ms, ttfat_ms
 1958 ms  The Azure call ends.                  provider_attempts[1].start_ms + latency_ms
 1975 ms  The gateway writes the record.        total_ms
 ```
@@ -674,23 +676,26 @@ The [example](#example) record has this timeline:
 Provider time runs from the start of the first call to the end of the last, here 1958 - 14 =
 1944 ms. It includes the waits between calls, upstream connection setup and, for streams, response
 backpressure. `rate_limit_wait_ms` is how long the
-[platform request limit](/docs/policies/limits#requests) held the request before its first call, and
-`plugins.screening.duration_us` is how long [screening services](/docs/screening) held it.
-The rest of the time is gateway preparation and response processing, which analytics shows as
-gateway duration.
+[platform request limit](/docs/policies/limits#requests) held the request before its first call.
 
-Only streams record these two fields. A response that is not streamed arrives whole when its call
-ends, so both are `null`. Its wait is `total_ms`.
+`gateway_us` is the gateway's own processing time before the first call and after the last, in
+microseconds. It leaves out the rate limit wait and the time of [plugins](/docs/policies#plugins),
+which each plugin records in its own `plugins` entry, such as `plugins.redaction.duration_us`.
+Analytics shows it as gateway duration.
 
-| Field             | Time when                                                                                                               |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `first_output_ms` | The provider's first output reached the gateway.                                                                        |
-| `ttft_ms`         | The gateway passed the first generated output on to your client: text, reasoning, an image or the start of a tool call. |
+Only streams record these three fields. A response that is not streamed arrives whole when its call
+ends, so they are `null`. Its wait is `total_ms`.
 
-Output that the model did not generate, such as a citation, can come before `ttft_ms`. A policy that
+| Field      | Time when                                                                                                         |
+| ---------- | ----------------------------------------------------------------------------------------------------------------- |
+| `ttfc_ms`  | The first chunk of output reached the gateway, including output that you can't read, such as encrypted reasoning. |
+| `ttft_ms`  | Your client got the first token of reasoning text or of the answer.                                               |
+| `ttfat_ms` | Your client got the first token of the answer: text, a refusal, an image or the start of a tool call.             |
+
+A model that doesn't show its reasoning sends its first token with its answer, so its `ttft_ms` and
+`ttfat_ms` are equal and include the time it reasoned. Compare models by `ttfat_ms`. A policy that
 [redacts responses](/docs/pii-redaction#a-redaction-of-the-response-delays-the-stream) delays the
-stream, so `ttft_ms` then comes later, and near the end of the call when the redaction holds every
-event.
+stream, so both then come later, and near the end of the call when the redaction holds every event.
 
 ### Tool calls
 
@@ -729,6 +734,8 @@ sent its result.
 ## Plugin metrics
 
 - An entry is missing when the plugin recorded nothing, for example when no scan ran.
+- A plugin's time is its total for the request, also when it ran before each of several provider
+  calls.
 - Plugin times overlap the request timeline. Do not add them to `total_ms`.
 
 ## Grouped rejections
@@ -798,9 +805,11 @@ For example, 99 matching credit rejections in one minute produce five single rec
 	"node_id": "amber-falcon-69f9fdca1fa162f4d0ec706c70b3729d77cff726031f28d8c0b8a3586d50aeae",
 	"performance": {
 		"total_ms": 0,
+		"gateway_us": 410,
 		"rate_limit_wait_ms": 0,
-		"first_output_ms": null,
-		"ttft_ms": null
+		"ttfc_ms": null,
+		"ttft_ms": null,
+		"ttfat_ms": null
 	},
 	"usage": {
 		"upstream_cost_usd": "0",
@@ -819,8 +828,6 @@ For example, 99 matching credit rejections in one minute produce five single rec
 - [Export](/docs/export) sends these same records, the grouped one when the minute ends.
 - A grouped record keeps the first request ID and the first and last times. The other request IDs
   that it counts have no record of their own.
-- When an organization has more than 32 groups in one minute, its later groups get only the shared
-  record.
 - Every key's first group in a minute is recorded. When a key is refused for many different errors
   or request shapes in the same minute, some of its later groups can go unrecorded.
 - A grouped record has no model or catalog IDs, so it counts toward key and organization totals but

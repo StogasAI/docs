@@ -5707,13 +5707,19 @@
 								"maximum": 4294967295,
 								"description": "The full request on the gateway."
 							},
+							"gateway_us": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 4294967295,
+								"description": "The gateway's own processing time, in microseconds: the time before the first provider call and after the last one until the response was ready, without `rate_limit_wait_ms` and the time that [plugins](/docs/request-records#plugin-metrics) took there."
+							},
 							"rate_limit_wait_ms": {
 								"description": "How long the request waited before its first provider call, or in all without one, because the organization was over its [platform rate](/docs/policies/limits#requests).",
 								"type": "integer",
 								"minimum": 0,
 								"maximum": 4294967295
 							},
-							"first_output_ms": {
+							"ttfc_ms": {
 								"anyOf": [
 									{
 										"type": "integer",
@@ -5724,7 +5730,7 @@
 										"type": "null"
 									}
 								],
-								"description": "When the provider's first valid output of a stream reached the gateway, including output other than generated content, such as citations. `null` for requests that are not streamed."
+								"description": "Time to first chunk: when the provider's first output of a stream reached the gateway, including output that the model did not write for the client, such as a citation or encrypted reasoning. `null` for requests that are not streamed."
 							},
 							"ttft_ms": {
 								"anyOf": [
@@ -5737,14 +5743,29 @@
 										"type": "null"
 									}
 								],
-								"description": "When the gateway passed the first generated output of a stream on to the client: text, reasoning, an image or the start of a tool call. `null` for requests that are not streamed."
+								"description": "Time to first token: when the gateway passed the first reasoning or answer of a stream on to the client. `null` for requests that are not streamed, and for a stream without either."
+							},
+							"ttfat_ms": {
+								"anyOf": [
+									{
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 4294967295
+									},
+									{
+										"type": "null"
+									}
+								],
+								"description": "Time to first answer token: when the gateway passed the first answer of a stream on to the client: text, a refusal, an image or the start of a tool call. `null` for requests that are not streamed, and for a stream without an answer."
 							}
 						},
 						"required": [
 							"total_ms",
+							"gateway_us",
 							"rate_limit_wait_ms",
-							"first_output_ms",
-							"ttft_ms"
+							"ttfc_ms",
+							"ttft_ms",
+							"ttfat_ms"
 						],
 						"description": "The request record's [times](/docs/request-records#timing)."
 					},
@@ -8466,8 +8487,7 @@
 									}
 								},
 								"additionalProperties": false,
-								"minProperties": 1,
-								"description": "Hide sizes and timing that an observer of the network reads from encrypted traffic. Each part that any policy turns on applies."
+								"description": "Hide sizes and timing that an observer of the network reads from encrypted traffic. Each part that any policy turns on applies, and an empty object pads nothing."
 							},
 							"promptCaching": {
 								"type": "string",
@@ -12018,8 +12038,7 @@
 												}
 											},
 											"additionalProperties": false,
-											"minProperties": 1,
-											"description": "Hide sizes and timing that an observer of the network reads from encrypted traffic. Each part that any policy turns on applies."
+											"description": "Hide sizes and timing that an observer of the network reads from encrypted traffic. Each part that any policy turns on applies, and an empty object pads nothing."
 										},
 										"promptCaching": {
 											"type": "string",

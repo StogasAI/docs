@@ -43,6 +43,10 @@ Add a destination to a [policy](/docs/policies/editing):
   rules, can have up to eight. Destinations that differ only in `content`, `sample` and `sampleBy`
   get one record. They get it if any of them would, and it has bodies if one of them that would get
   it sends bodies.
+- A [rule](/docs/policies/rules#conditional-rules) that reads deployment or provider fields adds its
+  destinations only for the deployments that it matches. They get the record of every request that
+  called one of those deployments, also when a
+  [fallback](/docs/policies/routing#the-candidate-that-a-fallback-calls) answered the request.
 - An empty `destinations` array replaces
   [default export destinations](/docs/policies/rules#defaults), but it cannot
   remove a destination that another scope requires.
@@ -260,7 +264,7 @@ receiver reads. `sample`, `content` and the [delivery rules](#delivery) work as 
 | `gen_ai.response.id`, `gen_ai.response.finish_reasons`                                                                  | The provider's response ID and finish reason.                                                                                                                                                                  |
 | `gen_ai.conversation.id`                                                                                                | Your [session ID](/docs/request-records#sessions), if the request sent one.                                                                                                                                    |
 | `gen_ai.request.*`                                                                                                      | The sampling settings, output token limit, seed and stream flag that the request set, and under 0.1 the `reasoning.level` that the provider got.                                                               |
-| `gen_ai.response.time_to_first_chunk`                                                                                   | The [`ttft_ms`](/docs/request-records#timing) of a stream, in seconds.                                                                                                                                         |
+| `gen_ai.response.time_to_first_chunk`                                                                                   | The [`ttfc_ms`](/docs/request-records#timing) of a stream, in seconds.                                                                                                                                         |
 | `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`                                                               | All input tokens, including cached ones, and all output tokens, including reasoning.                                                                                                                           |
 | `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.cache_write.input_tokens`, `gen_ai.usage.reasoning.output_tokens` | The cached, cache write and reasoning tokens among them, if there are any. Under 1.41, cache writes are `gen_ai.usage.cache_creation.input_tokens`.                                                            |
 | `gen_ai.usage.cost`                                                                                                     | The `upstream_cost_usd` of the request as a number, which is the provider cost at catalog rates, also for BYOK. The conventions define no cost attribute, and trace tools read this one.                       |
@@ -346,8 +350,8 @@ request with AWS Signature Version 4, which Amazon S3 and the object stores with
 | `{date}`       | The day when the request started, in UTC, such as `2027-01-31`. |
 | `{hour}`       | The hour when the request started, in UTC, from `00` to `23`.   |
 
-- Placeholders work only in the path, and in any destination. With `"format": "ndjson"`, an object
-  holds the records of one batch and has the values of the first.
+- Placeholders work only in the path, and in any destination. An object holds one record, also
+  with a `format`.
 - `roleArn` names an IAM role that trusts your organization, so the destination holds no secret.
   Create the role as for an [AWS credential](/docs/providers/aws#create-a-credential), with a
   policy that allows `s3:PutObject` on the bucket. `region` must then be a commercial AWS Region.
@@ -434,7 +438,7 @@ records on its own, so a slow receiver does not delay the others.
 
 With a `format`, the records that finish within 200 milliseconds of the first share one request of
 up to 1 MB, as one trace or one line each, and a larger record goes alone. Such a request has the
-`Idempotency-Key` of its first record.
+`Idempotency-Key` of its first record. A URL that names the record gets each record alone.
 
 | Rule        | Behavior                                                                                                                        |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
