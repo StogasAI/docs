@@ -10,7 +10,8 @@ Settings at the top level of a policy apply to every request. Put settings in a 
 | Rule            | Field                  | Settings apply                                              |
 | --------------- | ---------------------- | ----------------------------------------------------------- |
 | Conditional     | `when`                 | Only to requests and deployments that match a condition     |
-| With exclusions | `exclude`              | To every key except the ones that the rule lists            |
+| For some keys   | `include`              | Only to the keys that the rule names                        |
+| With exceptions | `exclude`              | To every key except the ones that the rule names            |
 | Default         | `"mode": "default"`    | Only when no other policy requires the same kind of setting |
 | Report-only     | `"mode": "reportOnly"` | Never. The request record names the rule instead            |
 
@@ -70,45 +71,52 @@ gateway tries the others.
 - Limits in a rule count only the requests that the rule matches. See
   [Conditional limits](/docs/policies/limits#conditional-limits).
 
-## Exclusions
+## Rules for some folders, members or keys
 
 ```json title="Organization policy"
 {
 	"rules": {
-		"redact_email": {
-			"exclude": {
-				"keys": ["0195ef30-7b1a-7000-8000-000000000001"],
-				"folders": ["0195ef30-7b1a-7000-8000-000000000002"]
-			},
-			"plugins": { "redaction": { "presets": ["email_address"] } }
+		"research_budget": {
+			"include": { "folders": ["0195ef30-7b1a-7000-8000-000000000002"] },
+			"exclude": { "keys": ["0195ef30-7b1a-7000-8000-000000000001"] },
+			"limits": { "monthly": { "usd": "5000", "per": { "count": 1, "unit": "month" } } }
 		}
 	}
 }
 ```
 
-Every key in the organization redacts email addresses, except the listed key and the keys in the
-listed folder. `exclude` lists resources by ID, and a key skips the whole rule when a list names
-the key, one of its folders or its owner:
+The keys in the listed folder share $5,000 a month, except the listed key. Both lists name
+resources by ID, and a list names a key when it holds the key, one of the key's folders or the
+key's owner:
 
-| List      | Keys that skip the rule                              | Policies that can use it                      |
+- `include` applies the rule only to the keys that it names.
+- `exclude` skips the rule for the keys that it names, also when `include` names them too.
+
+| List      | Keys that it names                                   | Policies that can use it                      |
 | --------- | ---------------------------------------------------- | --------------------------------------------- |
 | `folders` | Every key in the folder and in the folders inside it | Organization, and the folder that contains it |
 | `members` | The member keys that the member owns                 | Organization and folder                       |
 | `keys`    | The key                                              | Organization, and each of the key's folders   |
 
+- `include` sets a rule for one team from above. A team's managers can edit their folder's own
+  policy and remove what it holds, but not a rule in a policy above it.
 - A skipped rule requires nothing for the key, so [defaults](#defaults) of the same kind apply to
   it again.
-- Limits in the rule do not count the key's requests. When you remove the exclusion, the limits
-  count only the key's later requests. Changing the lists keeps the limits' usage.
+- Limits in the rule do not count the requests of a key that skips it. When a key stops skipping
+  the rule, its limits count only the key's later requests. Changing the lists keeps the limits'
+  usage.
 - Only the members who can edit the policy can change its lists. Role, member, credential, key and
-  request policies cannot use `exclude`, so no key can exempt itself.
-- Everyone who can create a key in a listed folder can create a key that skips the rule.
+  request policies cannot use `include` or `exclude`, so no key can choose its own rules.
+- Everyone who can create a key in a folder that `exclude` lists can create a key that skips the
+  rule.
 - An ID that you add must name an existing resource under the policy. A list keeps the ID of a
-  resource that is deleted later, and that ID matches nothing.
-- A rule can have both `when` and `exclude`. A rule that sets `routing.sort` or
-  `routing.affinity` cannot have `exclude`.
-- In a key's `effectiveConfig`, a rule that the key skips has `skipped`, which names the listed
-  resource. It leaves out the lists themselves.
+  resource that is deleted later, and that ID matches nothing. A resource can be in one list only.
+- A rule can have `when`, `include` and `exclude` together. A rule that sets `routing.sort` or
+  `routing.affinity` cannot have either list.
+- A key's `effectiveConfig` leaves out the lists and every rule whose `include` names none of the
+  key's resources. A rule that the key's `exclude` skips has `skipped`, which names the listed
+  resource.
+- The policy's own editor names no key, so it shows every rule and the usage of its limits.
 
 ## Defaults
 
