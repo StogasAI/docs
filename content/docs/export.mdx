@@ -243,7 +243,7 @@ receiver reads. `sample`, `content` and the [delivery rules](#delivery) work as 
 | Attribute                                                                                                               | Value                                                                                                                                                                                                          |
 | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gen_ai.operation.name`                                                                                                 | `chat`, for every interface.                                                                                                                                                                                   |
-| `gen_ai.provider.name`                                                                                                  | The provider that answered. A rejected request has none.                                                                                                                                                       |
+| `gen_ai.provider.name`                                                                                                  | The provider that answered, or the provider of the deployment that a request was for if no provider received it.                                                                                               |
 | `gen_ai.request.model`, `gen_ai.response.model`                                                                         | The model, as the response names it, and the model that the provider reported.                                                                                                                                 |
 | `gen_ai.response.id`, `gen_ai.response.finish_reasons`                                                                  | The provider's response ID and finish reason.                                                                                                                                                                  |
 | `gen_ai.conversation.id`                                                                                                | Your [session ID](/docs/request-records#sessions), if the request sent one.                                                                                                                                    |
@@ -258,8 +258,10 @@ receiver reads. `sample`, `content` and the [delivery rules](#delivery) work as 
 - A streamed response times its [tool calls](/docs/request-records#tool-calls). Each span runs
   from when the stream added the call until it marked the call done, or until the response ended.
 - If the request has a [`traceparent` header](/docs/request-records#traces), the spans join that
-  trace, and the request span is a child of your span. Otherwise the trace and span IDs come from
-  the request ID, so a retry repeats them.
+  trace with your `tracestate`, and the request span is a child of your span. Otherwise the trace
+  and span IDs come from the request ID, so a retry repeats them.
+- The destination's `sample` decides which requests it gets. A `traceparent` whose `sampled` flag is
+  off does not keep a request out, and every span is marked sampled.
 - In messages, an inline file is a `blob` part with its `mime_type`, `size` and `sha256` and no
   content. A tool that the provider ran, such as web search, is a `server_tool_call` part with the
   item's own fields. A part or an item that the conventions have no type for stays as it was sent.
@@ -418,19 +420,20 @@ that starts with `stogas-gateway/`, and `Content-Type: application/json` unless 
 `format`. A URL that
 [names the record](#store-records-in-an-object-store) gets a `PUT`. Any `2xx` response acknowledges
 it. The gateway ignores the response body and does not follow redirects. Each destination receives
-records on its own, so a slow receiver does not delay the others.
+records on its own, so a slow receiver does not delay the others, also on a host that it shares.
 
 With a `format`, the records that finish within 200 milliseconds of the first share one request of
 up to 1 MB, as one trace or one line each, and a larger record goes alone. Such a request has the
 `Idempotency-Key` of its first record. A URL that names the record gets each record alone.
 
-| Rule        | Behavior                                                                                                                        |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Retry       | One retry after a connection failure or `429`, `502`, `503` or `504`, and after a `500` for a `PUT`. Other responses are final. |
-| Retry delay | `Retry-After` if present. Otherwise about five seconds, randomized.                                                             |
-| Time limits | Ten seconds each to connect, finish TLS, and receive response headers after the upload.                                         |
-| Lifetime    | One minute from capture, including the retry. A longer `Retry-After` ends delivery.                                             |
-| Shutdown    | A gateway that shuts down has five seconds to finish deliveries in progress.                                                    |
+| Rule        | Behavior                                                                                                                                                                           |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Retry       | Retries after a connection failure or `408`, `429`, `502`, `503` or `504`, and after a `500` for a `PUT`. Other responses are final, and so is a certificate that fails to verify. |
+| Retry delay | Five seconds, then 1.5 times longer for each retry up to 30 seconds, each randomized by half in either direction. A longer `Retry-After` replaces it.                              |
+| Time limits | Ten seconds each to connect, finish TLS, receive response headers after the upload, and read the response.                                                                         |
+| Lifetime    | One minute from capture, including retries. A `Retry-After` past it ends delivery.                                                                                                 |
+| Concurrency | Each gateway sends a destination up to 128 requests at a time, and the others wait for their turn.                                                                                 |
+| Shutdown    | A gateway that shuts down has five seconds to finish deliveries in progress.                                                                                                       |
 
 A retry can send a record that your receiver already accepted, so ignore duplicate
 `Idempotency-Key` values, or for traces, spans that you already have. A `PUT` replaces its object.
