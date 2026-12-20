@@ -139,7 +139,7 @@ secret and its tokens at once.
 While SCIM is connected:
 
 - A person joins through your provider only when it sent an active user whose `userName` or
-  primary email is the address that the person signs in with.
+  work or primary email is the address that the person signs in with.
 - When the provider deactivates or deletes a user, the member who signs in as that person is
   removed, as when an admin [removes a member](/docs/members#remove-access). [Activity](/docs/activity) names
   **Identity provider** as the actor. The last member who can manage roles stays.
@@ -153,21 +153,22 @@ identity provider or saving another issuer disconnects SCIM too.
 
 ### SCIM limits
 
-| Limit            | Value                                                                                                       |
-| ---------------- | ----------------------------------------------------------------------------------------------------------- |
-| Resources        | Users and groups                                                                                            |
-| User attributes  | `userName`, `externalId`, `name.givenName`, `name.familyName`, `displayName`, the primary email, `active`   |
-| Group attributes | `displayName`, `externalId`, `members`                                                                      |
-| Filters          | Users by `userName eq`, `externalId eq` or `emails.value eq`. Groups by `displayName eq` or `externalId eq` |
-| Changes          | `POST`, `PUT`, `PATCH` with `add`, `replace` and `remove`, `DELETE`                                         |
-| Users            | 50,000 for each organization                                                                                |
-| Groups           | 1,000 for each organization, with unique names regardless of case                                           |
-| Groups of a user | 100                                                                                                         |
-| Group users      | `GET /Groups` leaves out `members`. `GET /Groups/<group-id>` returns them unless you exclude them.          |
-| Page size        | 100 by default, 200 at most                                                                                 |
-| Request body     | 64 KiB, and 8 MiB for a group                                                                               |
-| Over a limit     | `400` for a limit on users or groups, and `413` for a request body                                          |
-| Not supported    | Bulk requests, sorting, ETags, password changes                                                             |
+| Limit            | Value                                                                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Resources        | Users and groups                                                                                                                                                                            |
+| User attributes  | `userName`, `externalId`, `name.givenName`, `name.familyName`, `displayName`, the work or primary email, `active`                                                                           |
+| Group attributes | `displayName`, `externalId`, `members`                                                                                                                                                      |
+| Filters          | `eq` comparisons joined by `and`: users by `userName`, `externalId`, `emails.value` or `active`, groups by `displayName` or `externalId`. A comparison of another attribute matches nothing |
+| Changes          | `POST`, `PUT`, `PATCH` with `add`, `replace` and `remove`, `DELETE`                                                                                                                         |
+| Users            | 50,000 for each organization. At the limit, a new user deletes the inactive user that changed longest ago                                                                                   |
+| Groups           | 1,000 for each organization, with unique names regardless of case                                                                                                                           |
+| Groups of a user | 100                                                                                                                                                                                         |
+| Group users      | `GET /Groups` leaves out `members`. `GET /Groups/<group-id>` returns them unless you exclude them. `PATCH` on a group answers `204` without a body                                          |
+| Page size        | 100 by default, 200 at most                                                                                                                                                                 |
+| Request body     | 64 KiB, and 8 MiB for a group. A group request over 64 KiB can get `429` with `Retry-After` while another one runs, and gets `408` if its body takes over 30 seconds to arrive              |
+| Requests         | 1,200 a minute from each address, then `429` with `Retry-After`                                                                                                                             |
+| Over a limit     | `400` for a limit on users or groups, and `413` for a request body                                                                                                                          |
+| Not supported    | Bulk requests, sorting, ETags, password changes                                                                                                                                             |
 
 Stogas accepts every other attribute and leaves it out.
 
@@ -297,8 +298,8 @@ An organization has up to 10 domains. For more, email [ops@stogas.ai](mailto:ops
 Every account has a password, including an account created through single sign-on, which shows it
 once. Keep that password. Your provider vouches for you in its own organization only, so your other
 organizations and your account settings return `428 PASSWORD_REQUIRED` until you enter it. After
-you leave the organization, or after it disconnects the provider, the password is the only way to
-sign in.
+you leave the organization, or after it disconnects the provider, you sign in with the password
+or a passkey.
 
 Signed in through your provider alone, `stogas login --web` creates a token for that organization
 only, and replacing or deleting the identity provider asks for your password first.
