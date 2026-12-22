@@ -1,6 +1,6 @@
 ---
 title: Billing
-description: Fees, prepaid limits, payment methods, saved cards, automatic reload, invoiced billing, transactions, billing emails and refunds.
+description: Fees, prepaid limits, payment methods, saved cards, automatic reload, invoiced billing, transactions, documents, billing emails and refunds.
 icon: Wallet
 ---
 
@@ -92,19 +92,35 @@ person on Stripe's payment page. To compare what each payment method costs for a
   credit that is pending and credit that other card payments will add. One card can add at most
   $10,000 of credit in any 24 hours across all accounts.
 - We take or cancel each payment as soon as your bank approves it. We cancel it, and your card
-  isn't charged, if the organization is deleted or restricted, if our fraud checks decline it, or
-  if other payments used the room under the limits first.
-- Each account can open 10 card payments and pages that save a card in any 24 hours, and all
-  accounts on one IP address or IPv6 /48 together 20.
-- The payment page closes after 31 minutes.
-- If a card payment is disputed with its bank, we take its credit out of the balance until the bank
-  decides, and we restrict the organization. API requests are denied and payments stay pending until
-  we lift the restriction. A dispute that the bank decides for the cardholder removes the credit, as
-  a refund does, which can leave the balance below zero.
-- A card with a disputed payment, or one that its bank reports as fraud, cannot pay again.
-- A dispute or a fraud report that says the cardholder did not make the payment also restricts
-  each other organization that the card paid, unless the card paid that organization at least 120
-  days earlier without a dispute.
+  isn't charged, if the organization is deleted or restricted, if our fraud checks decline it, if
+  other payments used the room under the limits first, or if the sales tax changed after you saw
+  the price.
+- The payment page closes after 31 minutes. An account can have 10 pages open at once, with those
+  that save a card.
+- An account can't pay by card once 10 tries of its cards were refused in 24 hours, until fewer than
+  10 are that recent. Each card that you try on Stripe's page counts.
+- Accounts that no card has paid for yet can start 100 card payments in any 24 hours from one IP
+  address or IPv6 /48, and 1,000 over Tor.
+
+### Card disputes
+
+When a cardholder disputes a payment with their bank:
+
+- The credit that the disputed money bought leaves the balance until the bank decides, which can
+  leave the balance below zero. The credit returns if the bank decides for us, and is gone if it
+  decides for the cardholder.
+- The card can't pay again in any organization, like a card that its bank reports as used in fraud,
+  and [automatic reload](#automatic-reload) pauses.
+- The [billing email](#billing-emails) gets a notice. If the dispute is a mistake, ask the bank to
+  withdraw it, and reply with the bank's confirmation.
+
+Two cases also restrict organizations. A restriction denies API requests and keeps payments pending
+until we lift it.
+
+| Case                                                                         | Restricted organizations                                                                        |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| The cardholder or the bank says that the cardholder did not make the payment | Every one that the card paid, except one that it paid at least 120 days earlier without a claim |
+| A second payment of the organization is disputed within 120 days             | The organization                                                                                |
 
 ### Saved cards
 
@@ -120,7 +136,8 @@ that you select for it.
   last four digits.
 - Removing a card deletes it at Stripe, after which nothing can charge it.
 - After a card's bank declines a reload, or Stripe cannot charge the card, reloads skip the card
-  for 72 hours. Turning automatic reload on, or saving its settings, ends the 72 hours.
+  for 72 hours. You can still pay with it. An approved payment with the card, saving the card again,
+  or saving the settings of automatic reload ends the 72 hours.
 - After banks decline a card 10 times in 24 hours, or 15 times in 30 days, since its last approved
   payment, you can't pay with it as a saved card until the first of those declines is 24 hours or
   30 days old. Declines on Stripe's pages and in every organization that saved the card count, and
@@ -137,7 +154,6 @@ that you select for it.
 | ---------------------------- | ---------------------------------------------------------------- |
 | Credit that each reload adds | $10 or more, and at least the balance that starts one            |
 | Both amounts together        | At most $2,000, the [organization top-up limit](#prepaid-limits) |
-| Changes in 24 hours          | 20 for the organization. Turning it off is never limited         |
 
 Automatic reload charges the [saved cards](#saved-cards) that you select, in the order that you
 set, for credit each time a prepaid organization's balance falls below the amount that you set. A
@@ -146,6 +162,10 @@ card that you save later joins no reload until you select it. Each reload costs 
 [spending limit](/docs/policies/limits#spending) in the organization's policy also limits what they
 add.
 
+- Automatic reload starts 10 minutes after a member turns it on. While it is on, a higher amount
+  applies 10 minutes after the change, and until then reloads use the lower ones. Lower amounts,
+  other cards and turning it off apply at once. The
+  [saved cards](/docs/reference/dashboard/balance/getSavedCards) name the time in `startsAt`.
 - Each reload charges the first selected card whose bank accepts the charge. When a card's bank declines a
   reload, the next selected card pays at once. The transactions list shows a failed payment only
   when no selected card could pay.
@@ -154,14 +174,13 @@ add.
   payer's [prepaid limits](#prepaid-limits).
 - A member who can manage billing turns automatic reload on, or changes its settings, by agreeing to
   them on the Balance page. Any such member can turn it off, which keeps the settings.
-- Automatic reload needs a [billing email](#billing-emails). It gets an email when you agree to new
-  amounts or cards, a reminder each year, and an email when automatic reload pauses. Turn
+- Automatic reload needs a [billing email](#billing-emails), which learns of each change. Turn
   automatic reload off before you remove the billing email.
 - The billing email gets a notice 30 days before the price of adding credit by card rises, and the
   [Notices](https://stogas.ai/notices) page states a new published price.
 - A reload waits while the [prepaid limits](#prepaid-limits), or the daily limit of every card, have
   no room for its credit, and charges as soon as they do. The
-  [saved cards](/docs/reference/dashboard/balance/getSavedCards) name the limit in `heldBy`.
+  [saved cards](/docs/reference/dashboard/balance/getSavedCards) name the limit in `problem`.
 - An organization with [invoiced billing](#invoiced-billing) has no automatic reload.
 
 Automatic reload pauses when one of these happens, until a member who can manage billing turns it
@@ -187,7 +206,8 @@ agreement to what the card pays, as the button on the Balance page does.
 A payment with a saved card names the total that you saw. Read it from the
 [price of a card payment](/docs/reference/dashboard/balance/getCardPrice) and send it as
 `totalUsd`. When the price is another one by then, the answer is `409` with the code
-`CARD_PRICE_CHANGED` and the card is not charged.
+`CARD_PRICE_CHANGED` and the card is not charged. If no answer reaches you, send the request again
+with the same `idempotencyKey`: it answers with the first payment and never charges twice.
 
 ### Bank transfers
 
@@ -255,18 +275,40 @@ paid. Other changes have their own type:
 | `tax`        | We collect sales tax on unspent credit when invoiced billing ends, or return it when it starts. |
 | `adjustment` | We correct the balance.                                                                         |
 
+## Receipts and invoices
+
+| Document                  | Number                  |
+| ------------------------- | ----------------------- |
+| Receipt of a payment      | `STG-TR-7K3F9QXM-0001`  |
+| Invoice                   | `STG-INV-7K3F9QXM-0001` |
+| Receipt of a paid invoice | `STG-IR-7K3F9QXM-0001`  |
+
+The 8 characters in the middle are your organization's own, and each kind of document counts from 1
+without a gap. An issued document never changes. When money of a payment goes back, by a refund, a
+lost card dispute or a bank's reversal, a new receipt replaces the last one. It lists each return of
+money and names the receipt that it replaces.
+
 ## Billing emails
 
-A saved billing email gets each invoice and receipt with its PDF. On payment terms of 7 days
-or more, it also gets a reminder 3 days before an unpaid invoice is due. It gets a notice when
-an invoice becomes overdue, when you agree to new amounts or cards for
-[automatic reload](#automatic-reload) or it pauses, with a reminder each year that it stays on,
-and 30 days before the organization's platform fee rises. Reply to any of them to reach us.
+A saved billing email gets:
 
-An automatic reload email goes out once the reload has stayed the same for 10 minutes, or an hour
-after the first change, and states the reload as it is then. An organization gets up to 20
-receipts in 24 hours by email, and up to 20 of each automatic reload email. Organizations that
-share a billing email share these numbers. The Balance page has every receipt.
+- Each invoice and receipt with its PDF.
+- A reminder 3 days before an unpaid invoice is due, on payment terms of 7 days or more, and a notice
+  when an invoice becomes overdue.
+- The new receipt when money of a payment goes back, and a notice when a card payment is disputed.
+- The settings of [automatic reload](#automatic-reload) when it changes or pauses, and once a year
+  while it is on.
+- A change of the organization's platform fee. A higher fee applies 30 days after its email.
+
+Reply to any of them to reach us.
+
+- An email about a change of automatic reload goes out once the reload has stayed the same for 10
+  minutes.
+- An organization gets up to 20 receipts and 20 automatic reload emails in 24 hours. Organizations
+  that share a billing email share these numbers. The Balance page has every receipt.
+- Each of our emails ends with a link that stops all emails about the organization to that address.
+  Whoever reads the mailbox can use it without an account. The dashboard then marks the address, and
+  only such a link starts the emails again.
 
 ## Refunds
 
@@ -274,6 +316,3 @@ You cannot withdraw prepaid credit. Refunds follow the [Terms of Service](https:
 and the law. Contact [billing@stogas.ai](mailto:billing@stogas.ai) about a refund or a missing
 payment, with its transaction ID, and its coin for a crypto payment. A refund of unused credit
 includes the sales tax that the credit paid, but not the funding fees.
-
-After a refund, a lost card dispute or a bank's reversal, the payment's receipt download gives a
-new receipt. It states what went back and names the receipt that it replaces.
