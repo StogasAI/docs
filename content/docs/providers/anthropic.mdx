@@ -123,12 +123,12 @@ prefix:
 
 Claude takes these fields:
 
-| Field                | Use                                                                                                                                       |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `top_k`              | Sample from the top K tokens.                                                                                                             |
-| `stop_sequences`     | Another name for `stop`. Do not send both.                                                                                                |
-| `task_budget`        | Tell the model how many tokens an agent task can use.                                                                                     |
-| `context_management` | [Clear old thinking or tool results](https://platform.claude.com/docs/en/build-with-claude/context-editing), or compact the conversation. |
+| Field                | Use                                                                                                                                                      |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `top_k`              | Sample from the top K tokens.                                                                                                                            |
+| `stop_sequences`     | Another name for `stop`. Do not send both.                                                                                                               |
+| `task_budget`        | Tell the model how many tokens an agent task can use.                                                                                                    |
+| `context_management` | [Clear old thinking or tool results](https://platform.claude.com/docs/en/build-with-claude/context-editing), or [compact the conversation](#compaction). |
 
 A deployment that lacks `top_k` or `task_budget` runs the request
 [without it](/docs/reference/provider-behavior#settings-that-a-deployment-lacks). A model that is
@@ -150,8 +150,29 @@ not Claude returns `400` for `context_management`.
 
 - `task_budget` guides the model and does not lower the
   [hold](/docs/usage#how-a-request-is-charged).
-- `context_management.edits` accepts `clear_thinking_20251015`, `clear_tool_uses_20250919` and
-  `compact_20260112`, each once.
+- `context_management.edits` accepts `clear_thinking_20251015`, `clear_tool_uses_20250919` and, on
+  Responses and the Messages API, `compact_20260112`, each once.
+
+## Compaction
+
+```json title="Responses"
+{
+	"model": "claude-sonnet-5-5",
+	"input": [{ "role": "user", "content": "<a long conversation>" }],
+	"context_management": { "edits": [{ "type": "compact_20260112" }] }
+}
+```
+
+On Responses and the Messages API, Claude can
+[replace a long conversation with a summary](https://platform.claude.com/docs/en/build-with-claude/compaction-threshold).
+When the input passes the edit's `trigger`, the reply starts with a `compaction` block that holds the
+summary.
+
+- Send the whole reply back, and keep the edit in later requests. Claude then reads the summary
+  instead of everything before it, so you can leave those messages out.
+- You pay for the tokens that Claude reads and writes for the summary, and for those of the reply.
+- A summary can repeat confidential text of the conversation, so do not show it to your users.
+- Chat Completions returns `400` for this edit, because its replies cannot hold the summary.
 
 ## Sampling
 
@@ -178,6 +199,10 @@ On Responses, Claude returns each thinking block as its own reasoning item, whos
 - Claude checks that its reasoning comes back after the same system prompt, tools and earlier
   messages. If one of them changed, some models return a 400 error and the others can bill the
   reasoning. Send the request again without its reasoning to continue.
+- An effort that you [change in a conversation](/docs/reasoning#change-the-effort-in-a-conversation)
+  starts with the next message of the user, so a change after tool results waits for that message.
+  `none` there runs as the model's lowest effort. To turn reasoning off, set it as the effort of the
+  request.
 - To change instructions during a conversation, add a `system` or `developer` message at that point
   and leave the first one as it is. The prompt cache and Claude's earlier reasoning then stay valid.
 - Newer Claude models read the added message as a system message when it follows a user message or

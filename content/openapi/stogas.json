@@ -907,7 +907,7 @@
 						"schema": {
 							"type": "string"
 						},
-						"description": "Beta values, separated by commas. The gateway takes `advanced-tool-use-2025-11-20`, `claude-code-20250219`, `compact-2026-01-12`, `context-management-2025-06-27`, `effort-2025-11-24`, `extended-cache-ttl-2025-04-11`, `fast-mode-2026-02-01`, `files-api-2025-04-14`, `fine-grained-tool-streaming-2025-05-14`, `interleaved-thinking-2025-05-14`, `mcp-client-2025-11-20`, `mid-conversation-output-config-2026-07-01`, `mid-conversation-tool-changes-2026-07-01`, `structured-outputs-2025-11-13`, `task-budgets-2026-03-13`, `thinking-display-updates-2026-08-18`, `thinking-token-count-2026-05-13` and `tool-search-tool-2025-10-19`, and sends each hosting the values that the fields of your request need. Any other value returns `400` with the message `capability_rejected: beta_header:<value>`."
+						"description": "Beta values, separated by commas. The gateway takes `advanced-tool-use-2025-11-20`, `claude-code-20250219`, `compact-2026-01-12`, `context-management-2025-06-27`, `effort-2025-11-24`, `extended-cache-ttl-2025-04-11`, `fast-mode-2026-02-01`, `files-api-2025-04-14`, `fine-grained-tool-streaming-2025-05-14`, `interleaved-thinking-2025-05-14`, `mcp-client-2025-11-20`, `mid-conversation-output-config-2026-07-01`, `mid-conversation-tool-changes-2026-07-01`, `structured-outputs-2025-11-13`, `task-budgets-2026-03-13`, `thinking-display-titles-2026-12-01`, `thinking-display-updates-2026-08-18`, `thinking-token-count-2026-05-13` and `tool-search-tool-2025-10-19`, and sends each hosting the values that the fields of your request need. Any other value returns `400` with the message `capability_rejected: beta_header:<value>`."
 					},
 					{
 						"name": "anthropic-version",
@@ -2825,7 +2825,7 @@
 						"$ref": "#/components/schemas/AnthropicTaskBudget"
 					},
 					"context_management": {
-						"$ref": "#/components/schemas/AnthropicContextManagement"
+						"$ref": "#/components/schemas/AnthropicContextEditing"
 					},
 					"seed": {
 						"type": "integer",
@@ -3781,7 +3781,7 @@
 							},
 							"context": {
 								"type": "string",
-								"description": "Which earlier reasoning the model reads, with values that OpenAI decides. Anthropic-format deployments take only `auto`."
+								"description": "Which earlier reasoning the model reads, with values that OpenAI decides. A deployment without it runs the request without it."
 							}
 						},
 						"additionalProperties": false
@@ -3831,29 +3831,13 @@
 						"description": "Output format and verbosity.",
 						"properties": {
 							"format": {
-								"type": "object",
-								"description": "Plain text, JSON, or JSON that matches a schema. Not every provider accepts it; see [Providers](/docs/providers).",
-								"properties": {
-									"type": {
-										"type": "string"
-									},
-									"name": {
-										"type": "string"
-									},
-									"schema": {
-										"type": "object"
-									},
-									"strict": {
-										"type": "boolean"
-									}
-								},
-								"additionalProperties": true
+								"$ref": "#/components/schemas/ResponsesTextFormat"
 							},
 							"verbosity": {
 								"type": "string"
 							}
 						},
-						"additionalProperties": true
+						"additionalProperties": false
 					},
 					"top_logprobs": {
 						"type": "integer",
@@ -4320,7 +4304,7 @@
 			},
 			"ResponsesInputItem": {
 				"type": "object",
-				"description": "An output item: a message, a tool call, reasoning, a hosted tool call, a tool search, an MCP item or a compaction.",
+				"description": "An output item: a message, a tool call, reasoning, a hosted tool call, a tool search, an MCP item, a compaction, or the `configuration_update` that OpenAI writes after a compaction.",
 				"properties": {
 					"id": {
 						"type": "string"
@@ -4348,7 +4332,8 @@
 							"mcp_call",
 							"mcp_approval_request",
 							"reasoning",
-							"compaction"
+							"compaction",
+							"configuration_update"
 						]
 					},
 					"status": {
@@ -4516,13 +4501,21 @@
 					},
 					"citations": {
 						"type": "object"
+					},
+					"summary": {
+						"type": "string",
+						"description": "The summary that Claude wrote, in a `compaction` block. See [Compaction](/docs/providers/anthropic#compaction)."
+					},
+					"encrypted_content": {
+						"type": "string",
+						"description": "What Claude keeps with the summary of a `compaction` block. Send it back unchanged."
 					}
 				}
 			},
 			"ResponsesRequestInputItem": {
 				"type": "object",
 				"additionalProperties": false,
-				"description": "An input item: a message, a tool call, a tool output, reasoning, a hosted tool call, a tool search or an MCP item from an earlier response, tools that a client declares during the conversation, or OpenAI's compaction items. Send items back as the reply returned them.",
+				"description": "An input item: a message, a tool call, a tool output, reasoning, a hosted tool call, a tool search or an MCP item from an earlier response, tools that a client declares or [settings that it changes](/docs/reasoning#change-the-effort-in-a-conversation) during the conversation, or OpenAI's compaction items. Send items back as the reply returned them.",
 				"properties": {
 					"id": {
 						"type": "string"
@@ -4554,6 +4547,7 @@
 							"tool_search_call",
 							"tool_search_output",
 							"additional_tools",
+							"configuration_update",
 							"compaction",
 							"compaction_trigger"
 						]
@@ -5043,6 +5037,41 @@
 						"type": "string",
 						"description": "The encrypted reasoning of a `reasoning` item, or the content of a `compaction` item, as the reply returned it."
 					},
+					"reasoning": {
+						"type": "object",
+						"description": "The effort that a `configuration_update` item sets from its place on.",
+						"properties": {
+							"effort": {
+								"type": "string",
+								"enum": [
+									"none",
+									"minimal",
+									"low",
+									"medium",
+									"high",
+									"xhigh",
+									"max"
+								]
+							}
+						},
+						"required": [
+							"effort"
+						],
+						"additionalProperties": false
+					},
+					"text": {
+						"type": "object",
+						"description": "The output format that a `configuration_update` item sets from its place on.",
+						"properties": {
+							"format": {
+								"$ref": "#/components/schemas/ResponsesTextFormat"
+							}
+						},
+						"required": [
+							"format"
+						],
+						"additionalProperties": false
+					},
 					"tools": {
 						"type": "array",
 						"description": "The tools of an `additional_tools` item, which count as tools of the request, the tools that an `mcp_list_tools` item lists, or the function, custom and namespace tools that a `tool_search_output` loads. Codex declares tools in `additional_tools` for some models.",
@@ -5051,6 +5080,38 @@
 						}
 					}
 				}
+			},
+			"ResponsesTextFormat": {
+				"type": "object",
+				"description": "Plain text, JSON, or JSON that matches a schema. Not every provider accepts it; see [Providers](/docs/providers).",
+				"properties": {
+					"type": {
+						"type": "string",
+						"enum": [
+							"text",
+							"json_object",
+							"json_schema"
+						]
+					},
+					"name": {
+						"type": "string",
+						"description": "The name of the schema, which `json_schema` requires."
+					},
+					"description": {
+						"type": "string"
+					},
+					"schema": {
+						"type": "object",
+						"description": "The JSON Schema, which `json_schema` requires."
+					},
+					"strict": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"type"
+				],
+				"additionalProperties": false
 			},
 			"ResponsesRequestMessageContent": {
 				"description": "Text, or a list of content blocks. See [Images and files](/docs/input-files).",
@@ -5077,6 +5138,9 @@
 					},
 					{
 						"$ref": "#/components/schemas/ResponsesInputFileBlock"
+					},
+					{
+						"$ref": "#/components/schemas/ResponsesCompactionBlock"
 					}
 				]
 			},
@@ -5148,9 +5212,33 @@
 				],
 				"additionalProperties": false
 			},
+			"AnthropicContextEditing": {
+				"type": "object",
+				"description": "Anthropic only. Clears old thinking or tool results. See [Anthropic request fields](/docs/providers/anthropic#anthropic-request-fields).",
+				"properties": {
+					"edits": {
+						"type": "array",
+						"minItems": 1,
+						"items": {
+							"oneOf": [
+								{
+									"$ref": "#/components/schemas/AnthropicClearThinkingEdit"
+								},
+								{
+									"$ref": "#/components/schemas/AnthropicClearToolUsesEdit"
+								}
+							]
+						}
+					}
+				},
+				"required": [
+					"edits"
+				],
+				"additionalProperties": false
+			},
 			"AnthropicContextManagement": {
 				"type": "object",
-				"description": "Anthropic only. See [Anthropic request fields](/docs/providers/anthropic#anthropic-request-fields).",
+				"description": "Anthropic only. Clears old thinking or tool results, or [compacts the conversation](/docs/providers/anthropic#compaction).",
 				"properties": {
 					"edits": {
 						"type": "array",
@@ -6250,6 +6338,37 @@
 					"cache_control": {
 						"$ref": "#/components/schemas/AnthropicCacheControl",
 						"description": "Anthropic prompt caching for this block. See [Prompt caching](/docs/prompt-caching)."
+					}
+				}
+			},
+			"ResponsesCompactionBlock": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "Claude only. The summary that a reply gave, in an assistant or user message of a request with the edit `compact_20260112`. See [Compaction](/docs/providers/anthropic#compaction).",
+				"required": [
+					"type",
+					"summary"
+				],
+				"properties": {
+					"type": {
+						"type": "string",
+						"enum": [
+							"compaction"
+						]
+					},
+					"summary": {
+						"type": "string",
+						"minLength": 1
+					},
+					"encrypted_content": {
+						"type": "string",
+						"description": "What Claude kept with the summary, as the reply returned it."
+					},
+					"prompt_cache_breakpoint": {
+						"$ref": "#/components/schemas/PromptCacheBreakpoint"
+					},
+					"cache_control": {
+						"$ref": "#/components/schemas/AnthropicCacheControl"
 					}
 				}
 			},

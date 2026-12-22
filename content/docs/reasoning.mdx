@@ -33,6 +33,33 @@ allows it.
 Chat Completions also accepts `"reasoning": { "enabled": true }`, which selects the level nearest
 to `medium`. `false` means `none`, and a value that conflicts with the effort is rejected.
 
+## Change the effort in a conversation
+
+```json title="Responses"
+{
+	"model": "gpt-5.6-sol",
+	"reasoning": { "effort": "low" },
+	"input": [
+		{ "role": "user", "content": "Which files handle sign-in?" },
+		{ "role": "assistant", "content": "auth.go and session.go." },
+		{ "type": "configuration_update", "reasoning": { "effort": "high" } },
+		{ "role": "user", "content": "Find the race condition in them." }
+	]
+}
+```
+
+A `configuration_update` item in `input` sets the effort from its place on, and the last one applies
+to the reply. You can also change `reasoning.effort` itself, but the provider may then read the whole
+conversation again instead of from the [prompt cache](/docs/prompt-caching).
+
+- Leave `reasoning.effort` and the earlier updates as they were, so that the conversation still
+  matches the cache.
+- Updates work on every deployment[^updates]. One that cannot take them in `input` gets the last
+  effort as the effort of the request, and can miss the cache.
+- An update can also set `text.format`, alone or together with the effort.
+- On the [Messages API](/docs/reference/provider-behavior#messages), set `output_config.effort` on
+  a `system` message instead.
+
 ## Select Pro mode
 
 Some models also have a Pro deployment[^pro], which does more work per request at its own price. Set
@@ -228,6 +255,11 @@ In a tool loop, send the model's reasoning back with the tool results:
 Reasoning tokens are a separate [usage meter](/docs/usage), billed at the deployment's output rate
 unless the catalog lists a reasoning rate. The hold before the request covers the full output limit,
 including reasoning.
+
+[^updates]:
+    When OpenAI [stores](/docs/providers/openai#stored-responses) or
+    [compacts](/docs/providers/openai#compaction) a conversation, the next request would lose the
+    updates. A deployment that cannot take them in `input` then returns `400`.
 
 [^pro]:
     GPT models on [OpenAI](/docs/providers/openai#tiers-and-pro) and
