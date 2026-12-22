@@ -215,3 +215,33 @@ test('the static document declares its native theme before scripts execute', asy
 		await context.close();
 	}
 });
+
+test('the browser code names the list of its licenses', async ({ page, request }) => {
+	await page.goto('/docs');
+	const script = page.locator('script[src^="/_next/static/chunks/"]:not([nomodule])').first();
+	const code = await (await request.get((await script.getAttribute('src'))!)).text();
+	const list = /The licenses of the packages in this file: (\S+)/.exec(code)?.[1];
+	expect(list).toBe('/docs/licenses.txt');
+	const licenses = await (await request.get(list!)).text();
+	for (const text of [
+		'Copyright (c) 2023 Fuma',
+		'## react-dom, which next contains',
+		'Copyright (c) Meta Platforms, Inc. and affiliates.',
+		'## @fontsource-variable/inter - '
+	])
+		expect(licenses).toContain(text);
+	// Each of these asks a copy for its notice and nothing more.
+	const permissive = [
+		'0BSD',
+		'Apache-2.0',
+		'BSD-2-Clause',
+		'BSD-3-Clause',
+		'ISC',
+		'MIT',
+		'OFL-1.1'
+	];
+	const others = [...licenses.matchAll(/^## (.+) \((.+)\)$/gm)].filter(
+		([, , license]) => !permissive.includes(license)
+	);
+	expect(others.map(([title]) => title)).toEqual([]);
+});

@@ -22,4 +22,4 @@ bun run test
 
 ## License
 
-[Apache-2.0](LICENSE). [NOTICE](NOTICE) credits Fumadocs.
+[Apache-2.0](LICENSE). [NOTICE](NOTICE) credits Fumadocs, and the build lists the licenses of the packages that a browser gets at `/docs/licenses.txt`.

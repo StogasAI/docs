@@ -29,6 +29,9 @@ const createConfig = (phase) => {
 		];
 	} else {
 		config.output = 'export';
+		// The build lists the licenses of the packages that these name, and then removes the maps
+		// (scripts/list-licenses.ts).
+		config.productionBrowserSourceMaps = true;
 	}
 
 	return withMDX(config);
