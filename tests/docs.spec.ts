@@ -506,6 +506,21 @@ test('static search finds guides and API reference, with keyboard navigation', a
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Quickstart');
 });
 
+test('search puts the page whose title was typed before pages that mention it', async ({
+	page
+}) => {
+	await page.goto('/docs');
+	const search = await openSearch(page);
+	const first = page.getByRole('dialog').getByRole('option').first();
+	for (const title of ['Limits', 'Reasoning', 'Anthropic', 'Activity']) {
+		await search.fill(title);
+		await expect(first).toHaveText(new RegExp(`${title}$`));
+	}
+	// A section with the words in its heading comes before texts that hold them.
+	await search.fill('spending limit');
+	await expect(first).toHaveText(/Limits$/);
+});
+
 test('search says when its index could not load', async ({ page }) => {
 	await page.setViewportSize({ width: 333, height: 504 });
 	await page.route('**/api/search', (route) => route.abort());

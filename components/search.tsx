@@ -3,7 +3,7 @@
 import { useTranslations } from '@fuma-translate/react';
 import { messages } from '@/lib/messages';
 
-import { useStaticSearch } from 'fumadocs-core/search/client/orama-static';
+import { type StaticOptions, useStaticSearch } from 'fumadocs-core/search/client/orama-static';
 import { useI18n } from 'fumadocs-ui/contexts/i18n';
 import { useLayoutEffect, useRef } from 'react';
 import {
@@ -19,9 +19,16 @@ import {
 	type SharedProps
 } from 'fumadocs-ui/components/dialog/search';
 
+// A word in the title of a page or a section says what it is about, so it counts more than one in a
+// text. Without the weights, "Limits" finds four other pages first.
+const weights: Record<string, number> = { page: 4, heading: 2 };
+type Hit = [id: unknown, score: number, entry: Record<string, unknown>];
+const weigh = ([, score, { type }]: Hit) => score * (weights[String(type)] ?? 1);
+const ranking: StaticOptions['search'] = { sortBy: (a: Hit, b: Hit) => weigh(b) - weigh(a) };
+
 export default function DocsSearchDialog(props: SharedProps) {
 	const t = useTranslations();
-	const search = useStaticSearch({ locale: useI18n().locale });
+	const search = useStaticSearch({ locale: useI18n().locale, search: ranking });
 	const navigating = useRef(false);
 	const fallback = useRef<HTMLElement | null>(null);
 
