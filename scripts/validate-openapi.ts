@@ -12,7 +12,7 @@ for (const pathname of [
 	'/v1/responses',
 	'/v1/messages',
 	'/v1/catalog',
-	'/v1/catalog/parts/{sha256}',
+	'/v1/catalog/parts/{sha512}',
 	'/v1/models'
 ]) {
 	if (!jsonObject(spec.paths)?.[pathname]) errors.push(`OpenAPI is missing ${pathname}.`);
@@ -20,7 +20,7 @@ for (const pathname of [
 // Each catalog example has the schema version and exactly the members that its schema requires.
 for (const [pathname, example, name] of [
 	['/v1/catalog', 'catalog', 'CatalogResponse'],
-	['/v1/catalog/parts/{sha256}', 'part', 'CatalogPartResponse']
+	['/v1/catalog/parts/{sha512}', 'part', 'CatalogPartResponse']
 ]) {
 	const value = jsonObject(
 		getJsonValue(
