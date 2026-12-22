@@ -149,13 +149,15 @@ The gateway sends the request, then charges the usage to the limits that held it
 
 ## When changes take effect
 
-- Every request checks the current enabled state, expiration, limits and policy versions. Disabling
-  a resource blocks new requests at once, and requests that are running continue.
-- Saving does not wait for gateways to load the change. A request that reaches a gateway with an
-  older version gets `503 key_configuration_changed` and costs nothing. Send it again after a
-  moment.
+- A save applies to the next request. Every request checks the current enabled state, expiration,
+  limits and policy versions before a provider gets it, so disabling a resource blocks new requests
+  at once.
 - A change that lets a refused request through, such as assigning a credential, listing an Azure
   deployment, adding a model to a credential's [model access](/docs/byok#model-access), registering an
   encryption key, removing a deny period or fixing policies that do not combine, applies within
-  two minutes. Until then, a request that you send may still get the earlier refusal.
+  five seconds.
+- A request that a provider runs continues under the policies that it started with. If that call
+  fails after a save, the request does not
+  [fall back](/docs/policies/routing#retries-and-fallbacks) to another deployment. Send it again, and
+  the new policies decide it.
 - A request keeps the limits that it held, even if a later edit changes them.
