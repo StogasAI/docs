@@ -35,9 +35,12 @@ Each entry in `limits` has a name and counts one thing:
   [`requests`](#requests) or [`concurrentRequests`](#concurrent-requests).
 - Names such as `monthly` use 1–48 lowercase letters, digits, `_` or `-`, and start with a letter.
   The name `constructor` is not available.
-- A policy can have up to **8 limits**, counting the limits in its rules.
-- Limits always apply, so a rule with limits cannot use `mode: "default"`.
-  [Request policies](/docs/policies/request-policies) cannot set limits.
+- A policy can have up to **8 limits**.
+- A limit can count [only some requests or keys](#limits-for-some-requests-or-keys), and
+  [another amount for some](#another-amount-for-some-of-them) of the folders, members or keys that it
+  counts on their own.
+- [Rules](/docs/policies/rules) and [request policies](/docs/policies/request-policies) cannot hold
+  limits.
 
 ## Lifetime or recurring
 
@@ -135,43 +138,60 @@ can spend only $2 more that month, even though its own limit allows $10 a day.
 - A limit for each folder in a parent's policy is a cap that the managers of the folders inside cannot raise, and it applies to a new folder from the start. Keys that sit directly in the policy's folder, or in no folder, skip it.
 - A folder, member or key starts counting with its first request. Moving a key out of a folder and back, or a member out of a role and back, keeps its count.
 - Deleting a folder or key, or removing a member from the organization, deletes their counts.
+- To give every member of a role their own amount, set a limit for each member in the role's policy.
 
-`key` counts member keys and service keys alike. To give each kind its own amount, put the limit in a
-rule on [`request.keyKind`](/docs/policies/routing-fields#request):
+### Another amount for some of them
 
-```json title="$20 a day for each service key"
-{
-	"rules": {
-		"service_keys": {
-			"when": "request.keyKind == 'service'",
-			"limits": {
-				"daily": { "usd": "20", "per": { "count": 1, "unit": "day" }, "each": "key" }
-			}
-		}
-	}
-}
-```
-
-To give every member of a role their own amount, set a limit for each member in the role's policy.
-
-To give one folder, role, member or key an amount of its own from above, put the limit in a rule
-with [`include`](/docs/policies/rules#rules-for-some-folders-roles-members-or-keys). The managers of
-a team folder can remove a limit from their folder's own policy, but not from yours:
+`exceptions` gives the folders, members or keys that it names by ID another amount, higher or lower,
+and `exclude` leaves them out of the limit:
 
 ```json title="Organization policy"
 {
-	"rules": {
-		"research": {
-			"include": { "folders": ["0195ef30-7b1a-7000-8000-000000000002"] },
-			"limits": { "monthly": { "usd": "5000", "per": { "count": 1, "unit": "month" } } }
-		},
-		"sales": {
-			"include": { "folders": ["0195ef30-7b1a-7000-8000-000000000003"] },
-			"limits": { "monthly": { "usd": "1000", "per": { "count": 1, "unit": "month" } } }
+	"limits": {
+		"member_monthly": {
+			"usd": "50",
+			"per": { "count": 1, "unit": "month" },
+			"each": "member",
+			"exceptions": { "0195ef30-7b1a-7000-8000-000000000004": "200" },
+			"exclude": { "members": ["0195ef30-7b1a-7000-8000-000000000005"] }
 		}
 	}
 }
 ```
+
+Every member can spend $50 a month, except one who can spend $200 and one whom this limit does not
+count.
+
+- Write each amount as the limit writes its own: a string for USD, a whole number for the rest.
+- `"0"` in USD keeps out a folder, member or key. A limit of `"0"` with exceptions lets only the ones
+  that it names spend.
+- Adding, changing or removing an exception keeps what the folder, member or key has used.
+- Only the members who can edit the policy can change its exceptions, so the managers of a folder
+  cannot raise the amount that a policy above gives it.
+- An ID that you add must name an existing folder, member or key that the limit can count. A limit
+  keeps the ID of one that is deleted or moved later, and that ID changes nothing.
+
+### A limit for each of your customers
+
+Give each of your own customers a key in one folder, and set a limit for each key on the folder:
+
+```json title="Folder policy"
+{
+	"limits": {
+		"customer_monthly": {
+			"usd": "5",
+			"per": { "count": 1, "unit": "month" },
+			"each": "key",
+			"exceptions": { "0195ef30-7b1a-7000-8000-000000000001": "50" }
+		}
+	}
+}
+```
+
+A new customer's key has the amount from its first request, and the exception gives one customer a
+larger plan. [Create the keys](/docs/api-keys) in the dashboard or through the
+[Dashboard API](/docs/reference/dashboard). No limit counts by `user`, `metadata` or a header,
+because whoever writes the request can change them.
 
 ## Spending
 
@@ -246,41 +266,62 @@ It counts when the provider reports usage or cost, and is released when the requ
 - Combine it with a request and a spending limit: short requests can still run many times under a
   small cap.
 
-## Conditional limits
+## Limits for some requests or keys
 
-Put limits in a [rule](/docs/policies/rules#conditional-rules) to count only the requests that
-match it:
+`when`, `include` and `exclude` choose what a limit counts, as they choose where a
+[rule](/docs/policies/rules) applies:
 
-```json title="policy.json"
+```json title="Organization policy"
 {
-	"rules": {
-		"openai_budget": {
-			"when": "provider.id == 'openai'",
-			"limits": {
-				"spend": { "usd": "100" },
-				"parallel": { "concurrentRequests": 2 }
-			}
+	"limits": {
+		"openai_spend": { "usd": "100", "when": "provider.id == 'openai'" },
+		"research_monthly": {
+			"usd": "5000",
+			"per": { "count": 1, "unit": "month" },
+			"include": { "folders": ["0195ef30-7b1a-7000-8000-000000000002"] }
+		},
+		"service_key_daily": {
+			"usd": "20",
+			"per": { "count": 1, "unit": "day" },
+			"each": "key",
+			"include": { "keys": ["service"] }
 		}
 	}
 }
 ```
 
-- Other requests do not use these limits, and neither do the keys that the rule
-  [skips](/docs/policies/rules#rules-for-some-folders-roles-members-or-keys).
-- Changing the rule's name or condition starts its limits from zero. Changing only the formatting of
-  the condition does not.
-- Conditions cannot read balances, usage or provider results.
+| Limit               | Counts                                                          |
+| ------------------- | --------------------------------------------------------------- |
+| `openai_spend`      | The requests of every key to OpenAI, together                   |
+| `research_monthly`  | The requests of the keys in one folder, together                |
+| `service_key_daily` | The requests of each service key on its own, and no member keys |
+
+- A request that a limit does not count needs no room in it.
+- `when` is a [condition](/docs/policies/rules#conditional-rules) on the request and the deployment
+  that serves it. It cannot read balances, usage or provider results.
+- `include` and `exclude` name folders, roles, members and keys, with the
+  [same lists](/docs/policies/rules#rules-for-some-folders-roles-members-or-keys) as in a rule. Only
+  organization and folder policies can use them.
+- When a limit starts to count a key, for example because its owner takes a role, it counts only the
+  key's later requests.
+- To give every team folder a budget and some folders another, use `each` with
+  [`exceptions`](#another-amount-for-some-of-them). To cap one folder alone, use `include`. The
+  managers of a folder can remove a limit from their folder's own policy, but not from a policy above
+  it.
 
 ## Change a limit
 
-| Change                                                            | Usage                                                                                                               |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Change the amount, period, refill, anchor or time zone            | Kept.                                                                                                               |
-| Change what it counts or `each`, or switch lifetime and recurring | Starts from zero.                                                                                                   |
-| Rename or remove a limit                                          | Deleted. Adding it back starts from zero.                                                                           |
-| Add a limit                                                       | Starts from zero. A key, folder or organization concurrent-request limit also counts the requests that are running. |
+| Change                                                                  | Usage                                     |
+| ----------------------------------------------------------------------- | ----------------------------------------- |
+| The amount, `exceptions`, `include`, `exclude` or the settings of `per` | Kept.                                     |
+| What it counts, `each` or `when`, or whether it repeats                 | Starts from zero.                         |
+| The name                                                                | Deleted. The new name starts from zero.   |
+| Remove the limit                                                        | Deleted. Adding it back starts from zero. |
 
-A limit below current usage blocks new requests until usage falls under it.
+- A limit below current usage blocks new requests until usage falls under it.
+- Changing only the spaces of a condition is no change.
+- A new concurrent-request limit of an organization or a key also counts the requests that are
+  running, unless it has `when`, `include` or `exclude`.
 
 ## Blocked requests
 
@@ -292,8 +333,8 @@ A limit below current usage blocks new requests until usage falls under it.
 | `429`  | A request within 25 ms after a blocked request with the same key | `rate_limit_exceeded`                                                      |
 
 The code names the scope, such as `folder_token_limit`, and the message names the limit:
-`Folder token limit "daily" exceeded`, or `Folder spend limit "spend" in rule "openai_budget" exceeded`
-for a limit in a rule. The [request record](/docs/request-records) keeps both names in
+`Folder token limit "daily" exceeded`, or `Organization spend limit "member_monthly" for each member exceeded`
+for a limit with `each`. The [request record](/docs/request-records) keeps the name in
 `gateway_error`.
 
 A `429` response has `Retry-After` when waiting can help: until a reset, until a gradual limit has

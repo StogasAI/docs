@@ -342,8 +342,8 @@ result, or writes it to the new file that `--output` names.
 ```console
 stogas register
 stogas login
-stogas login --web
-stogas login --device-code
+stogas organizations
+stogas login --organization 019a0000-0000-7000-8000-000000000002
 stogas logout
 ```
 
@@ -351,29 +351,50 @@ stogas logout
 account's password once and signs this machine in. Store the password, because nothing else opens
 the account until you add a [passkey or an authenticator app](/docs/account).
 
-`login` asks for your password, and then for a code from your authenticator app or a recovery code
-when your account has an authenticator app. An account whose only second factor is a passkey
-approves the sign-in in a browser instead.
+`login` asks for your password, and then for an authenticator or recovery code when your account has
+a second factor. It saves an access token named `Stogas CLI on <host>` in the system keychain, with
+read and write access to all of your organizations. Signing in again replaces the token, and
+`logout` deletes it. Where there is no keychain, as on most servers, the CLI prints the token for
+you to set as `STOGAS_TOKEN`.
 
-`--web` approves the sign-in in the dashboard in your browser, which is how you sign in with
-[single sign-on](/docs/single-sign-on). With `--device-code`, and where no browser opens, such as
-over SSH, through Tor, without a display, or in GitHub Codespaces, Google Cloud Shell, Gitpod or a
-VS Code dev container, the command prints a code to enter on any device instead. Approve only a code
-that your own `stogas login` printed, since approving a code signs in the CLI that printed it.
+| `stogas login`        | Effect                                                                |
+| --------------------- | --------------------------------------------------------------------- |
+| `--expires-in <days>` | The token expires after 1 to 366 days instead of 90, or `never`       |
+| `--organization <id>` | You sign in to one organization, as single sign-on requires           |
+| `--web`               | You approve the sign-in in your browser, for example with a passkey   |
+| `--device-code`       | You approve the sign-in on any device with a code that the CLI prints |
 
-After it signs in, `login` names each organization that refuses the new token and the reason, such
-as single sign-on that the organization requires. In a terminal, it then offers to sign in with
-single sign-on in your browser.
+You can also change when the token expires on the **Account** page. Its secret stays the same.
 
-Each sign-in creates an access token named `Stogas CLI on <host>`, with read and write access to all
-of your organizations for 90 days. The CLI keeps it in the system keychain, where signing in again
-replaces it and `logout` deletes it. Where there is no keychain, as on most servers, the CLI prints
-the token for you to set as `STOGAS_TOKEN`.
+`--web` prints a code too where no browser opens, such as over SSH, through Tor, without a display,
+or in GitHub Codespaces, Google Cloud Shell, Gitpod or a VS Code dev container. Approve only a code
+that your own `stogas login` printed, because approving a code signs in the CLI that printed it.
 
-For servers and CI, create an
-[organization access token](/docs/members#organization-access-tokens) with only the access that the
-job needs, and set it as `STOGAS_TOKEN`. The CLI then uses it, and `login` and `logout` refuse to
-run. See [Access tokens](/docs/reference/dashboard#access-tokens).
+### Sign in to an organization
+
+```text title="stogas organizations"
+019a0000-0000-7000-8000-000000000001  Acme: signed in, default
+019a0000-0000-7000-8000-000000000002  Globex: requires single sign-on
+019a0000-0000-7000-8000-000000000003  Initech: doesn't allow your access tokens
+```
+
+The access token works at once in each organization that accepts it. An organization that
+[requires single sign-on](/docs/single-sign-on#access-tokens) refuses it until you sign in there.
+`login` names the organizations that refuse the new token and why. `stogas organizations` lists all
+of your organizations at any time, and `stogas organizations glob` those with `glob` in their name.
+
+`login --organization <id>` opens the organization's sign-in in your browser, or prints a link that
+works on any device, and waits for up to 10 minutes. The token stays the same, so everything else
+that uses it keeps working. With your own access token in `STOGAS_TOKEN`, the command signs that one
+in.
+
+### Servers and CI
+
+Create an [organization access token](/docs/members#organization-access-tokens) with only the access
+that the job needs, and set it as `STOGAS_TOKEN`. The CLI then uses it in place of a saved token.
+See [Access tokens](/docs/reference/dashboard#access-tokens).
+
+### Choose the organization
 
 Commands that act in an organization take `--organization <id>`. Without it, they use the
 organization that `STOGAS_ORG` names, or else the first organization that you joined among those

@@ -7,13 +7,13 @@ icon: Split
 Settings at the top level of a policy apply to every request. Put settings in a named rule under
 `rules` to change that:
 
-| Rule            | Field                  | Settings apply                                              |
-| --------------- | ---------------------- | ----------------------------------------------------------- |
-| Conditional     | `when`                 | Only to requests and deployments that match a condition     |
-| For some keys   | `include`              | Only to the keys that the rule names                        |
-| With exceptions | `exclude`              | To every key except the ones that the rule names            |
-| Default         | `"mode": "default"`    | Only when no other policy requires the same kind of setting |
-| Report-only     | `"mode": "reportOnly"` | Never. The request record names the rule instead            |
+| Rule           | Field                  | Settings apply                                          |
+| -------------- | ---------------------- | ------------------------------------------------------- |
+| Conditional    | `when`                 | Only to requests and deployments that match a condition |
+| For some keys  | `include`              | Only to the keys that the rule names                    |
+| For other keys | `exclude`              | To every key except the ones that the rule names        |
+| Default        | `"mode": "default"`    | Only when no policy requires the same kind of setting   |
+| Report-only    | `"mode": "reportOnly"` | Never. The request record names the rule instead        |
 
 ```json title="Organization policy"
 {
@@ -68,44 +68,47 @@ gateway tries the others.
 - If a missing value leaves a condition undecided for a deployment or credential, the gateway skips
   that choice and tries the others. Check optional fields with `has(...)`.
 - An error in a condition, such as division by zero, fails the request.
-- Limits in a rule count only the requests that the rule matches. See
-  [Conditional limits](/docs/policies/limits#conditional-limits).
+- Rules hold no limits. A limit takes `when`, `include` and `exclude` itself. See
+  [Limits for some requests or keys](/docs/policies/limits#limits-for-some-requests-or-keys).
 
 ## Rules for some folders, roles, members or keys
 
 ```json title="Organization policy"
 {
 	"rules": {
-		"research_budget": {
+		"research_providers": {
 			"include": { "folders": ["0195ef30-7b1a-7000-8000-000000000002"] },
 			"exclude": { "keys": ["0195ef30-7b1a-7000-8000-000000000001"] },
-			"limits": { "monthly": { "usd": "5000", "per": { "count": 1, "unit": "month" } } }
+			"routing": { "providers": { "allow": ["openai", "anthropic"] } }
+		},
+		"service_keys_in_office": {
+			"include": { "keys": ["service"] },
+			"access": { "networks": { "allow": ["198.51.100.0/24"] } }
 		}
 	}
 }
 ```
 
-The keys in the listed folder share $5,000 a month, except the listed key. Both lists name
-resources by ID, and a list names a key when it holds the key, one of the key's folders, the key's
-owner or one of the owner's roles:
+The keys in the listed folder can use only OpenAI and Anthropic, except the listed key. Every
+service key works only from one network.
 
 - `include` applies the rule only to the keys that it names.
 - `exclude` skips the rule for the keys that it names, also when `include` names them too.
 
-| List      | Keys that it names                                   | Policies that can use it                      |
-| --------- | ---------------------------------------------------- | --------------------------------------------- |
-| `folders` | Every key in the folder and in the folders inside it | Organization, and the folder that contains it |
-| `roles`   | The member keys of every member who has the role     | Organization and folder, in `include` only    |
-| `members` | The member keys that the member owns                 | Organization and folder                       |
-| `keys`    | The key                                              | Organization, and each of the key's folders   |
+Both hold lists of IDs. `keys` also takes `"service"` and `"member"`, which name every key of that
+kind:
+
+| List      | Keys that it names                                        | Policies that can use it                    |
+| --------- | --------------------------------------------------------- | ------------------------------------------- |
+| `folders` | Every key in the folder and in the folders inside it      | Organization, and each folder above it      |
+| `roles`   | The member keys of every member who has the role          | Organization and folder, in `include` only  |
+| `members` | The member keys that the member owns                      | Organization and folder                     |
+| `keys`    | The key, or every [service or member key](/docs/api-keys) | Organization, and each of the key's folders |
 
 - `include` sets a rule for one team from above. A team's managers can edit their folder's own
   policy and remove what it holds, but not a rule in a policy above it.
 - A skipped rule requires nothing for the key, so [defaults](#defaults) of the same kind apply to
   it again.
-- Limits in the rule do not count the requests of a key that skips it. When a key stops skipping
-  the rule, its limits count only the key's later requests. Changing the lists keeps the limits'
-  usage.
 - Only the members who can edit the policy can change its lists. Role, member, credential, key and
   request policies cannot use `include` or `exclude`, so no key can choose its own rules.
 - Everyone who can create a key in a folder that `exclude` lists can create a key that skips the
@@ -115,17 +118,16 @@ owner or one of the owner's roles:
 - A service key has no owner, so a list of roles or members never names it.
 - An ID that you add must name an existing resource under the policy. A list keeps the ID of a
   resource that is deleted later, and that ID matches nothing. A resource can be in one list only.
-- A rule can have `when`, `include` and `exclude` together. A rule that sets `routing.sort` or
-  `routing.affinity` cannot have either list.
-- A key's `effectiveConfig` leaves out the lists and every rule whose `include` names none of the
-  key's resources. A rule that the key's `exclude` skips has `skipped`, which names the listed
-  resource.
-- The policy's own editor names no key, so it shows every rule and the usage of its limits.
+- A rule can have `when`, `include` and `exclude` together.
+- A key's `effectiveConfig` leaves out both lists, and every rule and limit whose `include` names
+  none of the key's resources. A rule or a limit that `exclude` skips for the key has `skipped`,
+  which names the listed resource. The `effectiveConfig` of a folder or a member has no key, so it
+  leaves out what `include` keeps to some of their keys.
 
 ## Defaults
 
 A setting is required unless it is in a rule with `"mode": "default"`. A default applies only when
-no policy requires a setting of the same kind:
+no policy requires a setting of the same kind and no closer policy has a default for it:
 
 ```json title="Organization policy"
 {
@@ -142,31 +144,40 @@ no policy requires a setting of the same kind:
 
 Sort criteria never replace each other. A key policy's own `routing.sort` comes first, and this
 default orders only the deployments that the key's criteria leave tied. See
-[Orders from several policies](/docs/policies/routing#orders-from-several-policies). Other settings
-replace defaults of the same kind:
+[Orders from several policies](/docs/policies/routing#orders-from-several-policies). For every other
+setting, the first of these that has a value of the same kind for the request decides, and the
+defaults after it do not apply:
+
+1. The policies that require it, whose values
+   [combine](/docs/policies/scopes#how-settings-combine).
+2. The defaults of the [request policy](/docs/policies/request-policies).
+3. The defaults of the key's policy.
+4. The defaults of the key's folders, from the innermost out.
+5. The defaults of the organization's policy.
+
+A default in a team folder's policy therefore replaces the organization's default for that team.
+Several default rules of one policy combine like required settings. Role, member and credential
+policies cannot hold defaults, because no order says which of them is closer.
 
 | Kind               | Includes                                                                                                 |
 | ------------------ | -------------------------------------------------------------------------------------------------------- |
 | Each access field  | `schedule`, `networks`, `countries`, `transports`, `keyExchanges`, `authentication` or `workloadIssuers` |
 | Each input field   | `asciiOnly` or `mediaTypes`                                                                              |
 | Each timeout       | `totalSeconds` or `outputIdleSeconds`                                                                    |
-| Each routing field | One field, except `sort`, whose criteria add up, and `fallbackOrder`, which cannot be a default          |
+| Each routing field | One field, except `sort`, whose criteria add up                                                          |
 | Each plugin        | `redaction`, `screening`, `export`, `promptCaching`, `classification` or `padding`                       |
 | Each file family   | `text`, `office` or `pdf` of `textExtraction`, with its media types                                      |
 
 - A required plugin setting replaces only the default of the same plugin. A required text
   extraction mode replaces the default modes of the same file family, and leaves the other family,
   default redaction and default export destinations in place.
-- When several policies set defaults of the same kind, they
-  [combine](/docs/policies/scopes#how-settings-combine) like required settings. Default sort
-  criteria apply from the closest policy out.
-- [Limits](/docs/policies/limits) cannot be defaults.
+- [Limits](/docs/policies/limits) have no defaults. Every limit that counts a request applies.
 
 ### See which defaults apply
 
-In a key's `effectiveConfig`, each default rule lists the settings that required settings replace
-in `replaced`, with the policy that requires each one and, for a required rule, its name. `others`
-counts further requirements that replace the same setting.
+In a key's `effectiveConfig`, each default rule lists the settings that do not apply in `replaced`,
+with the policy that replaces each one and, when a rule does, its name. `others` counts the further
+policies and rules that replace the same setting.
 
 ### Replace a default without adding a restriction
 
@@ -234,8 +245,7 @@ you expect, remove `mode` to require it.
 
 - A report-only rule can set only `access`, `routing.filter`, `routing.authors`, `routing.models`,
   `routing.deployments`, `routing.routes` and `routing.providers`. Other settings change how a
-  request runs rather than whether it runs, and limits refuse only with the counts of required
-  limits.
+  request runs rather than whether it runs.
 - A record lists the rule only when the rule alone would have removed every deployment and
   credential that could serve the request. A rule that would only move the request to another
   deployment is not listed.
@@ -248,18 +258,21 @@ you expect, remove `mode` to require it.
 
 ## What rules can contain
 
-- Rules can contain `access`, `input`, `timeouts`, `limits`, `plugins` and `routing`. They cannot
-  contain other rules or `delegation`.
-- A rule can set `routing.sort` or `routing.affinity` only with `"mode": "default"` and no `when`.
-  See [Orders from several policies](/docs/policies/routing#orders-from-several-policies) and
+- Rules can contain `access`, `input`, `timeouts`, `plugins` and `routing`. They cannot contain
+  `limits`, `delegation` or other rules.
+- A rule can set `routing.sort` or `routing.affinity` only with `"mode": "default"` and no `when`,
+  `include` or `exclude`. See
+  [Orders from several policies](/docs/policies/routing#orders-from-several-policies) and
   [Keep conversations together](/docs/policies/routing#keep-conversations-together).
+- At most one rule of a policy can set `routing.sort`. The same holds for `routing.affinity` and for
+  `routing.fallbackOrder`, because nothing says which of two rules comes first.
 - A rule with `"mode": "reportOnly"` can set only access settings, the routing filter and the lists of
   catalog IDs. See [Report-only rules](#report-only-rules).
 - A rule that sets `routing.fallbacks`, `routing.fallbackOrder`, `timeouts.totalSeconds` or
   `plugins.padding` can read only `request` fields, because one fallback count and order, one total
   wait and one reply apply to the whole request.
-- Rules have no order. A name identifies a rule and its limits. Names use 1–48 lowercase letters,
-  digits, `_` or `-`, and start with a letter. The name `constructor` is not available.
+- Rules have no order. Names use 1–48 lowercase letters, digits, `_` or `-`, and start with a letter.
+  The name `constructor` is not available.
 
 ## Field reference
 
