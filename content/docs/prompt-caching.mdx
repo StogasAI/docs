@@ -17,13 +17,46 @@ documents, at the start of the prompt. Put the parts that change at the end.
 Each provider decides what it caches and how you control it. [Compare providers](/docs/providers)
 summarizes the controls, and each provider's page has the details.
 
-The gateway sends each cache field only to the deployments whose provider has that control, and does
-not turn one control into another: a `cache_control` mark never becomes a breakpoint. Another
+The gateway sends each cache field only to the deployments that have that control. Another
 deployment runs the request without the field and caches as it does by default, so a request can
 carry the controls of every provider that it may reach.
 
 To keep requests that share a prefix on the same cache, pin them to one provider with a
 [deployment ID](/docs/models#choose-a-model) or `provider.only`.
+
+## Mark what to cache
+
+```json title="Request body"
+{
+	"model": "claude-sonnet-5-5",
+	"messages": [
+		{
+			"role": "system",
+			"content": [
+				{
+					"type": "text",
+					"text": "<long instructions>",
+					"cache_control": { "type": "ephemeral" }
+				}
+			]
+		},
+		{ "role": "user", "content": "Summarize the third chapter." }
+	]
+}
+```
+
+A mark at the end of a content part asks the provider to cache the prompt up to that point. It has
+two forms, `cache_control` and `prompt_cache_breakpoint`, and either one works on every deployment
+that caches marked prompts:
+
+- When a request holds both forms, each deployment reads the form of its own provider and ignores the
+  other.
+- A mark in the other form gets the deployment's default lifetime, because each lifetime has its own
+  price.
+- A provider takes only a few marks in one request. Of the marks in the other form, the last ones
+  count.
+- A `cache_control` at the top level of the request or on a tool reaches only the deployments whose
+  provider has it.
 
 ## Turn cache writes off
 

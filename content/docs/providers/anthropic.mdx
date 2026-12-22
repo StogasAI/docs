@@ -153,6 +153,20 @@ not Claude returns `400` for `context_management`.
 - `context_management.edits` accepts `clear_thinking_20251015`, `clear_tool_uses_20250919` and
   `compact_20260112`, each once.
 
+## Sampling
+
+Claude takes some sampling settings only alone, and fewer of them while it reasons. The gateway
+leaves out what Claude would refuse, so a request that sends one set of settings to many models
+works here too:
+
+- **`temperature` and `top_p` together:** a `temperature` other than `1` goes to Claude, and `top_p`
+  stays out. A `temperature` of `1`, which is the default, gives way to `top_p`.
+- **While Claude reasons:** a `temperature` other than `1`, a `top_p` below `0.95` and `top_k` stay
+  out.
+
+The [request record](/docs/request-records) shows the settings that Claude received. The
+[Messages API](/docs/reference/provider-behavior#messages) follows the same rules.
+
 ## Reasoning
 
 On Responses, Claude returns each thinking block as its own reasoning item, whose
@@ -164,10 +178,12 @@ On Responses, Claude returns each thinking block as its own reasoning item, whos
 - Claude checks that its reasoning comes back after the same system prompt, tools and earlier
   messages. If one of them changed, some models return a 400 error and the others can bill the
   reasoning. Send the request again without its reasoning to continue.
-- To change instructions during a conversation, add a `system` or `developer` message right after
-  the newest user message, tool results or hosted tool call. It must be the last message or come
-  right before Claude's reply. A model that does not take such a message, and any other position,
-  gets a 400 error.
+- To change instructions during a conversation, add a `system` or `developer` message at that point
+  and leave the first one as it is. The prompt cache and Claude's earlier reasoning then stay valid.
+- Newer Claude models read the added message as a system message when it follows a user message or
+  tool results, and is the last message or comes right before Claude's reply. At any other place, and
+  on older models, Claude gets it at the same place as a user message inside `<system-reminder>`
+  tags, which has less weight. The Messages API returns a 400 error instead.
 
 ### Progress updates
 
@@ -195,7 +211,8 @@ Some Claude models can write a short update before a tool call during long work.
 | `omitted`                            | `none`                          | No reasoning text.                           |
 | `updates`                            | `updates`                       | The updates only.                            |
 
-- Without the field, each model uses its own default.
+- Without the field, Chat Completions returns `summarized`, and Responses keeps the model's own
+  default.
 - On Chat Completions, the updates arrive in `reasoning`, with a blank line between two. On
   Responses, each update is a reasoning item with the update as its summary.
 - The effort is optional. Without it, Claude reasons as much as it does by default.
@@ -212,8 +229,11 @@ Some Claude models can write a short update before a tool call during long work.
 - A version newer than the gateway's release runs on deployments that list the newest version
   that the release knows, and policies read its data handling as unknown.
 - A `required` or named `tool_choice` makes Claude call the tool without reasoning first, and
-  returns a 400 error together with a reasoning token budget. Some models take only `auto` and
-  `none`, and return a 400 error for the other choices.
+  returns a 400 error together with a reasoning token budget.
+- Newer Claude models [cannot be forced to call a tool](https://platform.claude.com/docs/en/api/errors#forced-tool-use-not-supported).
+  The gateway sends a `required` or named `tool_choice` to a deployment that takes one, and returns
+  a 400 error when no deployment that your key can reach does. For those models, use `auto`, ask for
+  the tool in the prompt, and check that the reply holds the call.
 - On Responses, `tool_choice` can also force a web tool by its type, such as
   `{ "type": "web_fetch" }`.
 - `custom` tools are not available.

@@ -25,7 +25,7 @@ A provider's refusal keeps the provider's status, such as `404` or `422`, except
 or account failure becomes a [`424`](#424-failed-dependency). It keeps the provider's code and
 message when they help you fix the request. A refusal without a code of its own gets the code of the
 condition that the gateway recognizes in it, whichever provider sent it: `context_length_exceeded`,
-`content_filter`, `invalid_image` or `request_too_large`. Otherwise it has `"code": null`.
+`content_filter`, `invalid_image` or `request_too_large`. Any other refusal gets `invalid_request`.
 
 A refusal of a request that used [your own provider credential](/docs/byok) has the provider's
 message, up to 2,048 bytes. In a `424` and an `upstream_rate_limit_error` it follows ours after a
@@ -52,7 +52,7 @@ Fix the request before you send it again. Requests rejected before dispatch cost
 | `invalid_request`             | A field is unknown or invalid, or the selected deployment cannot accept it. `param` names the field when known.                                                                                                                                 |
 | `unsupported_request`         | The endpoint does not support this kind of request.                                                                                                                                                                                             |
 | `model_unavailable`           | No deployment can serve the request. Check the model ID, credentials and routing policies. When Stogas does not serve the model, the message says why. When routing lists and filters removed every deployment, it names the policies that did. |
-| `model_retired`               | Everything that the `model` field selects retired; the message gives the date. Choose another [model](/docs/models).                                                                                                                            |
+| `model_retired`               | Everything that the `model` field selects retired, and the message gives the date, or the provider says that it retired the model. Choose another [model](/docs/models).                                                                        |
 | `model_ambiguous`             | The routing order ties models that the request would try. Name one, or add a [sort criterion](/docs/policies/routing#ties).                                                                                                                     |
 | `deployment_ambiguous`        | The routing order ties deployments of one model that the request would try. Add a [sort criterion](/docs/policies/routing#ties).                                                                                                                |
 | `provider_not_allowed`        | The model is not available from the requested provider.                                                                                                                                                                                         |
@@ -118,6 +118,7 @@ Fix the request before you send it again. Requests rejected before dispatch cost
 | -----: | ------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 |  `404` | `route_not_found`        | The path does not exist.                                                                                                |
 |  `404` | `credential_not_found`   | The credential that you [check](/docs/reference/credentials/checkCredential) was deleted, or you left its organization. |
+|  `404` | `model_not_found`        | The provider does not serve the model to the account behind the deployment.                                             |
 |  `405` | `method_not_allowed`     | The path does not accept this HTTP method.                                                                              |
 |  `408` | `request_body_timeout`   | The request body took longer than five minutes.                                                                         |
 |  `415` | `unsupported_media_type` | `Content-Type` is not `application/json`.                                                                               |
@@ -197,11 +198,13 @@ token limit, or when the wait is longer than a minute.
 | `upstream_response_invalid`   | The provider's response broke the format of its API, such as a finished tool call whose arguments are not a JSON object.                                                                                                                                                                               |
 | `upstream_execution_invalid`  | The provider reported that it ran the request differently from its deployment, such as at another service tier.                                                                                                                                                                                        |
 | `upstream_response_too_large` | The provider's response exceeded the gateway's response size limit.                                                                                                                                                                                                                                    |
-| `null`                        | Another provider failure.                                                                                                                                                                                                                                                                              |
+| `upstream_server_error`       | The provider failed to process the request. The response keeps the provider's own `5xx` status, such as `500`.                                                                                                                                                                                         |
+| `upstream_connection_lost`    | The connection to the provider broke after the stream started.                                                                                                                                                                                                                                         |
 
 ### 503 Service unavailable
 
-Send the request again later. The gateway did not send these requests to a model.
+Send the request again later. These requests reached no model, except with
+`upstream_capacity_unavailable`, which is the provider's own answer.
 
 | Code                            | Meaning                                                                                            |
 | ------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -212,7 +215,7 @@ Send the request again later. The gateway did not send these requests to a model
 | `key_configuration_changed`     | The key changed, and the gateway is loading the new version.                                       |
 | `byok_unavailable`              | Your provider credential is unavailable.                                                           |
 | `screening_unavailable`         | A [screening service](/docs/screening#when-a-service-does-not-answer) of a policy did not answer.  |
-| `upstream_capacity_unavailable` | The provider has no capacity now.                                                                  |
+| `upstream_capacity_unavailable` | The provider is unavailable or overloaded now.                                                     |
 | `upstream_unreachable`          | A provider call failed before the provider received the request. The message names its deployment. |
 | `upstream_verification_failed`  | The provider's confidential evidence did not verify, so the gateway did not send the request.      |
 | `upstream_configuration_error`  | Our provider configuration is unavailable.                                                         |
@@ -224,6 +227,7 @@ Send the request again later. The gateway did not send these requests to a model
 | `request_timeout`          | A [timeout](/docs/policies/timeouts) expired. Generation may continue and be billed.                                                            |
 | `output_timeout`           | The gateway [stopped a call](/docs/policies/timeouts#when-a-timeout-expires) on your own credential that sent no output in `outputIdleSeconds`. |
 | `upstream_outcome_unknown` | A provider call timed out after the provider ran part of the request. See [Retries](#retries).                                                  |
+| `upstream_timeout`         | The provider reported that it took too long to answer.                                                                                          |
 
 ## Retries
 
