@@ -9,6 +9,9 @@ an [API key](/docs/api-keys). Its `model` setting takes any ID that
 [`/v1/models`](/docs/models#find-a-model) lists. Codex, OpenCode and Claude Code send a session ID
 with each request, so each of their conversations is one [session](/docs/request-records#sessions).
 
+These three read the key from your settings, or they
+[sign in through your browser](#sign-in-instead-of-copying-a-key), so that nobody copies a key.
+
 ## Codex
 
 ```toml title="~/.codex/config.toml"
@@ -53,7 +56,9 @@ stream_max_retries = 0
 }
 ```
 
-Select the model as `stogas/claude-sonnet-5-5`, and add each model that you use to `models`.
+Select the model as `stogas/claude-sonnet-5-5`, and add each model that you use to `models`. To
+also offer every ID that `/v1/models` lists, add `"discovery": { "format": "openai" }` to the
+provider. OpenCode reads that list after it starts, so keep the models of `opencode run` in `models`.
 
 ## Claude Code
 
@@ -77,3 +82,132 @@ Select the model as `stogas/claude-sonnet-5-5`, and add each model that you use 
 - The API has no token counting endpoint, so `/context` shows estimates.
 - To verify the gateway and encrypt each request, run [`stogas serve`](/docs/cli#serve) and set
   `ANTHROPIC_BASE_URL` to the Anthropic base URL that it prints.
+
+## Sign in instead of copying a key
+
+```toml tab="Codex"
+model = "claude-sonnet-5-5"
+model_provider = "stogas"
+web_search = "live"
+
+[model_providers.stogas]
+name = "Stogas"
+base_url = "https://api.stogas.ai/v1"
+requires_openai_auth = false
+stream_max_retries = 0
+
+[model_providers.stogas.gateway_oauth]
+authorization_url = "https://app.stogas.ai/<organization-id>/authorize"
+token_url = "https://app.stogas.ai/api/auth/token"
+client_id = "Codex"
+```
+
+```json tab="OpenCode"
+{
+	"$schema": "https://opencode.ai/config.json",
+	"identities": {
+		"stogas": {
+			"type": "oidc",
+			"name": "Stogas",
+			"issuer": "https://app.stogas.ai/<organization-id>",
+			"client_id": "OpenCode",
+			"scope": "inference"
+		}
+	},
+	"providers": {
+		"stogas": {
+			"name": "Stogas",
+			"identity": "stogas",
+			"package": "@opencode/ai/providers/openai-compatible",
+			"settings": { "baseURL": "https://api.stogas.ai/v1" },
+			"models": { "claude-sonnet-5-5": { "name": "Claude Sonnet 5.5" } }
+		}
+	}
+}
+```
+
+```json tab="Claude Code"
+{
+	"env": {
+		"ANTHROPIC_BASE_URL": "https://api.stogas.ai",
+		"CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY": "1",
+		"CLAUDE_CODE_GATEWAY_HINT_HEADERS": "1"
+	},
+	"inferenceIdpOidc": {
+		"clientId": "Claude Code",
+		"authorizationUrl": "https://app.stogas.ai/<organization-id>/authorize",
+		"tokenUrl": "https://app.stogas.ai/api/auth/token",
+		"bearerTokenType": "access_token",
+		"scopes": "inference"
+	}
+}
+```
+
+The agent opens your browser. You sign in there as you do for the dashboard, also through
+[single sign-on](/docs/single-sign-on), and choose a new API key or one that you hold **Use** on.
+The agent then sends that key with its requests. The organization ID is in the address of every
+dashboard page.
+
+| Agent       | Your settings          | Settings for everyone on a computer                                                                                 | To sign in                                             |
+| ----------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Codex       | `~/.codex/config.toml` | [`config.toml`](https://learn.chatgpt.com/docs/enterprise/roll-out-a-gateway) in its system folder                  | Start `codex`                                          |
+| OpenCode    | `opencode.jsonc`       | [`opencode.json`](https://opencode.ai/docs/config) in its system folder                                             | `/connect` or `opencode auth login stogas`             |
+| Claude Code | Not possible           | [`managed-settings.json`](https://code.claude.com/docs/en/llm-gateway-rollout#set-up-sign-in-with-company-accounts) | `/login` or `claude auth login --organization-gateway` |
+
+- A new key goes in a [folder](/docs/folders#let-members-create-their-own-keys) where you can create
+  one, and has the agent's name. When you sign in to the same agent again, also on another computer,
+  that key is suggested.
+- The sign-in lasts until the key expires, and 90 days at most. A new key expires after 90 days, or
+  after your organization's [key and token lifetime](/docs/members#limit-how-long-keys-and-tokens-last)
+  if that is shorter. The agent then asks you to sign in again, and an expired key that you manage
+  gets a new secret.
+- After the key is rotated or deleted, the agent's requests fail with `401`. Sign out in the agent,
+  then sign in again.
+- Approving the agent can ask you to [confirm it's you](/docs/account#confirm-its-you).
+- Codex and OpenCode also take the base URL that [`stogas serve`](/docs/cli#serve) prints. Claude
+  Code signs in only to an `https` address.
+
+### Set up everyone in a company
+
+1. Connect your [identity provider](/docs/single-sign-on), and let people at your domains
+   [join without an invite](/docs/single-sign-on#choose-who-can-join).
+2. Create a [folder](/docs/folders) for each team, with its policies and limits. Let each member
+   create one key in it for each agent that they use.
+3. Create a role for each team with **Use** on its folder, and
+   [give it to the team's group](/docs/single-sign-on#roles-from-groups) at your provider.
+4. Install the agents' settings for everyone on each computer.
+
+At the first sign-in to an agent, a developer joins your organization, gets their team's role and
+creates a key in its folder. The folder's limits count the requests of the whole team, and each
+[request record](/docs/request-records) names the developer.
+
+When a developer leaves the team's group, we delete their keys in its folder. With
+[SCIM](/docs/single-sign-on#provisioning) that happens at once. Without SCIM it happens at their
+next sign-in through your provider, so the key of someone who never signs in again works until it
+expires or you [remove the member](/docs/members#remove-access).
+
+### Sign in on a remote machine
+
+After you approve the agent, your browser opens an address of the computer that the browser runs
+on. When the agent runs on another machine, that page doesn't load.
+
+- **OpenCode and Claude Code.** Copy the address of that page and paste it where the agent waits. In
+  Claude Code, use `/login`.
+- **Codex.** Add `redirect_port = 43127` below `client_id`, and connect with
+  `ssh -L 43127:127.0.0.1:43127 <host>`. Codex keeps its sign-in in the credential store of the
+  operating system. On a machine without one, such as many Linux servers, use an API key.
+- **CI jobs.** Use a [workload identity](/docs/workload-identity) or an API key.
+
+### Connect another agent
+
+| OAuth setting     | Value                                                                        |
+| ----------------- | ---------------------------------------------------------------------------- |
+| Issuer            | `https://app.stogas.ai/<organization-id>`                                    |
+| Authorization URL | `https://app.stogas.ai/<organization-id>/authorize`                          |
+| Token URL         | `https://app.stogas.ai/api/auth/token`                                       |
+| Client ID         | The agent's name, up to 50 characters. A new key has this name.              |
+| Client secret     | None                                                                         |
+| Scope             | `inference`                                                                  |
+| Flow              | Authorization code with an `S256` code challenge                             |
+| Redirect URI      | `http://127.0.0.1` or `http://[::1]` with a port and a path, not `localhost` |
+| Access token      | The secret of the chosen API key. There is no refresh token.                 |
