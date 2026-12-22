@@ -4,9 +4,8 @@ import { Schema } from './api/schema';
 import { codeUsages } from '@/lib/openapi-code-usage';
 import { createOpenAPIPageBase } from 'fumadocs-openapi/ui/base';
 import type { OpenAPIPageProps_Spec } from 'fumadocs-openapi/ui';
-import { apiShiki } from '@/lib/api-highlight';
+import { openapiHighlighter } from '@/lib/api-highlight';
 import { OpenAPIRequestBody } from './openapi-request-body';
-import { codeThemes } from '@/lib/highlight';
 import { OpenAPICodeBlock } from './openapi-code-block';
 import { useStogasOrigin } from './stogas-link';
 import { useMemo } from 'react';
@@ -30,9 +29,8 @@ function withServers<Payload extends OpenAPIPageProps_Spec['payload']>(
 }
 
 const options = {
-	shiki: apiShiki,
+	highlighter: openapiHighlighter,
 	codeUsages,
-	shikiOptions: { themes: codeThemes },
 	generateTypeScriptDefinitions: false,
 	components: { CodeBlock: OpenAPICodeBlock, SchemaUI: Schema },
 	content: {

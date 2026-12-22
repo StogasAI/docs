@@ -272,6 +272,23 @@ test('nested schemas open in their card with keyboard focus and their own filter
 	).toBeVisible();
 });
 
+test('a long list of choices shows its first values and opens in full', async ({ page }) => {
+	await page.goto('/docs/reference/dashboard/activity/getActivityEvent');
+	await waitForHydration(page);
+	const toggle = page.getByRole('button', { name: /^Show (?:\d+ more|less)$/ });
+	const values = toggle.locator('xpath=..').locator('code');
+	await expect(values).toHaveCount(8);
+	const hidden = Number(/\d+/.exec(await toggle.innerText())![0]);
+	await toggle.focus();
+	await page.keyboard.press('Enter');
+	await expect(toggle).toHaveText('Show less');
+	await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+	await expect(toggle).toBeFocused();
+	await expect(values).toHaveCount(8 + hidden);
+	await page.keyboard.press('Enter');
+	await expect(values).toHaveCount(8);
+});
+
 test('collapsed desktop sidebar keeps an accurate action name and expanded state', async ({
 	page
 }) => {
@@ -489,6 +506,21 @@ test('static search finds guides and API reference, with keyboard navigation', a
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Quickstart');
 });
 
+test('search says when its index could not load', async ({ page }) => {
+	await page.setViewportSize({ width: 333, height: 504 });
+	await page.route('**/api/search', (route) => route.abort());
+	await page.goto('/docs');
+	await page.keyboard.press('Control+k');
+	await page.getByRole('combobox', { name: 'Search documentation' }).fill('quickstart');
+	const message = page.getByRole('dialog').getByRole('status');
+	await expect(message).toHaveText(
+		'Search could not load. Check your connection and reload the page to try again.'
+	);
+	// The whole message fits a phone.
+	expect(await message.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+	await expect(page.getByRole('option')).toHaveCount(0);
+});
+
 test('search dismissal restores the opener and its next keyboard position', async ({ page }) => {
 	await page.goto('/docs/policies/editing');
 	const search = page.getByRole('combobox', { name: 'Search documentation' });
@@ -517,15 +549,21 @@ test('search dismissal restores the opener and its next keyboard position', asyn
 		}
 		await next.dispose();
 	}
-	// Opening without a focused control falls back to the visible search trigger.
-	for (const width of [1440, 390]) {
-		await page.setViewportSize({ width, height: 1000 });
+	// Opening without a focused control falls back to the search button in reach: the sidebar's, the
+	// phone header's, and that of the panel which stands in for a collapsed sidebar.
+	const button = page
+		.locator(':is([data-search], [data-search-full]):not([inert] *)')
+		.filter({ visible: true });
+	for (const layout of ['sidebar', 'phone', 'collapsed']) {
+		await page.setViewportSize({ width: layout === 'phone' ? 390 : 1440, height: 1000 });
+		if (layout === 'collapsed')
+			await page.locator('#nd-sidebar').getByRole('button', { name: 'Toggle Sidebar' }).click();
 		await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
 		await page.keyboard.press('Control+k');
 		await expect(search).toBeFocused();
 		await page.keyboard.press('Escape');
 		await expect(page.getByRole('dialog')).toHaveCount(0);
-		await expect(page.locator('[data-docs-search-trigger] button:visible')).toBeFocused();
+		await expect(button).toBeFocused();
 	}
 });
 
@@ -839,64 +877,34 @@ test('SDK folder opens its overview and lists the language guides', async ({ pag
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('JavaScript and TypeScript');
 });
 
-test('sidebar shows a draggable native scrollbar only when its links overflow', async ({
-	baseURL
-}) => {
-	// Default headless runs hide native scrollbars.
-	const browser = await chromium.launch({
-		channel: 'chromium',
-		ignoreDefaultArgs: ['--hide-scrollbars']
-	});
-	try {
-		const page = await browser.newPage({ baseURL, viewport: { width: 1440, height: 700 } });
-		const viewport = page.locator('#nd-sidebar [data-radix-scroll-area-viewport]');
-		const gutter = () =>
-			viewport.evaluate((element: HTMLElement) => element.offsetWidth - element.clientWidth);
-		// Links end where the search field ends, with or without the scrollbar.
-		const linkOverhang = async () => {
-			const search = await page
-				.locator('#nd-sidebar')
-				.getByRole('button', { name: /^Search/ })
-				.boundingBox();
-			const link = await viewport.getByRole('link').first().boundingBox();
-			return Math.abs(search!.x + search!.width - (link!.x + link!.width));
-		};
-		await page.goto('/docs/policies');
-		await expect.poll(gutter).toBeGreaterThan(0);
-		expect(await linkOverhang()).toBeLessThanOrEqual(1);
-		// Fumadocs scrolls the active link into view after hydration, which would undo an earlier
-		// drag. Radix sets the viewport's own overflow in that same pass; reset the scroll after it.
-		await expect
-			.poll(() => viewport.evaluate((element: HTMLElement) => element.style.overflowY))
-			.toBe('scroll');
-		await expect(viewport.locator('a[data-active="true"]')).toBeInViewport();
-		// Chromium finds a press on a scrollbar in the last frame it drew, so the drag waits until a
-		// frame shows the thumb at the top.
-		await viewport.evaluate(
-			(element) =>
-				new Promise((resolve) => {
-					element.scrollTo({ top: 0 });
-					requestAnimationFrame(() => requestAnimationFrame(resolve));
-				})
-		);
-		const box = await viewport.boundingBox();
-		expect(box).not.toBeNull();
-		const x = box!.x + box!.width - (await gutter()) / 2;
-		await page.mouse.move(x, box!.y + 20);
-		await page.mouse.down();
-		await page.mouse.move(x, box!.y + 120, { steps: 8 });
-		await page.mouse.up();
-		// The page reports the scroll a frame after the drag.
-		await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-		await page.goto('/docs/reference');
-		// Grow the window until every link fits.
-		const hidden = await viewport.evaluate(
-			(element) => element.scrollHeight - element.clientHeight
-		);
-		await page.setViewportSize({ width: 1440, height: 700 + hidden + 50 });
-		await expect.poll(gutter).toBe(0);
-		expect(await linkOverhang()).toBeLessThanOrEqual(1);
-	} finally {
-		await browser.close();
-	}
+test('sidebar shows a draggable scrollbar only when its links overflow', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 700 });
+	const sidebar = page.locator('#nd-sidebar');
+	const scrollbar = sidebar.locator('[data-id$="-scrollbar"]');
+	const thumb = scrollbar.locator('> *');
+	const active = sidebar.locator('a[data-active="true"]');
+	// Links end where the search field ends, with or without the scrollbar.
+	const linkOverhang = async () => {
+		const search = await sidebar.getByRole('button', { name: /^Search/ }).boundingBox();
+		const link = await active.boundingBox();
+		return Math.abs(search!.x + search!.width - (link!.x + link!.width));
+	};
+	await page.goto('/docs/policies');
+	// It shows without the pointer over the sidebar.
+	await page.mouse.move(720, 350);
+	await expect(scrollbar).toHaveCSS('opacity', '1');
+	await expect(active).toBeInViewport();
+	expect(await linkOverhang()).toBeLessThanOrEqual(1);
+	const start = (await thumb.boundingBox())!;
+	const x = start.x + start.width / 2;
+	await page.mouse.move(x, start.y + start.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(x, start.y + start.height / 2 + 150, { steps: 8 });
+	await page.mouse.up();
+	await expect(active).not.toBeInViewport();
+	expect((await thumb.boundingBox())!.y).toBeGreaterThan(start.y + 50);
+	// A window that fits every link needs no scrollbar.
+	await page.setViewportSize({ width: 1440, height: 6000 });
+	await expect(scrollbar).toHaveCount(0);
+	expect(await linkOverhang()).toBeLessThanOrEqual(1);
 });

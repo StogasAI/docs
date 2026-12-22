@@ -20,6 +20,8 @@ export const translations = i18n
 	.add({
 		en: {
 			'Collapse Sidebar(sidebar)(aria-label)': 'Toggle Sidebar',
+			'Search failed(search dialog)':
+				'Search could not load. Check your connection and reload the page to try again.',
 			'Skip to Content(skip link)': 'Skip to content'
 		}
 	});

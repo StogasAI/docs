@@ -27,6 +27,8 @@ export function OpenAPIRequestBody() {
 		<div className="flex min-w-0 flex-col">
 			<textarea
 				ref={input}
+				// The playground refuses to send while an editor with this mark is invalid.
+				data-json-editor=""
 				aria-label={t(messages.requestJson)}
 				name="request-body"
 				value={text}

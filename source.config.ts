@@ -1,11 +1,9 @@
 import { getMessage } from './lib/i18n';
 import { messages } from './lib/messages';
-import { defineConfig, defineDocs } from 'fumadocs-mdx/config';
-import { metaSchema, pageSchema } from 'fumadocs-core/source/schema';
-import { queryLanguage } from './lib/query-language';
+import { defineConfig } from 'fumadocs-mdx/config';
+import { rehypeCodeFromHighlighter } from 'fumadocs-core/mdx-plugins/rehype-code.core';
 import { routingFieldsMarkdown, type RoutingFieldGroup } from './lib/routing-fields';
-import { codeThemes } from './lib/highlight';
-import type { LLMsOptions } from 'fumadocs-core/mdx-plugins/remark-llms';
+import { contentHighlighter } from './lib/content-highlight';
 import { replaceSource } from 'fumadocs-core/mdx-plugins/stringifier';
 import { policySectionMarkdown, type PolicySection } from './lib/policy-reference';
 
@@ -49,46 +47,16 @@ function remarkComponentMarkdown() {
 	};
 }
 
-// Runtime output would keep each component as JSX and drop the replacements above.
-const markdownOptions: LLMsOptions = {
-	output: 'string',
-	headingIds: false,
-	filterElement: (node) =>
-		(node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement') &&
-		['Cards', 'Steps', 'Step', 'Callout'].includes(node.name ?? '')
-			? 'children-only'
-			: true
-};
-
-export const docs = defineDocs({
-	dir: 'content/docs',
-	docs: {
-		schema: pageSchema,
-		postprocess: {
-			includeProcessedMarkdown: markdownOptions
-		}
-	},
-	meta: {
-		schema: metaSchema
-	}
-});
-
-export const reference = defineDocs({
-	dir: 'content/reference',
-	docs: {
-		schema: pageSchema,
-		postprocess: {
-			includeProcessedMarkdown: markdownOptions
-		}
-	},
-	meta: {
-		schema: metaSchema
-	}
-});
-
 export default defineConfig({
 	mdxOptions: {
 		remarkPlugins: [remarkComponentMarkdown],
-		rehypeCodeOptions: { themes: codeThemes, langs: [queryLanguage] }
+		rehypeCodeOptions: false,
+		rehypePlugins: (plugins) => [
+			() =>
+				rehypeCodeFromHighlighter(({ transformers }) =>
+					contentHighlighter.override({ transformers })
+				),
+			...plugins
+		]
 	}
 });

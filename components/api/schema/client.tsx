@@ -5,7 +5,14 @@ import { useTranslations } from '@fuma-translate/react';
 import { buttonVariants } from '../../ui/button';
 import { useCopyButton } from 'fumadocs-ui/utils/use-copy-button';
 import { Menu } from '@base-ui/react/menu';
-import { CheckIcon, ChevronRightIcon, FilterIcon, FilterXIcon, LinkIcon } from 'lucide-react';
+import {
+	CheckIcon,
+	ChevronDownIcon,
+	ChevronRightIcon,
+	FilterIcon,
+	FilterXIcon,
+	LinkIcon
+} from 'lucide-react';
 import type { InfoTag, SchemaData, SchemaUIGeneratedData } from '@fumadocs/json-schema/react';
 import {
 	SchemaUIProvider,
@@ -446,11 +453,15 @@ function formatName(name: string): string {
 }
 
 function UnionSelect({ union: { schema, value, select } }: { union: SchemaUnion }) {
+	const t = useTranslations({ note: 'schema UI' });
 	const items = schema.items.map((item) => ({ label: item.name, value: item.$type }));
 
 	return (
 		<Select items={items} value={value} onValueChange={(v) => v && select(v)}>
-			<SelectTrigger className="text-fd-foreground hover:bg-fd-accent data-popup-open:bg-fd-accent h-7 w-auto min-w-0 gap-1 border-0 bg-transparent px-1.5 py-0 text-[0.8125rem] font-medium focus:ring-0 focus-visible:ring-2 focus-visible:ring-inset">
+			<SelectTrigger
+				aria-label={t('Schema variant')}
+				className="text-fd-foreground hover:bg-fd-accent data-popup-open:bg-fd-accent h-7 w-auto min-w-0 gap-1 border-0 bg-transparent px-1.5 py-0 text-[0.8125rem] font-medium focus:ring-0 focus-visible:ring-2 focus-visible:ring-inset"
+			>
 				<SelectValue className="truncate" />
 			</SelectTrigger>
 			<SelectContent>
@@ -629,6 +640,46 @@ function OpenTag({ label, value, open: { name, $ref } }: Extract<InfoTag, { open
 	);
 }
 
+/** a longer list shows its first items, hiding at least 5 */
+const listLimit = 12;
+const listPreview = 8;
+
+function ListTag({ label, list }: Extract<InfoTag, { list: unknown }>) {
+	const t = useTranslations({ note: 'schema UI' });
+	const [expanded, setExpanded] = useState(false);
+	const collapsible = list.length > listLimit;
+
+	return (
+		<div className="not-prose flex w-full flex-wrap items-center gap-1.5 text-xs">
+			{label}
+			{(collapsible && !expanded ? list.slice(0, listPreview) : list).map((item, i) => (
+				<code key={i} className={tagClassName}>
+					{item}
+				</code>
+			))}
+			{collapsible && (
+				<button
+					type="button"
+					aria-expanded={expanded}
+					onClick={() => setExpanded(!expanded)}
+					className="text-fd-muted-foreground hover:bg-fd-accent hover:text-fd-accent-foreground focus-visible:ring-fd-ring inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 py-0.5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+				>
+					{expanded
+						? t('Show less')
+						: t('Show {count} more', { variables: { count: String(list.length - listPreview) } })}
+					<ChevronDownIcon
+						aria-hidden
+						className={cn(
+							'size-3 transition-transform duration-200 motion-reduce:transition-none',
+							expanded && 'rotate-180'
+						)}
+					/>
+				</button>
+			)}
+		</div>
+	);
+}
+
 function SchemaDescription({
 	schema: { description, infoTags = [] },
 	className
@@ -648,20 +699,7 @@ function SchemaDescription({
 
 						if ('open' in tag) return <OpenTag key={i} {...tag} />;
 
-						if ('list' in tag)
-							return (
-								<div
-									key={i}
-									className="not-prose flex w-full flex-wrap items-center gap-1.5 text-xs"
-								>
-									{tag.label}
-									{tag.list.map((item, j) => (
-										<code key={j} className={tagClassName}>
-											{item}
-										</code>
-									))}
-								</div>
-							);
+						if ('list' in tag) return <ListTag key={i} {...tag} />;
 
 						if (tag.block)
 							return (

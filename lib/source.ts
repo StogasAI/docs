@@ -1,16 +1,15 @@
 import { getMessage, i18n, type Locale } from './i18n';
 import { messages } from './messages';
-import { docs, reference } from 'collections/server';
+import { docs, reference } from './collections';
 import type { Item, Root } from 'fumadocs-core/page-tree';
 import { loader, type LoaderPlugin } from 'fumadocs-core/source';
 import { lucideIconsPlugin } from 'fumadocs-core/source/lucide-icons';
-import { openapiPlugin } from 'fumadocs-openapi/server';
 import { BookOpen, TerminalSquare } from 'lucide-react';
 import React from 'react';
 import { stringify } from 'yaml';
 import { languageIconPaths, type LanguageIcon } from './language-icons';
 import { providerLogos, type ProviderLogo } from './provider-logos';
-import { openapiDocuments, scopeOpenApiDocument, type OpenAPIDocumentId } from './openapi';
+import { openapi, openapiDocuments, scopeOpenApiDocument, type OpenAPIDocumentId } from './openapi';
 import {
 	docsImageRoute,
 	docsRoute,
@@ -64,7 +63,7 @@ export const apiSource = loader({
 	baseUrl: referenceRoute,
 	i18n,
 	source: reference.toFumadocsSource(),
-	plugins: [lucideIconsPlugin(), openapiPlugin()]
+	plugins: [lucideIconsPlugin(), openapi.loaderPlugin()]
 });
 
 export function getUnifiedTree(locale: Locale = i18n.defaultLanguage): Root {

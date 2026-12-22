@@ -15,7 +15,6 @@ export const messages = {
 	searchDocumentation: 'Search documentation',
 	onThisPage: 'On this page',
 	outlineProgress: 'Page outline progress',
-	searchFailed: 'Search could not load. Check your connection and reload the page to try again.',
 	copyMarkdown: 'Copy Markdown',
 	copying: 'Copying…',
 	copied: 'Copied',
