@@ -57,20 +57,8 @@ A `ttl` of `12h` applies only on Responses, on deployments that price
 time. A request in the `explicit` mode that marks no breakpoint neither writes the cache nor reads
 it.
 
-To fill the cache without generating output, set `prewarm` on Responses:
-
-```json title="Responses"
-{
-	"model": "gpt-5.6-sol",
-	"input": [{ "role": "developer", "content": "<the long instructions>" }],
-	"prompt_cache_options": { "prewarm": true }
-}
-```
-
-The reply has an empty `output`, and you pay for the cache write alone. A request with `prewarm`
-reaches only OpenAI deployments with `explicitPromptCaching`, never another provider's. Send the
-prewarm with the same `reasoning.effort` as the request that follows, because another effort
-writes the prompt again.
+A Responses request with `prewarm` in `prompt_cache_options` fills the cache without generating
+output. It reaches only OpenAI deployments with `explicitPromptCaching`, never another provider's.
 
 Deployments with `explicitPromptCaching` also keep the cache when you
 [change the effort in a conversation](/docs/reasoning#change-the-effort-in-a-conversation), except in
@@ -132,38 +120,17 @@ Besides `function` and [`custom`](/docs/model-tools#take-free-form-input) tools,
 
 ### Shell and apply_patch
 
-```jsonc title="Responses"
-{
-	"model": "gpt-5.6-sol",
-	"input": "Fix the failing test.",
-	"tools": [{ "type": "shell", "environment": { "type": "local" } }, { "type": "apply_patch" }]
-}
-```
-
-The model returns `shell_call` and `apply_patch_call` items. Run the commands and apply the patches
-in your application, then send each call back with its `shell_call_output` or
-`apply_patch_call_output` after it, as OpenAI's
+The model returns `shell_call` and `apply_patch_call` items, which your application runs as OpenAI's
 [shell](https://developers.openai.com/api/docs/guides/tools-shell) and
 [apply_patch](https://developers.openai.com/api/docs/guides/tools-apply-patch) guides describe.
-
 `shell` runs in your application when `environment` is `{ "type": "local" }` or left out. With a
 [hosted environment](#code-interpreter-and-hosted-shells), OpenAI runs it in a container.
 
 ### Computer use
 
-```jsonc title="Responses"
-{
-	"model": "gpt-5.6-sol",
-	"input": "Open the settings page.",
-	"tools": [{ "type": "computer" }]
-}
-```
-
-The model returns a `computer_call` with a list of `actions`. Perform them in your application,
-take a screenshot, and send the call back with a `computer_call_output` after it, as OpenAI's
-[computer use guide](https://developers.openai.com/api/docs/guides/tools-computer-use) describes.
-
-A screenshot follows the rules of an [image](/docs/input-files#send-an-image), and the
+Your application performs the `actions` of each `computer_call`, as OpenAI's
+[computer use guide](https://developers.openai.com/api/docs/guides/tools-computer-use) describes. A
+screenshot follows the rules of an [image](/docs/input-files#send-an-image), and the
 [hold](/docs/usage#input-estimates) counts it as one.
 
 ### File search
@@ -319,11 +286,9 @@ names the field.
 
 ## Files
 
-OpenAI [reads only the text](https://developers.openai.com/api/docs/guides/file-inputs) of a file
-that is not a PDF, so convert a document to PDF to keep its
-images and charts. It reads only the first rows of each sheet of a spreadsheet, CSV and TSV
-included, and adds a summary that its model writes. To send every row of a spreadsheet, a CSV or
-another text file, [extract text](/docs/text-extraction) on OpenAI deployments:
+OpenAI [reads only the first rows](https://developers.openai.com/api/docs/guides/file-inputs) of a
+spreadsheet or a CSV file. To send every row, [extract text](/docs/text-extraction) on OpenAI
+deployments:
 
 ```json title="Policy"
 {

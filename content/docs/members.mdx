@@ -1,6 +1,6 @@
 ---
 title: Members and roles
-description: Invite members, assign roles and control who can use each key, folder and credential.
+description: How roles and direct access give members their permissions, and what each permission allows.
 icon: Users
 ---
 
@@ -8,199 +8,6 @@ Roles give members organization-wide permissions, and **View**, **Use**, **Manag
 on selected folders, service keys and provider credentials. You can also give one member access to
 a resource [directly](#direct-access). A [folder](/docs/folders) controls which member keys a
 person can create.
-
-## Organizations
-
-Signing up creates an organization in which you are the only member. You can invite members to it,
-create more organizations and leave any of them, and the last member to leave an organization
-deletes it. Before you create another organization, add funds to the newest one that you created,
-or leave it.
-
-## Give a teammate API access
-
-1. Choose or create a [folder](/docs/folders#let-members-create-their-own-keys) that lets members
-   create keys, with suitable limits.
-2. Choose or create a role with **Use** on that folder. It needs no organization-wide API key
-   permissions.
-3. Invite the teammate with an invitation that gives the role.
-4. The teammate creates their own key in the folder, or
-   [signs in to a coding agent](/docs/coding-agents#sign-in-instead-of-copying-a-key), which creates
-   it.
-
-Inviting and assigning roles needs **Members → Manage**. Assigning a role that gives folder access
-also needs **Admin** on that folder or the organization. Creating or editing a role needs
-**Roles → Manage**. For one teammate who already joined, you can instead give them **Use** on the
-folder [directly](#direct-access).
-
-## Invitations
-
-Each member and each unused use of an invitation holds a seat. An active organization has 3 seats
-by default, plus one for each $100 it has added to its balance in total. A seat stays used up after
-its member leaves or is removed. For more seats, email [ops@stogas.ai](mailto:ops@stogas.ai).
-
-An invitation gives each person who joins the roles that you choose, or the default role when you
-choose none or every role it gives is deleted. Creating or changing an invitation needs the
-permissions to assign every role that it then gives. An invitation has at most 30 uses.
-
-An invitation is deleted when its last use is taken or it expires. Until then, you can change its
-name, roles, uses and expiry. It needs at least one unused use, added uses need free seats, and a
-new expiry is 1 minute to 30 days from the time you change it. Deleting an invitation stops further
-joins, and members who already joined stay. Removing a member deletes the invitations that they
-created.
-
-While single sign-on is required, invited people join as
-[Choose who can join](/docs/single-sign-on#choose-who-can-join) describes.
-
-## Require two-factor authentication
-
-| Member's sign-in                                                   | Opens the organization |
-| ------------------------------------------------------------------ | ---------------------- |
-| An [account](/docs/account) with a passkey or an authenticator app | Yes                    |
-| The organization's [identity provider](/docs/single-sign-on)       | Yes                    |
-| A password alone                                                   | No                     |
-
-**Settings → Require two-factor authentication** needs **Organization → Manage** and a passkey or
-an authenticator app on your own account. Refused requests get `403 TWO_FACTOR_REQUIRED`. A
-member's access tokens follow the member's account, and a token that the identity provider's
-sign-in authorized keeps working until a manager signs out all members.
-
-Members with **Members → Manage** or **Organization → Manage** see which accounts have a passkey
-or an authenticator app. `two-factor:false` finds the members without one, and `two-factor:needed`
-finds the members whom the rule keeps out, also before you turn it on.
-
-## Choose whose access tokens work
-
-| Access tokens | Tokens that work in the organization                                   |
-| ------------- | ---------------------------------------------------------------------- |
-| All members   | Every member's                                                         |
-| Chosen roles  | Those of members whose roles have **Organization → Use access tokens** |
-| No one        | None                                                                   |
-
-Changing the setting needs **Organization → Manage** and applies to existing tokens at once,
-including the [CLI's](/docs/cli#use-your-account). Refused tokens get
-`403 ACCESS_TOKENS_NOT_ALLOWED`, and a new token can't name the organization. The dashboard and API
-keys work as before.
-
-## Organization access tokens
-
-```sh title="Request"
-curl https://app.stogas.ai/api/$ORGANIZATION_ID/keys \
-  -H "Authorization: Bearer $STOGAS_TOKEN" \
-  -H "Stogas-Version: 2026-11-16"
-```
-
-An organization access token belongs to the organization and not to a member, so it keeps working
-after the member who created it leaves. Use one for servers and CI. Create it under **Settings →
-Organization access tokens**, and send it to the [Dashboard API](/docs/reference/dashboard) or set
-it as `STOGAS_TOKEN` for the [CLI](/docs/cli#use-your-account).
-
-| A token                     | Rule                                                                                      |
-| --------------------------- | ----------------------------------------------------------------------------------------- |
-| Permissions                 | The roles that you give it, if any, and [direct access](#direct-access)                   |
-| Narrower access             | **Read only**, or chosen sections of the Dashboard API                                    |
-| Reach                       | Its own organization only                                                                 |
-| Expiry                      | Optional, unless a [key and token lifetime](#limit-how-long-keys-and-tokens-last) applies |
-| Seats                       | Takes none                                                                                |
-| Count for each organization | Up to 20. For more, email [ops@stogas.ai](mailto:ops@stogas.ai)                           |
-
-Creating a token needs **Members → Manage** and the permissions to assign every role that you give
-it. Retrieving, rotating or deleting a token, or changing when it expires, needs the same for the
-roles that it holds, and **Admin** wherever it has direct access. A token can delete itself. Only a
-member who is signed in to the dashboard can create, retrieve or rotate a token, or change when it
-expires.
-
-You can change when a token expires at any time, and its secret stays the same. Its roles and its
-**Read only** or section access are fixed when you create it. To change them, create another token
-and delete the first. A resource's **Admin** can give a token direct access there at any time, so a
-token for one job can hold no role and reach only that resource. Unlike a member, a token whose last
-role is deleted keeps no role.
-
-Deleting a token stops it at once and deletes its direct access and the member keys that it
-created. Service keys that it created stay.
-
-The setting for whose access tokens work, single sign-on and two-factor authentication apply to
-members' tokens and not to organization access tokens. The
-[key and token lifetime](#limit-how-long-keys-and-tokens-last) and
-[network rules](#limit-where-connections-come-from) apply to both.
-
-## Limit how long keys and tokens last
-
-| Under a key and token lifetime of 90 days             | Rule                                                                                             |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| A new or rotated API key or organization access token | Expires within 90 days. A later expiry or none gets `400 KEY_LIFETIME_EXCEEDED`                  |
-| Existing API keys and organization access tokens      | Those that expire later, or never, expire 90 days after you save the setting                     |
-| A new expiry for an existing key or token             | Can be earlier at any time, and later only up to 90 days after its secret was created or rotated |
-| A member's own access token                           | Works in the organization for 90 days after its creation or rotation                             |
-| A new or rotated member's access token that names it  | Expires within 90 days                                                                           |
-
-**Settings → Key and token lifetime** needs **Organization → Manage** and takes 1 to 366 days.
-[Activity](/docs/activity) records each key and token whose expiry the setting moved. A member's
-access token that is older gets `403 KEY_LIFETIME_EXCEEDED` in the organization until the member
-rotates it or runs `stogas login` again.
-
-## Choose how long a confirmation lasts
-
-A sensitive change in the organization, such as creating an API key, asks you to confirm it's you
-once the organization's confirmation window has passed since your last sign-in or confirmation. A
-change doesn't extend the window. The window is 10 minutes, 1 hour, 2 hours, 8 hours or Never, and
-starts at 2 hours. Changing it needs **Organization → Manage** and a confirmation within the current
-window. With Never, a session needs no confirmation for the organization's changes.
-
-Changes to your account's sign-in methods and access tokens, and deleting your account, always ask
-after 10 minutes. [Confirm it's you](/docs/account#confirm-its-you) says what confirms a change. A
-request that needs a confirmation gets `428 REAUTH_REQUIRED`. A request with an access token never
-needs one.
-
-## Limit where connections come from
-
-| Network rule               | Refuses a connection                                        |
-| -------------------------- | ----------------------------------------------------------- |
-| Block other networks       | From outside your trusted networks                          |
-| Block Tor                  | Through Tor, including our onion service                    |
-| Block VPNs                 | From a network that a VPN provider runs                     |
-| Block hosting providers    | From a hosting provider's network, which many proxies use   |
-| Only these countries       | From any other country, or from one that we can't determine |
-| All countries except these | From a listed country                                       |
-
-A connection from one of your trusted networks passes every rule, and any other connection must
-pass each rule that you set. Blocking other networks needs at least one trusted network. A region,
-such as the European Union, stands for each of its countries.
-
-```text title="Trusted networks"
-203.0.113.0/24    Office
-2001:db8:5::/48   VPN
-198.51.100.7      CI runner
-```
-
-The rules cover the organization's dashboard, access tokens and the [Playground](/docs/playground),
-for everyone, and a refused request gets `403 NETWORK_NOT_ALLOWED` with a message that names the
-rule. API keys follow the [networks and countries in their policies](/docs/policies/access#networks)
-instead. Your identity provider's [SCIM requests](/docs/single-sign-on#provisioning) aren't
-affected, and a member can always leave.
-
-- Changing the rules needs **Organization → Manage**. Saving a block or a country rule also needs a
-  passkey on your own account, and fails with `409 PASSKEY_MISSING` without one.
-- A manager whom the rules refuse can still change them after confirming with a passkey that they
-  had when the rules were last saved. A passkey added after that doesn't count.
-- We recognize VPN and hosting providers by the networks (ASNs) that their addresses belong to, so
-  a VPN that uses home or mobile networks passes.
-- You can trust up to 100 networks. For more, email [ops@stogas.ai](mailto:ops@stogas.ai). Each is
-  a public IP address or range, a range starts at its first address, and an IPv4 address takes its
-  IPv4 form.
-- The Playground checks the rules each time it signs in, at least every 15 minutes, so a new rule
-  stops its requests within 15 minutes.
-- If no manager can change the rules, email [ops@stogas.ai](mailto:ops@stogas.ai). We turn them off
-  once we confirm who you are, and Activity records it.
-
-## Pictures
-
-A member's picture comes from your [identity provider](/docs/single-sign-on) until they upload one,
-and a removed picture stays removed until the member uploads another. While the organization
-[syncs names and pictures](/docs/single-sign-on#names-and-pictures), the provider's picture replaces
-the member's own at each sign-in.
-
-Stogas keeps only a square image of at most 128 pixels a side, encoded again from the image's
-pixels, so no metadata such as a camera's location stays with it.
 
 ## Roles
 
@@ -215,20 +22,16 @@ Research. Every member of a role gets what the role holds:
 
 [Analytics](/docs/analytics) groups requests by role, so a team's role also shows the team's usage.
 
-- Role names are unique regardless of case.
 - A member gets the combined access of all their roles.
-- A role with no organization-wide permissions can still give access to the resources it lists.
 - Members can assign organization-wide permissions they hold. Giving new access to API keys or
   credentials also needs **Admin** on the matching resource.
 - Taking a role from someone, or removing them, needs the same permissions as assigning that role.
-  You can drop your own roles.
 - **Roles → Manage** can create roles with permissions the manager does not hold, so give it only
   to people you trust with full control.
 - **Organization → Manage** includes **Roles → Manage**, because whoever sets the identity provider
   can sign in as any member who uses it.
 - At least one member always holds **Roles → Manage**. A change that would leave none fails with
-  `409 ORG_LAST_ROLE_MANAGER`, so the last member who holds it cannot leave or be removed while
-  other members remain.
+  `409 ORG_LAST_ROLE_MANAGER`.
 - Your identity provider's groups can [give roles](/docs/single-sign-on#roles-from-groups), which
   add to the roles you assign.
 
@@ -239,8 +42,7 @@ A member or an [organization access token](#organization-access-tokens) can get 
 access is the combination of their roles and their direct access, and direct access to a folder
 reaches the folders and keys in it, as a role's does.
 
-- Giving, changing or taking direct access needs **Admin** on that resource. You can give up your
-  own.
+- Giving, changing or taking direct access needs **Admin** on that resource.
 - A resource lists up to 30 members and tokens directly, and one more fails with
   `409 RESOURCE_MEMBER_LIMIT`. For a larger group, give a role access.
 - Removing a member or deleting a token deletes its direct access, so it also needs **Admin**
@@ -250,34 +52,46 @@ reaches the folders and keys in it, as a role's does.
   [`listOrganizationAccessTokens`](/docs/reference/dashboard/access-tokens/listOrganizationAccessTokens)
   returns for it.
 - A member key belongs to its owner, so nobody else gets direct access to it.
-- A member's page shows all of their direct access to them and to members with **Roles → Manage**.
-  Everyone else sees only the direct access on resources where they have **Admin**.
 
-## Remove access
+## Organization access tokens
 
-Removing a member's last **Use** on a folder deletes their keys in it, as
-[Folders](/docs/folders#let-members-create-their-own-keys) explains. To pause access without
-deleting anything, disable the folder or the key instead. Removing someone's access to a service key keeps the key, so rotate its secret to
-stop copies they may hold.
+```sh title="Request"
+curl https://app.stogas.ai/api/$ORGANIZATION_ID/keys \
+  -H "Authorization: Bearer $STOGAS_TOKEN" \
+  -H "Stogas-Version: 2026-11-16"
+```
 
-A member's invitations stay valid after they leave, and removing a member revokes the invitations
-they created. When the last member leaves, the organization is deleted with its access tokens, and
-its financial history is kept.
+An organization access token belongs to the organization and not to a member, so it keeps working
+after the member who created it leaves. Use one for servers and CI, with the
+[Dashboard API](/docs/reference/dashboard) or, as `STOGAS_TOKEN`, with the
+[CLI](/docs/cli#use-your-account).
 
-Removing a member doesn't unassign them at your identity provider. While
-[people can join without an invite](/docs/single-sign-on#choose-who-can-join), a removed member
-who signs in through your provider joins again, so unassign them there too.
+- It can do what its roles and [direct access](#direct-access) allow, narrowed to **Read only** or
+  to chosen sections of the API.
+- Its roles and sections are fixed when you create it, and its direct access can change at any
+  time. A token for one job can hold no role and have direct access to one folder.
+- A token whose last role is deleted keeps no role, while a member gets the default role.
+- It takes no seat, and an organization can have 20 of them. For more, email
+  [ops@stogas.ai](mailto:ops@stogas.ai).
+- Creating, revealing, rotating or deleting one needs **Members → Manage**, the permissions to
+  assign every role that it holds, and **Admin** wherever it has direct access. A token can delete
+  itself.
+- Only a member who is signed in to the dashboard can create, reveal or rotate one, or change when
+  it expires.
 
-### End a membership on a date
+## Network rules
 
-| When                  | What happens                                                                                                                       |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| At the end date       | The member's keys stop, and they can't change anything or use a resource                                                           |
-| Within a minute after | They're removed as if you removed them: their keys and the invitations they created are deleted, and Activity names **Expiration** |
+An organization's network rules apply to the dashboard, the
+[Dashboard API](/docs/reference/dashboard#access-tokens) and the [Playground](/docs/playground). API
+keys follow the [networks and countries in their policies](/docs/policies/access#networks) instead,
+and the rules never refuse your identity provider's
+[SCIM requests](/docs/single-sign-on#provisioning).
 
-Setting or clearing the date takes what removing the member takes, and you can't set your own. An
-organization keeps at least one member without an end date who can manage roles, so a date that
-would leave none fails with `409`.
+- We recognize VPN and hosting providers by the networks (ASNs) that their addresses belong to, so
+  a VPN that uses home or mobile networks passes.
+- A new rule stops requests from the Playground within 15 minutes, and everything else at once.
+- If no manager can change the rules, email [ops@stogas.ai](mailto:ops@stogas.ai). We turn them off
+  once we confirm who you are, and [Activity](/docs/activity) records it.
 
 ## Permission reference
 
@@ -324,7 +138,7 @@ access to someone else.
 | `members.read`                   | Members → Read                     | Read members and roles.                                                                                                                           |
 | `members.manage`                 | Members → Manage                   | Invite and remove members, read, change and delete invitations, assign the roles that the [rules](#roles) allow, and remove any member's picture. |
 | `organization.skip_sso`          | Organization → Skip single sign-on | Open the organization without single sign-on when it is required.                                                                                 |
-| `organization.use_access_tokens` | Organization → Use access tokens   | Use access tokens in the organization while it accepts them only from [chosen roles](#choose-whose-access-tokens-work).                           |
+| `organization.use_access_tokens` | Organization → Use access tokens   | Use access tokens in the organization while it accepts them only from [members whose roles allow it](/docs/reference/dashboard#access-tokens).    |
 | `organization.manage`            | Organization → Manage              | Change the organization's name, picture and settings, and set up single sign-on, which decides how every member signs in.                         |
 | `roles.manage`                   | Roles → Manage                     | Create, edit and delete roles, including roles with permissions you do not hold, and edit their policies. With `members.manage`, assign any role. |
 

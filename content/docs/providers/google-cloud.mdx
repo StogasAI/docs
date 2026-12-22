@@ -63,25 +63,10 @@ To reach Google Cloud as a service account instead, grant your organization
 
 ### Use a key file instead
 
-1. Create a service account with the roles it needs, and a key for it:
-
-   ```bash
-   gcloud iam service-accounts create stogas-gateway --project=PROJECT_ID
-   gcloud projects add-iam-policy-binding PROJECT_ID \
-     --member=serviceAccount:stogas-gateway@PROJECT_ID.iam.gserviceaccount.com \
-     --role=roles/aiplatform.user
-   gcloud iam service-accounts keys create key.json \
-     --iam-account=stogas-gateway@PROJECT_ID.iam.gserviceaccount.com
-   ```
-
-2. Add `key.json` in [BYOK](/docs/byok), with your workspace ID for Claude Models on Google Cloud,
-   then delete `key.json`.
-
-If `keys create` fails with a policy error, your organization blocks service account keys, which
-can be Google's default. An organization policy
-administrator can allow them in one project: override the parent's policy for the constraint that
-blocks them, `iam.disableServiceAccountKeyCreation` or
-`iam.managed.disableServiceAccountKeyCreation`, and turn enforcement off.
+A [service account key](https://docs.cloud.google.com/iam/docs/keys-create-delete) works too, when
+the service account has the same roles. Google can
+[block new keys](https://docs.cloud.google.com/iam/docs/keys-create-delete#allow-creation) in your
+organization by default.
 
 ## Customer encryption
 
@@ -126,10 +111,7 @@ Send `labels` with a request to group its cost in your
 ```
 
 Gemini and Claude deployments on Agent Platform receive them, and other deployments go without
-them. Google returns `400` for a key or value that breaks its rules for labels. A
-`safety_identifier` label names your end user to Google's
-[abuse monitoring](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/abuse-monitoring)
-on Gemini.
+them.
 
 ## Models that your project has not turned on
 
@@ -138,44 +120,22 @@ Google refuses each model that your project has not turned on in
 see which models are on. Set the credential's [model access](/docs/byok#model-access) to the
 models that you turned on, so that the key's other credentials serve the rest.
 
-## Turn on models that share data with Anthropic
+## Models that share data with Anthropic
 
-Agent Platform serves some Claude models only after your project shares their requests with
-Anthropic. The catalog lists `anthropic` in
+Agent Platform serves some Claude models only after your project
+[shares their requests with Anthropic](https://docs.cloud.google.com/gemini/platform/models/capabilities/request-response-logging#share-requests-responses-with-maas-partners),
+for each model and location. The catalog lists `anthropic` in
 [`deployment.dataHandling.sharedWith`](/docs/policies/routing-fields#companies) of their
-deployments.
+deployments, and states in `deployment.dataHandling.retentionDays` how long Google keeps their
+requests.
 
-1. Accept the Advanced AI Safety Addendum for your project in Model Garden.
-2. Turn on sharing with Anthropic for each of these models in each location that you use:
+A project with [zero data retention](https://docs.cloud.google.com/gemini/platform/resources/zero-data-retention#anthropic-claude-models)
+shares nothing. State it with the [account options](/docs/byok#account-options) of the credential:
 
-   ```bash
-   for model in <model-id> <model-id>; do
-     for location in global us eu; do
-       host=aiplatform.googleapis.com
-       [ "$location" = global ] || host="aiplatform.$location.rep.googleapis.com"
-       curl -X POST "https://$host/v1beta1/projects/PROJECT_ID/locations/$location/publishers/anthropic/models/$model:setPublisherModelConfig" \
-         -H "Authorization: Bearer $(gcloud auth print-access-token)" \
-         -H "Content-Type: application/json" \
-         -d '{"publisherModelConfig": {"dataSharingEnabledProvider": "ANTHROPIC"},
-              "updateMask": "dataSharingEnabledProvider"}'
-     done
-   done
-   ```
-
-Google then keeps the prompts and responses of these models and shares them with Anthropic to
-[monitor abuse](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/abuse-monitoring).
-The catalog states how long in `deployment.dataHandling.retentionDays`.
-
-A project that Google enrolled in
-[Enterprise Frontier Safeguards](https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/enterprise-frontier-safeguards)
-needs neither step. With legacy zero data retention, Google keeps nothing of these models and shares
-nothing with Anthropic. Turn on the [account option](/docs/byok#account-options)
-`agent-platform-legacy-zero-data-retention` of the credential.
-
-Google approves
-[zero data retention for Claude Opus 5.6](https://docs.cloud.google.com/gemini/platform/resources/zero-data-retention)
-separately. When it has approved your project, leave both steps out for that model and turn on
-`agent-platform-claude-opus-5-6-zero-data-retention`.
+| Google approved your project for        | Account option                                       |
+| --------------------------------------- | ---------------------------------------------------- |
+| Legacy zero data retention              | `agent-platform-legacy-zero-data-retention`          |
+| Zero data retention for Claude Opus 5.6 | `agent-platform-claude-opus-5-6-zero-data-retention` |
 
 ### Cyber Verification Program
 
@@ -183,45 +143,24 @@ Anthropic's
 [Cyber Verification Program](https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/cyber-verification-program)
 opens the models that Anthropic serves only to approved organizations and lifts Claude's blocks on
 security work. When Anthropic has approved your project, turn on the
-[account option](/docs/byok#account-options) `cyber-verification-program` of the credential.
-
-On the Claude models that Google runs, you turn the program on for each model and location in your
-project, and no request field selects it. Google then keeps and shares every request to that model
-as above.
+[account option](/docs/byok#account-options) `cyber-verification-program` of the credential. No
+request field selects the program.
 
 ## Differences from Anthropic
 
-Claude Models on Google Cloud works as on [Anthropic](/docs/providers/anthropic). On Agent
-Platform, send files inline, because file URLs and file IDs are rejected. `web_fetch` and `mcp`
-are not available. Provisioned Throughput in your project also serves Claude on Agent Platform,
-but Google's replies do not say so, so the request record's
-[`reserved_capacity`](/docs/request-records#reserved-capacity) stays `false`. Fast requests to
-Claude that Google runs use the separate quota and limits of Google's
-[fast mode](https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fast-mode).
+Claude Models on Google Cloud works as on [Anthropic](/docs/providers/anthropic). On Agent Platform:
 
-On Agent Platform, `web_search` sends your search queries to another company under its own terms,
-outside Google's data residency and encryption commitments. A request that lists it takes the
-tool's data handling, which the route states under `hostedTools`, so a policy that requires a
-location or a certification keeps such a request off these deployments.
-
-On Agent Platform, structured outputs (a `json_schema` response format and strict tools) and
-`web_search` work only once your organization's `constraints/vertexai.allowedPartnerModelFeatures`
-policy allows them for the model, which Google blocks by default. Allow one value for each model
-and feature:
-
-```yaml title="policy.yaml"
-name: projects/PROJECT_NUMBER/policies/vertexai.allowedPartnerModelFeatures
-spec:
-  rules:
-    - values:
-        allowedValues:
-          - publishers/anthropic/models/<model-id>:structured_outputs
-          - publishers/anthropic/models/<model-id>:web_search
-```
-
-```bash
-gcloud org-policies set-policy policy.yaml
-```
+- Send files inline, because file URLs and file IDs are rejected. `web_fetch` and `mcp` are not
+  available.
+- Structured outputs (a `json_schema` response format and strict tools) and `web_search` fail until
+  your organization
+  [allows them for the model](https://docs.cloud.google.com/gemini/platform/models/control-model-access#partner_model_features),
+  because Google blocks them by default.
+- `web_search` sends your search queries to another company under its own terms. A request that lists
+  it takes the tool's data handling, which the route states under `hostedTools`, so a policy that
+  requires a location or a certification keeps such a request off these deployments.
+- Google's replies do not say when Provisioned Throughput served them, so the request record's
+  [`reserved_capacity`](/docs/request-records#reserved-capacity) stays `false`.
 
 ## Gemini
 
@@ -271,10 +210,9 @@ or `reasoning.summary` to `none`.
   `file_type` when its path has no extension. File IDs return `400`.
 - Gemini does not enforce `strict` on tools. Check the tool call error rate in
   [Analytics](/docs/analytics).
-- Some Gemini models write fewer tokens in one reply without streaming than the deployment's
-  `maxOutputTokens`, as each model's [page at Google](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models)
-  states. A reply cut there ends with `finish_reason` `length`, or `incomplete` in Responses. Stream
-  to get the whole limit.
+- Some Gemini models write fewer tokens than the deployment's `maxOutputTokens` in a reply without
+  streaming, which then ends with `finish_reason` `length`, or `incomplete` in Responses. Stream to
+  get the whole limit.
 - Gemini [caches long prompts](#prompt-caching-for-gemini) automatically.
 - A Responses request runs Gemini's own tools: `web_search` is Grounding with Google Search,
   `web_fetch` is URL context, and `code_interpreter` with `"container": { "type": "auto" }` is
@@ -356,20 +294,8 @@ ones. The response's `service_tier` is then `provisioned`, and the request recor
 
 ### Zero data retention
 
-Google keeps no Gemini prompt for a project that meets
-[both conditions](https://docs.cloud.google.com/gemini/platform/resources/zero-data-retention):
-
-1. A Google Cloud Master Agreement exempts the project from
-   [prompt logging for abuse monitoring](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/abuse-monitoring).
-2. The project turns caching off, which needs `roles/aiplatform.admin`:
-
-   ```bash
-   curl -X PATCH "https://us-central1-aiplatform.googleapis.com/v1/projects/PROJECT_ID/cacheConfig" \
-     -H "Authorization: Bearer $(gcloud auth print-access-token)" \
-     -H "Content-Type: application/json" \
-     -d '{"name": "projects/PROJECT_ID/cacheConfig", "disableCache": true}'
-   ```
-
+Google keeps no Gemini prompt for a project that it exempted from abuse monitoring and that
+[turned caching off](https://docs.cloud.google.com/gemini/platform/resources/zero-data-retention#in-memory-data-caching).
 Then turn on the [account option](/docs/byok#account-options) `google-zero-data-retention` of
 the credential. The deployments that list the option then state `zeroDataRetention` in
 `deployment.dataHandling`, and a request that lists a hosted tool takes the tool's own data
@@ -377,15 +303,8 @@ handling as well.
 
 ## Open models
 
-Agent Platform runs open models as managed APIs. Turn on each model in your project before its
-first request:
-
-1. Turn on the Agent Platform API and the Cloud Commerce Consumer Procurement API.
-2. Open the model's card in
-   [Model Garden](https://console.cloud.google.com/vertex-ai/model-garden) and click **Enable**,
-   which needs the Consumer Procurement Entitlement Manager role
-   (`roles/consumerprocurement.entitlementManager`).
-
+Agent Platform runs open models as managed APIs, once your project
+[turns each one on](https://docs.cloud.google.com/gemini/platform/models/maas/grant-access-open-models).
 The gateway needs only `roles/aiplatform.user`. Open models take Chat Completions, and the gateway
 translates Responses [through Chat Completions](/docs/providers#responses-through-chat-completions).
 
@@ -396,8 +315,7 @@ translates Responses [through Chat Completions](/docs/providers#responses-throug
 ## Grok models
 
 Agent Platform runs SpaceX's Grok models as managed APIs on the same Chat Completions API as
-[open models](#open-models). Turn on each model in Model Garden before its first request, as for
-open models.
+[open models](#open-models), and your project turns each one on in the same way.
 
 - Send images inline. Image URLs and files return `400`.
 - When a deployment's [`notes`](/docs/policies/routing-fields) say that its model reasons past the
@@ -406,10 +324,9 @@ open models.
 
 ## Meta models
 
-Agent Platform runs Meta's Muse models as managed APIs. Turn on each model in Model Garden before
-its first request, as for [open models](#open-models). Meta's models take Responses, and the
-gateway translates Chat Completions
-[through Responses](/docs/providers#chat-completions-through-responses).
+Agent Platform runs Meta's Muse models as managed APIs, and your project turns each one on as an
+[open model](#open-models). Meta's models take Responses, and the gateway translates Chat
+Completions [through Responses](/docs/providers#chat-completions-through-responses).
 
 ```json title="A tool loop on a Meta model"
 {

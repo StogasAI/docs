@@ -25,7 +25,7 @@ The issuer's OpenID Connect discovery document must name exactly that issuer. A 
 endpoint, such as Microsoft's `common`, lets any tenant sign in, so it is refused. For Microsoft
 Entra ID, use `https://login.microsoftonline.com/<tenant-id>/v2.0` and add the `xms_edov` and
 `auth_time` optional claims to the ID token. Entra ID doesn't send `email_verified`, and without
-`auth_time` your members can't [confirm a sensitive change](#accounts) through it.
+`auth_time` your members can't [confirm a sensitive change](#what-we-read-from-a-sign-in) through it.
 
 ### SAML
 
@@ -41,7 +41,7 @@ Each organization has its own entity ID, so several organizations can use one Mi
 tenant. The entity ID is also the address of the service provider metadata. In Stogas, enter the
 provider's issuer, its sign-in URL and its signing certificate as PEM or base64.
 
-Each organization also has its own certificate. Stogas signs every sign-in request with its key, and
+Each organization also has its own certificate. We sign every sign-in request with its key, and
 your provider can encrypt assertions to it. A provider that reads the metadata has the certificate.
 Upload the file where your provider asks for a signature verification or encryption certificate. The
 certificate is valid for 10 years and stays the same when you change the provider's settings.
@@ -59,37 +59,21 @@ certificate is valid for 10 years and stays the same when you change the provide
 | RSA-OAEP hashes       | The same hash for the digest method and the mask generation function, such as SHA-256 for both      |
 | Not supported         | Encrypted Name IDs, single logout                                                                   |
 
-Stogas also reads the attribute names that Microsoft Entra ID sends by default.
+We also read the attribute names that Microsoft Entra ID sends by default.
 
-## Require single sign-on
+## Who can join
 
-Once a test sign-in succeeds, you can require single sign-on. Each member then signs in through
-your provider to open the organization, and a sign-in counts for 24 hours unless you choose another
-length from 15 minutes to 30 days. A new length also applies to current sign-ins, and signing out
-all members ends every sign-in at once. Saving another issuer, client ID or protocol turns the
-requirement off until the next test.
+- While single sign-on is required, a person who has an invitation link joins through your provider
+  and needs no verified domain. An invitation that gives a role with **Organization → Skip single
+  sign-on** also lets people join without your provider, such as contractors who have no account
+  there.
+- While people can join without an invite, a person whom your provider signs in at a
+  [verified domain](#domains) joins with the default role and takes a free seat.
+- While SCIM is connected, your provider must have sent the person as an active user, for either way
+  of joining.
 
-Members whose role has **Organization → Skip single sign-on** need no sign-in, for example
-contractors who have no account at your provider. **Organization → Manage** and
-**Roles → Manage** include it, so a broken connection can't lock everyone out.
-
-API keys don't use single sign-on. A member can still get a key through it, by
+API keys don't use single sign-on. A member can get one through it by
 [signing in to a coding agent](/docs/coding-agents#sign-in-instead-of-copying-a-key).
-
-## Choose who can join
-
-| Let people join without an invite | SCIM          | Who can join                                                            |
-| --------------------------------- | ------------- | ----------------------------------------------------------------------- |
-| Off                               | Either        | Anyone with an invitation link                                          |
-| On                                | Not connected | Anyone with an invitation link, and people at your verified domains     |
-| On                                | Connected     | Anyone with an invitation link, and active users that the provider sent |
-
-**Let people join without an invite** is off at first. While it is on, a person whom your provider
-signs in joins with the default role and takes a [free seat](/docs/members#invitations).
-
-While single sign-on is required, a person joins with an invitation link through your provider,
-unless the invitation gives a role with **Organization → Skip single sign-on**. Such a join needs
-no verified domain. While SCIM is connected, the provider must have sent the person as an active user.
 
 ## Access tokens
 
@@ -110,9 +94,6 @@ A token's sign-in doesn't end with the sign-in length. The token needs another o
 - You rotate the token.
 - A manager signs out all members or saves another issuer.
 - You leave the organization and join it again.
-
-To refuse tokens from some or all members,
-[choose whose access tokens work](/docs/members#choose-whose-access-tokens-work).
 
 A manager's access token can manage every single sign-on setting through the
 [Dashboard API](/docs/reference/dashboard), including the identity provider. A new issuer, client
@@ -135,8 +116,7 @@ Content-Type: application/scim+json
 }
 ```
 
-Your identity provider can send the people that it assigns to Stogas through SCIM 2.0. Connect
-SCIM in the Single sign-on settings, which show the secret once.
+Your identity provider can send the people that it assigns to Stogas through SCIM 2.0.
 
 | Your provider asks for       | Give it                                               |
 | ---------------------------- | ----------------------------------------------------- |
@@ -155,15 +135,12 @@ While SCIM is connected:
 - A person joins through your provider only when it sent an active user whose `userName` or
   work or primary email is the address that the person signs in with.
 - When the provider deactivates or deletes a user, the member who signs in as that person is
-  removed, as when an admin [removes a member](/docs/members#remove-access). [Activity](/docs/activity) names
+  removed, as when an admin removes a member. [Activity](/docs/activity) names
   **Identity provider** as the actor. The last member who can manage roles stays.
 - A user that the provider activates again is not a member. The person joins again.
 - A provisioned user takes no seat until the person joins.
 - A member links to their user by email once. A later change of address at the provider keeps the
   link.
-
-Disconnecting SCIM keeps every member and turns joining without an invite off. Disconnecting the
-identity provider or saving another issuer disconnects SCIM too.
 
 ### SCIM limits
 
@@ -184,7 +161,7 @@ identity provider or saving another issuer disconnects SCIM too.
 | Over a limit     | `400` for a limit on users or groups, and `413` for a request body                                                                                                                                     |
 | Not supported    | Bulk requests, sorting, ETags, password changes                                                                                                                                                        |
 
-Stogas accepts every other attribute and leaves it out.
+We accept every other attribute and leave it out.
 
 ## Roles from groups
 
@@ -197,26 +174,24 @@ Stogas accepts every other attribute and leaves it out.
 ```
 
 A group of your identity provider gives its [roles](/docs/members#roles) to the members in it.
-Stogas learns who is in a group in one of two ways.
+We learn who is in a group in one of two ways.
 
-- **At sign-in.** You add the group by name in the Single sign-on settings, or with
+- **At sign-in.** You add the group by name, for example with
   [`addGroup`](/docs/reference/dashboard/single-sign-on/addGroup). Each sign-in through your
   provider then names the person's groups, as the ID token above does, and a change at the
   provider applies at the member's next sign-in through it.
 - **Through SCIM.** Your provider pushes the group with its users, and a change at the provider
   applies at once.
 
-A group gives no role until you choose its roles in the Single sign-on settings, or with
-[`setGroupRoles`](/docs/reference/dashboard/single-sign-on/setGroupRoles). Choosing them needs
-**Organization → Manage**.
+A group gives no role until you choose its roles, for example with
+[`setGroupRoles`](/docs/reference/dashboard/single-sign-on/setGroupRoles).
 
 ### Groups at sign-in
 
-Stogas reads the groups of a sign-in from one place for each protocol.
+We read the groups of a sign-in from one place for each protocol.
 
 - OpenID Connect: the `groups` claim of the ID token, or of the UserInfo response when the ID
-  token has none. Stogas asks for the `groups` scope when your provider's discovery document
-  lists it.
+  token has none. We ask for the `groups` scope when your provider's discovery document lists it.
 - SAML: every value of an attribute named `groups`, `group`, `memberOf`,
   `http://schemas.microsoft.com/ws/2008/06/identity/claims/groups`,
   `http://schemas.xmlsoap.org/claims/group` or `urn:oid:1.3.6.1.4.1.5923.1.5.1.1`.
@@ -226,8 +201,6 @@ These rules apply to the groups that you add.
 - Add each group by the name that your provider sends. Upper and lower case count as the same. A
   provider that sends an ID in place of the name needs that ID as the name, or a claim setting
   that sends names.
-- A test sign-in lists the groups that your provider sent for you, and the settings offer them
-  when you add a group.
 - A member is in the groups that their latest sign-in through your provider named. One sign-in
   counts for 30 of your groups that it names: the oldest group that gives each role, then the
   other groups that give a role, then the rest, oldest first.
@@ -235,8 +208,6 @@ These rules apply to the groups that you add.
   sign-in whose ID token has no `groups` claim while the UserInfo request fails.
 - A provider that leaves the groups out because the person is in too many of them names none.
   Send only the groups assigned to the application to stay under your provider's limit.
-- Groups stay until the member's next sign-in through your provider. Connect SCIM for group
-  changes that apply at once.
 - An organization holds 1,000 groups that you added.
 - A group that your provider also pushes through SCIM under the same name gives its roles too.
   Delete the group that you added once the provider pushes it.
@@ -270,14 +241,12 @@ Your identity provider pushes its groups once you connect [SCIM](#provisioning).
 - Each source removes only what it gave. Removing a role by hand leaves it with a member whose
   group gives it, and a group change leaves a role that is also assigned directly.
 - A member loses a group's role when no group gives it to them any more and it is not assigned to
-  them directly. Losing a role [removes the access](/docs/members#remove-access) that it gave.
+  them directly. A member who loses the last **Use** on a folder with a role
+  [loses their keys in it](/docs/folders#let-members-create-their-own-keys).
 - A member without any role holds the default role.
 - A member holds 30 roles at most. Group roles beyond that wait, oldest role first, and the member
   gets them as soon as they hold fewer.
 - The last member who can manage roles keeps that role, as a direct assignment.
-- Disconnecting SCIM deletes the groups that your provider pushed, and disconnecting the identity
-  provider deletes every group. You choose whether members keep the roles that those groups gave,
-  as direct assignments, or lose the ones not assigned to them directly.
 - Saving another issuer deletes every group and keeps the roles as direct assignments, so members
   keep their access while you add the new provider's groups.
 
@@ -296,74 +265,29 @@ They can't join with an address that the provider marks unverified in its `email
 `xms_edov` claim.
 
 A domain stays verified, so you can remove its TXT record once it is. When another organization
-verifies the same domain with its own record, the domain moves to that organization. After you
-remove a verified domain, people can no longer sign in with a work email at it or join with one.
+verifies the same domain with its own record, the domain moves to that organization.
 
-An organization has up to 10 domains. For more, email [ops@stogas.ai](mailto:ops@stogas.ai).
+## What we read from a sign-in
 
-## Accounts
+| Value           | OpenID Connect                                           | SAML                                                |
+| --------------- | -------------------------------------------------------- | --------------------------------------------------- |
+| Person          | Subject identifier, `sub`                                | Name ID                                             |
+| Email           | `email`                                                  | [`email` or `mail`, or the Name ID](#saml)          |
+| Name            | `name`                                                   | `displayName`, or `firstName` and `lastName`        |
+| Picture         | `picture`, when it names a JPEG or WebP image over HTTPS | None                                                |
+| Time of sign-in | `auth_time`, an optional claim at some providers         | `AuthnInstant`                                      |
+| Groups          | [`groups`](#groups-at-sign-in)                           | [An attribute such as `groups`](#groups-at-sign-in) |
 
-| You signed in with                                                         | You can open           |
-| -------------------------------------------------------------------------- | ---------------------- |
-| Your provider                                                              | That organization only |
-| Your provider, then your passkey, an authenticator code or a recovery code | Your whole account     |
-| Your password                                                              | Your whole account     |
-
-Every account has a password, including an account created through single sign-on, which shows it
-once. Keep that password. Your provider vouches for you in its own organization only, so your other
-organizations and your account settings return `428 PASSWORD_REQUIRED` until you enter it. After
-you leave the organization, or after it disconnects the provider, you sign in without the provider,
-as [Account](/docs/account) describes.
-
-Signed in through your provider alone, `stogas login --web` creates a token for that organization
-only, and replacing or deleting the identity provider asks for your password first.
-
-A sensitive change, such as creating an API key, asks you to
-[confirm it's you](/docs/account#confirm-its-you) unless you proved it within the organization's
-[confirmation window](/docs/members#choose-how-long-a-confirmation-lasts). An account without a
-passkey or authenticator app confirms with its password.
-
-For a change in the organization, a sign-in at its provider also counts, from the time in the
-provider's `auth_time` claim or SAML `AuthnInstant`. Stogas asks the provider to sign you in again,
-so a session that the provider already had does not count.
-
-Members confirm with the password when the provider sends no sign-in time or doesn't sign people in
-again on request. Some providers send `auth_time` only when you add it as an optional claim of the
-ID token.
-
-An account links to its person by the provider's subject identifier, or by the Name ID with SAML,
-never the email, which some providers let people change. A provider that gives each client its own
-identifiers sends new ones after you save another client ID, so each member links their account
-again at their next sign-in. Saving another issuer or protocol unlinks every member.
-
-A person who joins takes their name from the provider's `name` claim or SAML name attributes, or
-their email when the provider sends no name. The members list shows the email that the provider
-sent at each member's latest sign-in, and `email:` finds members by it.
-
-A member's [picture](/docs/members#pictures) comes from the provider's `picture` claim when it
-names a JPEG or WebP image over HTTPS. The members of a provider that sends none, as with SAML,
-upload their own.
-
-Stogas stores the issuer, the client ID and encrypted client secret or the SAML sign-in URL and
-certificate, and each linked member's subject identifier, email, last sign-in and any picture taken
-from the provider. With SCIM, it also stores a hash of the SCIM secret and each provisioned user's
-kept attributes.
-[Activity](/docs/activity) records each change to single sign-on and each member who joins or links
-through it, never the secret.
-
-### Names and pictures
-
-| Linked member's          | Sync off, the default                                           | Sync on                                             |
-| ------------------------ | --------------------------------------------------------------- | --------------------------------------------------- |
-| Name in the organization | The provider's if they joined through it, then their own choice | The provider's at each sign-in and each SCIM update |
-| Picture                  | The provider's until they upload or remove one                  | The provider's at each sign-in that sends one       |
-| Who can change them      | The member                                                      | Only the provider, for what it sent                 |
-
-**Sync names and pictures** needs **Organization → Manage**. A SCIM update renames a member from
-the user's `displayName`, or else from its given and family names. A member whose account isn't
-linked to the provider keeps their own name and picture, and a member whose provider sends no
-picture can still upload one. [Activity](/docs/activity) records each change that the provider
-makes.
-
-A member with **Members → Manage** can still remove a picture that the provider sent, and it comes
-back at the member's next sign-in until you change it at the provider.
+- An account links to its person by the subject identifier or the Name ID, never by the email, which
+  some providers let people change. A provider that gives each client its own identifiers sends new
+  ones after you save another client ID, so each member links their account again at their next
+  sign-in. Saving another issuer or protocol unlinks every member.
+- When a sensitive change asks a member to confirm it's them, they can sign in at your provider
+  again. We ask the provider for a new sign-in and check its time, so a session that the provider
+  already had does not count. Without a time, members confirm with their account instead.
+- We store the issuer, the client ID and encrypted client secret or the SAML sign-in URL and
+  certificate, and each linked member's subject identifier, email, last sign-in and any picture taken
+  from the provider. With SCIM, we also store a hash of the SCIM secret and each provisioned user's
+  kept attributes.
+- [Activity](/docs/activity) records each change to single sign-on and each member who joins or links
+  through it, never the secret.
