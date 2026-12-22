@@ -109,7 +109,7 @@ cover.
 
 ## Rebuild a release
 
-You need an x86_64 Linux machine with Git, Node.js, curl and a Guix daemon.
+You need an x86_64 Linux machine with Git, Node.js, curl, jq and a Guix daemon.
 
 <Steps>
 <Step>
@@ -153,8 +153,14 @@ Download `release-manifest.json` from the
 cmp ../build/release-manifest.json release-manifest.json
 ```
 
-The manifest holds the image's hash and the launch measurement that the
-[Trust page](https://stogas.ai/trust) shows for gateways that run the release.
+The manifest holds the launch measurement that the [Trust page](https://stogas.ai/trust) shows for
+gateways that run the release, and the hash of every other release file. To check the files that you
+downloaded, run this command in their directory:
+
+```console
+jq -r '.artifacts | to_entries[] | "\(.value.sha256)  \(.key)"' release-manifest.json |
+  sha256sum --check --ignore-missing
+```
 
 </Step>
 </Steps>
@@ -210,32 +216,32 @@ crates that they contain. `cargo audit bin`, Trivy and Grype read that list, and
 osv-scanner when it scans the CLI's container image. The static libraries for C, Go and iOS have no
 list, so check them against `Cargo.lock` at the release tag.
 
-The container image also has its list as a signed CycloneDX document, for tools and cluster
-policies that take a dependency list from an attestation. It adds each crate's hash, license,
-producer and repository, and the Rust standard library. To check and print it, add
-`--predicate-type https://cyclonedx.org/bom --format json` to the `gh attestation verify` command
-for the image.
+Each release also holds the container image's list as a CycloneDX document,
+`stogas-container-v<version>.cdx.json`, which adds each crate's hash, license, producer and
+repository, and the Rust standard library. GitHub signs it for the image as well, for tools and
+cluster policies that take a dependency list from an attestation. To check and print the signed
+list, add `--predicate-type https://cyclonedx.org/bom --format json` to the `gh attestation verify`
+command for the image.
 
 ## What the gateway image contains
 
-The gateway VM boots one image with no disk, shell or package manager:
+The gateway VM boots one image with no firmware, disk, shell or package manager:
 
-| Layer    | Component                                                                                                                                                   |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Firmware | OVMF from edk2, built for AMD SEV with its own ACPI tables, to boot only the measured kernel and to run no code from the host                               |
-| Kernel   | Linux-libre with a reduced guest configuration, no loadable modules and no console output                                                                   |
-| Boot     | A unified kernel image built with systemd's `ukify`                                                                                                         |
-| Init     | A small init process written in Go                                                                                                                          |
-| Clock    | The [ntpd-rs](https://github.com/pendulum-project/ntpd-rs) client                                                                                           |
-| Gateway  | The [Stogas gateway](https://github.com/StogasAI/gateway), built with Go, with the [Rust verifier](https://github.com/StogasAI/stogas) linked in statically |
+| Layer      | Component                                                                                                                                                   |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Boot       | Fixed memory maps, ACPI tables and CPU states, which start the kernel directly                                                                              |
+| Kernel     | Linux-libre with a reduced guest configuration, no loadable modules and no console output                                                                   |
+| Init       | A small init process written in Go                                                                                                                          |
+| Clock      | The [ntpd-rs](https://github.com/pendulum-project/ntpd-rs) client                                                                                           |
+| PDF reader | A small program written in Rust, which the gateway starts to read the text of one PDF                                                                       |
+| Gateway    | The [Stogas gateway](https://github.com/StogasAI/gateway), built with Go, with the [Rust verifier](https://github.com/StogasAI/stogas) linked in statically |
 
 The launch measurement in a gateway's hardware report covers every layer.
 `stogas/release/pins.lock.json` at each release tag gives the exact version of every component.
 
-Each release also has `sbom.cdx.json`, a CycloneDX document that lists those components, the
-libraries that the firmware compiles, and the Go modules, Rust crates and system libraries that
-each program links, with their licenses. Both build proofs name the file, and GitHub signs
-it for `gateway.igvm` as well. To check and print the signed list, add
+Each release also has `sbom.cdx.json`, a CycloneDX document that lists those components and the Go
+modules, Rust crates and system libraries that each program links, with their licenses. GitHub
+signs it for `gateway.igvm` as well. To check and print the signed list, add
 `--predicate-type https://cyclonedx.org/bom --format json` to the `gh attestation verify` command
 for `gateway.igvm`.
 
@@ -250,10 +256,9 @@ for `gateway.igvm`.
 - **Dependencies come from upstream.** The repository holds no copies of them. The build downloads
   each one from its project or registry and requires its pinned hash.
 - **Patches are small and separate.** Each patched project has one patch file in
-  `stogas/release/patches/`. The patches correct how
-  [virt-firmware-rs](https://gitlab.com/kraxel/virt-firmware-rs) and the `igvmmeasure` tool of
-  [COCONUT-SVSM](https://github.com/coconut-svsm/svsm) measure a VM with several CPUs, and make
-  edk2 boot only the measured kernel with fixed ACPI tables.
+  `stogas/release/patches/`. One makes Linux start the VM's other CPUs without firmware. One makes
+  the `igvmmeasure` tool of [COCONUT-SVSM](https://github.com/coconut-svsm/svsm) measure a VM with
+  several CPUs. One gives ntpd-rs newer versions of its crates.
 - **Compilers trace back to source.** [GNU Guix](https://guix.gnu.org) supplies every compiler and
   tool from a revision that `guix/channels.scm` pins by commit, and builds them from a small binary
   seed through its
