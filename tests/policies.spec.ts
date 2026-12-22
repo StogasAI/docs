@@ -3,6 +3,7 @@ import schema from '../content/schemas/policy-v1.json';
 import routingRegistry from '../content/schemas/routing-fields.json';
 import navigation from '../content/docs/policies/meta.json';
 import { withoutEnvelopes } from '../lib/policy-settings';
+import { openSearch, waitForGuide } from './guide';
 
 const topics = [
 	'/docs/policies',
@@ -33,6 +34,7 @@ for (const width of [390, 1440]) {
 		}
 		await fieldsTable.getByRole('link', { name: 'limits', exact: true }).click();
 		await expect(page).toHaveURL(/\/docs\/policies\/limits$/);
+		await waitForGuide(page);
 		const fields = page.locator('[id="policy-fields.limit"]');
 		await fields.getByRole('textbox').fill('per');
 		await fields.getByRole('button', { name: 'object', exact: true }).click();
@@ -208,8 +210,7 @@ test('plugin pages are discoverable through the sidebar and search', async ({ pa
 	const destination = page.locator('[id="policy-fields.exportDestination"]');
 	await expect(destination).toContainText('url');
 	await expect(destination).toContainText('headers');
-	await page.keyboard.press('Control+k');
-	await page.getByRole('combobox', { name: 'Search documentation' }).fill('export');
+	await (await openSearch(page)).fill('export');
 	await page
 		.getByRole('dialog')
 		.getByRole('option', { name: /Documentation\s*Export$/ })

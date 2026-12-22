@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { chromium, expect, test as base, type Locator, type Page } from '@playwright/test';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
+import { openSearch, waitForGuide } from './guide';
 
 const test = base.extend<{ browserZoom: number }>({
 	browserZoom: [1, { option: true }],
@@ -94,8 +95,7 @@ async function openPlayground(page: Page) {
 }
 
 async function searchForSection(page: Page, query: string, title: string) {
-	await page.keyboard.press('Control+k');
-	await page.getByRole('combobox', { name: 'Search documentation' }).fill(query);
+	await (await openSearch(page)).fill(query);
 	await expect(page.getByRole('dialog').getByRole('option').first()).toContainText(title);
 	await page.keyboard.press('ArrowDown');
 	await page.keyboard.press('Enter');
@@ -172,9 +172,7 @@ for (const viewport of [
 				}))
 			).toEqual({ width: viewport.width, height: viewport.height, zoom: viewport.zoom });
 			await page.goto('/docs/policies/limits');
-			await page.keyboard.press('Control+k');
-			const search = page.getByRole('combobox', { name: 'Search documentation' });
-			await search.fill('conditional rules');
+			await (await openSearch(page)).fill('conditional rules');
 			await expect(page.getByRole('dialog').getByRole('option').first()).toContainText('Rules');
 			await page.keyboard.press('ArrowDown');
 			await page.keyboard.press('Enter');
@@ -225,6 +223,7 @@ test.describe('native browser zoom 200% at 400 × 378', () => {
 
 	test('replacing a dismissed sidebar search reveals the current hash again', async ({ page }) => {
 		await page.goto('/docs/policies/rules#conditional-rules');
+		await waitForGuide(page);
 		await expectReadingRegion(page, 'conditional-rules');
 		await page.getByRole('button', { name: 'Open Sidebar', exact: true }).click();
 		const close = page
@@ -251,6 +250,7 @@ test('nested schemas open in their card with keyboard focus and their own filter
 }) => {
 	await page.setViewportSize({ width: 333, height: 504 });
 	await page.goto('/docs/policies/rules');
+	await waitForGuide(page);
 	const schema = page.locator('[id="policy-fields.rule"]');
 	const filter = schema.getByRole('textbox', { name: 'Filter Properties' });
 	const current = schema.locator('[aria-current="page"]');
@@ -293,6 +293,7 @@ test('collapsed desktop sidebar keeps an accurate action name and expanded state
 	page
 }) => {
 	await page.goto('/docs');
+	await waitForGuide(page);
 	await page
 		.locator('#nd-sidebar')
 		.getByRole('button', { name: /^(?:Collapse|Toggle) Sidebar$/, exact: true })
@@ -460,8 +461,7 @@ test('API reference controls and code remain accessible in both themes', async (
 
 test('static search finds guides and API reference, with keyboard navigation', async ({ page }) => {
 	await page.goto('/docs');
-	await page.keyboard.press('Control+k');
-	const search = page.getByRole('combobox', { name: 'Search documentation' });
+	const search = await openSearch(page);
 	await search.fill('Quickstart');
 	await expect(
 		page
@@ -510,8 +510,7 @@ test('search says when its index could not load', async ({ page }) => {
 	await page.setViewportSize({ width: 333, height: 504 });
 	await page.route('**/api/search', (route) => route.abort());
 	await page.goto('/docs');
-	await page.keyboard.press('Control+k');
-	await page.getByRole('combobox', { name: 'Search documentation' }).fill('quickstart');
+	await (await openSearch(page)).fill('quickstart');
 	const message = page.getByRole('dialog').getByRole('status');
 	await expect(message).toHaveText(
 		'Search could not load. Check your connection and reload the page to try again.'
@@ -523,6 +522,7 @@ test('search says when its index could not load', async ({ page }) => {
 
 test('search dismissal restores the opener and its next keyboard position', async ({ page }) => {
 	await page.goto('/docs/policies/editing');
+	await waitForGuide(page);
 	const search = page.getByRole('combobox', { name: 'Search documentation' });
 	const trigger = page.getByRole('button', { name: /^Search/ }).filter({ visible: true });
 	const policyLink = page.getByRole('link', { name: 'Edit a policy', exact: true });
@@ -853,8 +853,7 @@ test('keeps English routes and search when the browser prefers another language'
 		await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 		await expect(page.getByRole('link', { name: 'Skip to content' })).toHaveCount(1);
 		await expect(page.getByRole('button', { name: /language/i })).toHaveCount(0);
-		await page.keyboard.press('Control+k');
-		await page.getByRole('combobox', { name: 'Search documentation' }).fill('billing');
+		await (await openSearch(page)).fill('billing');
 		await expect(
 			page
 				.getByRole('dialog')
