@@ -23,7 +23,8 @@ To refuse requests that clients send without the SDK or CLI, deny `https` in a
 The TLS connection ends inside the verified gateway. The gateway's TLS certificate carries fresh
 hardware evidence, and the SDK checks it on your device before it sends anything.
 
-- The connection uses TLS 1.3 with SecP384r1MLKEM1024, a hybrid post-quantum key exchange.
+- The connection uses TLS 1.3 with SecP384r1MLKEM1024, a hybrid post-quantum
+  [key exchange](#key-exchanges).
 - The API key stays in the standard `Authorization: Bearer` header.
 - Traffic uses AES-256-GCM, or ChaCha20-Poly1305 on processors without AES acceleration. There is no
   AES-128 fallback.
@@ -41,12 +42,14 @@ CDN or proxy, but the inner encryption ends inside the verified gateway.
   metadata.
 - Responses stream as they arrive. Browser uploads are encrypted in full before they are sent,
   because of Fetch limits.
-- Session setup uses HPKE with P-384 and ML-KEM-1024, bound to the gateway's evidence, and can add
-  [FrodoKEM and X448](#key-exchanges). After that, a Double Ratchet mixes in fresh P-384 and
-  ML-KEM-1024 secrets as traffic flows in both directions.
+- Session setup uses HPKE and is bound to the gateway's evidence. By default it combines five
+  [key exchange](#key-exchanges) algorithms.
+- The first request after a reply, and the first reply to it, each bring fresh public keys and new
+  secrets, as in the Double Ratchet of messaging apps.
+- Any number of requests can share a session at the same time, and they can arrive in any order.
 - Every record uses its own AES-256-GCM key, which is deleted after use.
-- The first record in each direction has a fixed-size encrypted header that hides the ratchet
-  counters, public keys and key changes.
+- The first record in each direction has a fixed-size encrypted header that hides the public keys and
+  when they change.
 
 ## Compare the modes
 
@@ -56,7 +59,7 @@ CDN or proxy, but the inner encryption ends inside the verified gateway.
 | Where encryption ends        | TLS ends at the verified gateway                            | E2EE ends at the verified gateway, inside ordinary HTTPS                                     |
 | What a network observer sees | Addresses, timing and encrypted traffic sizes               | The same. An HTTPS terminator also sees outer HTTP requests, session IDs and request numbers |
 | Credentials and content      | Encrypted by TLS                                            | Encrypted inside the HTTPS body, including the API key and inner HTTP headers                |
-| New key material             | Key updates derive from current secrets                     | Fresh secrets from every algorithm of the session's ratchet as traffic flows both ways       |
+| New key material             | Key updates derive from current secrets                     | Fresh secrets with the first request after a reply, and with the first reply to it           |
 | Setup cost                   | Fresh attestation per connection, then ordinary TLS records | Fresh attestation per session, plus record framing and encryption inside HTTPS               |
 
 After a key leaks, TLS recovers only on a new verified connection. E2EE recovers once the attacker
@@ -68,28 +71,36 @@ loses access, as later exchanges add fresh secrets, provided those exchanges arr
 stogas serve --security e2ee --key-exchange mlkem1024-p384
 ```
 
-| Name                                | Mode         | Default | Algorithms                                 |
-| ----------------------------------- | ------------ | ------- | ------------------------------------------ |
-| `secp384r1mlkem1024`                | Attested TLS | Yes     | P-384 and ML-KEM-1024                      |
-| `mlkem1024-p384-frodokem-1344-x448` | E2EE         | Yes     | P-384, ML-KEM-1024, FrodoKEM-1344 and X448 |
-| `mlkem1024-p384`                    | E2EE         | No      | P-384 and ML-KEM-1024                      |
+| Name                                          | Mode                  | Default | Algorithms                                             |
+| --------------------------------------------- | --------------------- | ------- | ------------------------------------------------------ |
+| `secp384r1mlkem1024`                          | Attested TLS          | Yes     | ML-KEM-1024 and P-384                                  |
+| `mlkem1024-p384-x448-frodokem1344-sntrup1277` | E2EE                  | Yes     | ML-KEM-1024, P-384, X448, FrodoKEM-1344 and sntrup1277 |
+| `mlkem1024-p384`                              | E2EE                  | No      | ML-KEM-1024 and P-384                                  |
+| `mlkem1024`                                   | Attested TLS and E2EE | No      | ML-KEM-1024                                            |
+
+A connection or session stays secret while any one of its algorithms holds, so an added algorithm
+never weakens it. Keep the default unless your rules limit the algorithms that you may use:
+
+| Your rules                                                                            | Key exchange                             |
+| ------------------------------------------------------------------------------------- | ---------------------------------------- |
+| CNSA 2.0, the NSA's suite, which lists ML-KEM-1024 as its only key exchange           | `mlkem1024`                              |
+| Only algorithms that FIPS 140-3 approves, or the hybrids that BSI and ANSSI recommend | `secp384r1mlkem1024` or `mlkem1024-p384` |
+
+The default of E2EE sends 45 KB more for each session setup than `mlkem1024-p384`, and 4 KB more for
+each request and each reply. It adds three algorithms that are not NIST standards, so a weakness in
+those standards alone does not open a session. [Algorithm choices](/docs/algorithm-choices) gives
+the reason for each one.
+
+After setup, the first request after a reply and the first reply to it run every algorithm of the
+session's key exchange again with fresh keys. FrodoKEM is the exception: its messages are large, so
+it runs once, at setup.
 
 Each connection or session uses the key exchange that its transport names and never falls back to
-another. If the gateway does not accept the one you chose, the request fails.
+another. If the gateway does not accept the one you chose, the request fails. An organization policy
+can [require a key exchange](/docs/policies/access#key-exchanges) for every request.
 
 A later SDK release can change a mode's default. Set `key_exchange` to keep a transport on one
 key exchange across releases.
-
-`mlkem1024-p384-frodokem-1344-x448` adds a second exchange that uses no NIST design. FrodoKEM does
-not use the structured lattices that ML-KEM depends on, and X448 is a curve with other parameters
-and a larger field than P-384. A session stays secret while any one of the four algorithms holds.
-Each session setup sends 43 KB more than `mlkem1024-p384`. Choose `mlkem1024-p384` where that size
-matters, or where your rules accept only the algorithms that the NSA's CNSA suites list.
-[Algorithm choices](/docs/algorithm-choices) gives the reasons.
-
-After setup, each side sends a fresh public key with its next message, so the keys of a session
-keep changing. Both key exchanges do this with P-384 and ML-KEM-1024, and
-`mlkem1024-p384-frodokem-1344-x448` adds X448. FrodoKEM runs once, at setup.
 
 ## Sessions
 
@@ -97,10 +108,10 @@ Setup costs more than ordinary HTTPS because it checks fresh evidence, so reuse 
 the life of your application.
 
 The SDK opens a new session when a gateway shuts down for an update, when it has started no request
-for 5 minutes, or when a session reaches its key limit. The gateway enforces the 5 minutes and no
-setting extends them. A session in use has no time limit, because its keys change with every
-exchange of messages. Requests that are already running finish on the old session. Error
-responses, including rate limits and provider errors, do not end a session.
+for 5 minutes, or after about a billion requests on one session. The gateway enforces the 5 minutes
+and no setting extends them. A session in use has no time limit, because its keys keep changing.
+Requests that are already running finish on the old session. Error responses, including rate limits
+and provider errors, do not end a session.
 
 The SDK sends a request once more, on a new connection or session, only when the gateway refused it
 before starting it, for example while it shuts down for an update or when it closed the connection

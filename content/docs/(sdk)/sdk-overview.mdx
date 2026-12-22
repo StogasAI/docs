@@ -35,7 +35,7 @@ shutdown. In async native applications, start and close it away from the event l
 | ------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `security`          | `tls`   | `tls` for [attested TLS](/docs/connection-modes#attested-tls), or `e2ee` for [E2EE over HTTPS](/docs/connection-modes#e2ee-over-https) |
 | `key_exchange`      |         | A [key exchange](/docs/connection-modes#key-exchanges) of the connection mode, in place of its default                                 |
-| `max_connections`   | `4`     | The most connections or E2EE sessions. The transport opens one, and another only while requests wait.                                  |
+| `connections`       | `1`     | How many connections or E2EE sessions [share the requests](#share-a-heavy-load)                                                        |
 | `base_url`          |         | Another HTTPS origin, with no path. The trusted keys and evidence sources stay the same.                                               |
 | `proxy`             |         | A [proxy](#connect-through-a-proxy-or-tor) for every connection, as `socks5h://host:port` or `http://host:port`                        |
 | `onion`             | `false` | `true` reaches Stogas at its [onion address](#connect-through-a-proxy-or-tor) through `proxy`                                          |
@@ -43,8 +43,8 @@ shutdown. In async native applications, start and close it away from the event l
 | `requirements`      |         | [Requirements of your own](#add-your-own-requirements) that every gateway must meet                                                    |
 | `workload_identity` |         | The [workload](#use-an-api-key-without-its-secret) to sign in as, in place of an API key's secret                                      |
 
-Each language spells the names its own way, such as `MaxConnections` in Go and .NET and
-`maxConnections` in Swift. [`stogas serve`](/docs/cli#serve) takes them as flags.
+Each language spells the names its own way, such as `KeyExchange` in Go and .NET and `keyExchange` in
+Swift. [`stogas serve`](/docs/cli#serve) takes them as flags.
 
 JavaScript always uses E2EE, and its `baseURL` ends in `/v1`. Its `workloadIdentity` also takes
 `identityToken`, a function that returns the platform's token, which browsers and Workers need
@@ -56,16 +56,25 @@ because they have no token file. These options replace `proxy` and `onion`:
 | `proxied` | `true` when `fetch` uses a proxy, such as Tor, so that every time limit is four times as long. It is `true` by default on a page served from an onion address |
 
 A JavaScript request can also name its own `keyExchange` in the options of the transport's `fetch`,
-so that one transport, which checks evidence once, sends requests with either key exchange.
-`maxConnections` then applies to each key exchange.
+so that one transport, which checks evidence once, sends requests with any of them. `connections`
+then applies to each key exchange.
 
 To load new [evidence](/docs/verification#evidence-updates) at once, call the transport's refresh
 method, such as `refresh_evidence()` in Python.
 
+### Share a heavy load
+
+A transport has no limit on the requests that run at once. One connection or E2EE session carries
+them side by side, and the transport opens another by itself when a connection can take no more.
+
+Each connection stays on the gateway that it reached. Set `connections` to let more of them share the
+requests, so that a heavy load spreads over more gateways. The transport opens each one in the
+background, once every connection before it is busy.
+
 ### Limits
 
-- Connection setup, including the wait for a free connection, can take up to 15 seconds of your
-  request deadline, or 60 seconds through a proxy.
+- Opening a connection can take up to 15 seconds of your request deadline, or 60 seconds through a
+  proxy. Requests wait for it only when no open connection can take them.
 - A request through a native SDK's local URL can run for up to one hour.
 - E2EE request bodies can be up to 128 MiB, and response bodies up to 64 MiB.
 - To add `encryption_keys` to a compressed request body, a transport decodes it and sends it
@@ -73,7 +82,6 @@ method, such as `refresh_evidence()` in Python.
   Zstandard. A body in another encoding goes unchanged, without the keys.
 - JavaScript keeps each encrypted upload in memory until it is sent, so limit how many large uploads
   run at once.
-- More connections do not spread requests across gateways.
 - The SDK serves Chat Completions, Responses, Messages, the policy paths under `/v1/policies` and,
   with `GET`, [`/v1/models`, `/v1/catalog` and `/v1/catalog/parts/{sha512}`](/docs/models#find-a-model).
   A request to another path fails before your API key leaves your process.
@@ -236,7 +244,6 @@ change.
 | `tls_failed`                | The attested TLS handshake failed.                                                                                        |
 | `unsupported_profile`       | The gateway finished TLS with a version, cipher suite, key exchange or protocol that the SDK refuses.                     |
 | `setup_delivery_failed`     | The E2EE session setup did not arrive intact.                                                                             |
-| `client_capacity`           | Too many requests are waiting for a connection.                                                                           |
 | `transport_failed`          | The connection failed while the request was sent or answered.                                                             |
 | `receipt_failed`            | The response's [receipt](/docs/receipts) does not verify.                                                                 |
 | `invalid_request`           | The request cannot be sent as given: `Stogas-Metadata` is not `v1`, or a receipt cannot cover the body.                   |

@@ -44,7 +44,7 @@ test('uses supported transport entry points without retired modes or polling con
 	}
 	for (const control of [
 		'Stogas-Metadata',
-		'maxConnections',
+		'connections',
 		'baseURL',
 		'fetch',
 		'refreshEvidence',

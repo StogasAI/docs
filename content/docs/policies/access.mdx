@@ -322,11 +322,12 @@ This policy refuses requests whose key exchange a quantum computer could break:
 }
 ```
 
-| Key exchange                                                | Requests                                                                          |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `secp384r1mlkem1024`, `x25519mlkem768`, `secp256r1mlkem768` | TLS with a hybrid post-quantum key exchange.                                      |
-| `secp384r1`                                                 | Ordinary HTTPS from a client without a hybrid post-quantum key exchange.          |
-| `mlkem1024-p384`, `mlkem1024-p384-frodokem-1344-x448`       | E2EE, by the [key exchange](/docs/connection-modes#key-exchanges) of its session. |
+| Key exchange                                                    | Requests                                                                          |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `secp384r1mlkem1024`, `x25519mlkem768`, `secp256r1mlkem768`     | TLS with a hybrid post-quantum key exchange.                                      |
+| `secp384r1`                                                     | Ordinary HTTPS from a client without a post-quantum key exchange.                 |
+| `mlkem1024`                                                     | TLS or E2EE with ML-KEM-1024 alone.                                               |
+| `mlkem1024-p384`, `mlkem1024-p384-x448-frodokem1344-sntrup1277` | E2EE, by the [key exchange](/docs/connection-modes#key-exchanges) of its session. |
 
 Ordinary HTTPS accepts no other key exchange. A client that offers only X25519 or P-256 without
 ML-KEM cannot connect.
@@ -334,29 +335,34 @@ ML-KEM cannot connect.
 `allow` and `deny` work as they do for [connection modes](#connection-modes), and lists from
 several policies [combine the same way](#how-connection-modes-combine).
 
-This policy accepts only the key exchanges that pair ML-KEM-1024 with P-384 and add no other
-algorithm. Organization settings can save it for you as **ML-KEM-1024 with P-384 only**:
+This policy accepts only ML-KEM-1024 without another algorithm, the key exchange that CNSA 2.0 lists:
 
 ```json title="policy.json"
 {
 	"access": {
-		"keyExchanges": { "allow": ["mlkem1024-p384", "secp384r1mlkem1024"] }
+		"keyExchanges": { "allow": ["mlkem1024"] }
 	}
 }
 ```
 
-Both algorithms are NIST standards that the NSA's CNSA suites list, so this is the list for an
-organization whose rules accept nothing else. It refuses the [default](/docs/connection-modes#key-exchanges)
-of E2EE, which adds FrodoKEM-1344 and X448, and every ordinary HTTPS client that does not offer
-`secp384r1mlkem1024`. The policy limits algorithms. It does not make the gateway FIPS 140-3 validated, and CNSA 2.0's TLS profile for
-national security systems asks for ML-KEM-1024 without P-384, which no connection mode offers.
+Organization settings can save this list and two others for you:
+
+| List                                              | For an organization that                                                                     |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `["mlkem1024"]`                                   | Follows CNSA 2.0. The SDK offers it in both connection modes, and most HTTPS clients do not. |
+| `["mlkem1024-p384", "secp384r1mlkem1024"]`        | Accepts only algorithms that FIPS 140-3 approves, or wants a hybrid, as BSI and ANSSI do.    |
+| `["mlkem1024-p384-x448-frodokem1344-sntrup1277"]` | Wants the most independent algorithms. Only E2EE has them, so other requests are refused.    |
+
+The policy limits algorithms. It does not make the gateway FIPS 140-3 validated, and it does not reach
+the connection between the gateway and a [provider](/docs/providers).
+[Algorithm choices](/docs/algorithm-choices) explains each algorithm.
 
 - A refused request fails with `403 key_exchange_denied` before it reaches a provider, and the
   message names the key exchange that the gateway saw.
 - An `allow` list also refuses the key exchanges of later releases until you add them. To retire
   one key exchange for your organization, add it to `deny`.
-- Attested TLS always uses `secp384r1mlkem1024`, so an `allow` list without it refuses every
-  attested TLS request.
+- Attested TLS uses `secp384r1mlkem1024` unless the client sets `mlkem1024`, so an `allow` list with
+  neither refuses every attested TLS request.
 - An E2EE request has the key exchange of its session, whichever one the HTTPS connection around
   it used.
 - [Request history](/docs/analytics) shows the key exchange of each request, so you can find the

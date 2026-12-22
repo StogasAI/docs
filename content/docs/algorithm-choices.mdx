@@ -6,68 +6,68 @@ icon: Sigma
 
 | If this happens                                                 | What still protects a session                                                |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| A quantum computer breaks elliptic curves                       | ML-KEM-1024, and FrodoKEM-1344 with the default E2EE key exchange            |
-| An attack breaks the structured lattices that ML-KEM depends on | P-384, and FrodoKEM-1344 and X448 with the default E2EE key exchange         |
-| NIST's curve parameters hide a weakness                         | ML-KEM-1024, and X448 with the default E2EE key exchange                     |
+| A quantum computer breaks elliptic curves                       | ML-KEM-1024. The default E2EE key exchange adds FrodoKEM-1344 and sntrup1277 |
+| An attack breaks the structured lattices that ML-KEM depends on | P-384. The default E2EE key exchange adds X448, FrodoKEM-1344 and sntrup1277 |
+| Both of these happen                                            | FrodoKEM-1344 and sntrup1277, with the default E2EE key exchange             |
+| NIST's curve parameters or its standards hide a weakness        | X448, FrodoKEM-1344 and sntrup1277, with the default E2EE key exchange       |
 | An attack weakens every elliptic curve by a share of its size   | ML-KEM-1024. P-384 and X448 also keep more margin than a 256-bit curve       |
 | An attacker reads a gateway's memory once                       | E2EE's changing keys: earlier messages stay secret, and new keys follow      |
-| A quantum computer and a break of both lattice families         | Nothing. No conservative algorithm of a third family is practical to use yet |
+| A quantum computer exists, and an attack breaks all lattices    | Nothing. No conservative algorithm of a third family is practical to use yet |
 
 We cannot rule out any of these events, so each choice assumes the worst case of its threat. The
 [security model](/docs/security-model#post-quantum-protection) lists what is not post-quantum
 today.
 
-## Hybrids for key exchanges and document signatures
+## Several algorithms for each key exchange
 
-Each key exchange of attested TLS and E2EE, and each signature that we put on a document, combines
-a classical algorithm with a post-quantum one. It holds while either algorithm holds.
+A key exchange can combine algorithms and stay secret while any one of them holds, because each
+key depends on the secrets of all of them. Attested TLS combines two by default, and E2EE five:
 
-Two steps use one algorithm. A gateway signs the certificate of an attested TLS connection with
-ML-DSA-87 alone, and ordinary HTTPS accepts P-384 alone from a client that offers no hybrid.
+| Algorithm     | Why it is there                                                                                                                                                      |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ML-KEM-1024   | The post-quantum standard, which every key exchange has. It rests on lattices with a regular structure, which keeps its messages small.                              |
+| P-384         | An elliptic curve with decades of public analysis and no defense against a quantum computer.                                                                         |
+| X448          | A curve that was designed outside NIST, with parameters that follow from stated rules, and with a larger field than P-384.                                           |
+| FrodoKEM-1344 | It uses lattices without any special structure, the most cautious choice. Its messages are large, so it runs once, when a session starts.                            |
+| sntrup1277    | NTRU Prime, whose designers [chose a structure](https://ntruprime.cr.yp.to/) without the symmetries that ML-KEM's lattices have. It is small enough for each change. |
 
-Elliptic curves have decades of public analysis and no defense against a quantum computer. The
-post-quantum algorithms resist the quantum attacks that we know, and they are young. A design that
-uses ML-KEM alone depends on one family of mathematics with nothing behind it.
+ML-KEM-1024 and P-384 are NIST standards in the parameters that the NSA's CNSA suites list. The
+other three owe nothing to them. They run beside the standard pair and never replace it. NIST
+[allows such a combination](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-227.pdf)
+when at least one of its algorithms is approved.
 
-## The largest standard parameters
+Your own rules can still require fewer algorithms, so the SDK also offers
+[two smaller key exchanges](/docs/connection-modes#key-exchanges) for E2EE: ML-KEM-1024 with P-384, and
+ML-KEM-1024 alone. The second one exists for CNSA 2.0 and rests on a single family of mathematics
+with nothing behind it. An organization can
+[refuse the others by policy](/docs/policies/access#key-exchanges).
 
-Attested TLS and E2EE use ML-KEM-1024, ML-DSA-87 and P-384, and no smaller parameter set. Their
-ciphers have 256-bit keys: AES-256-GCM, or ChaCha20-Poly1305 in attested TLS on a device without
-AES acceleration. A 256-bit curve leaves the least margin if attacks on curves improve, so neither
-mode uses one.
+Ordinary HTTPS accepts P-384 alone from a client that offers no post-quantum algorithm.
 
-The larger parameters cost a few kilobytes and a few milliseconds for each exchange, which is
-small beside the time that a model takes to answer.
+## The largest parameters
 
-## Standard algorithms first, independent ones on top
+Attested TLS and E2EE use the largest parameters of each post-quantum algorithm, which are meant to
+be as strong as AES-256. Their ciphers have 256-bit keys: AES-256-GCM, or ChaCha20-Poly1305 in
+attested TLS on a device without AES acceleration. A 256-bit curve leaves the least margin if
+attacks on curves improve, so neither mode uses one.
 
-ML-KEM-1024 with P-384 is the base of every key exchange. Both are NIST standards, in the
-parameters that the NSA's CNSA suites list, so an organization that may use only such algorithms
-can use attested TLS and the `mlkem1024-p384` key exchange of E2EE, and
-[refuse the rest by policy](/docs/policies/access#key-exchanges). The way that the two are combined
-follows IETF drafts.
-
-The default E2EE [key exchange](/docs/connection-modes#key-exchanges) adds two algorithms that owe
-nothing to the first two:
-
-| Algorithm     | Why it is there                                                                                                                 |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| FrodoKEM-1344 | It uses plain lattices without the algebraic structure that makes ML-KEM small. An attack on that structure leaves it standing. |
-| X448          | A curve that was designed outside NIST, with parameters that follow from stated rules, and with a larger field than P-384.      |
-
-They are added and never replace the standard pair, so a session with them is at least as strong
-as one without. FrodoKEM's messages are large, so it runs once, when a session starts. X448 is
-small, so it also runs each time the session's keys change.
+The larger parameters and the additional algorithms cost a few kilobytes and a few milliseconds for
+each request, which is small beside the time that a model takes to answer.
 
 ## Keys that change, because memory can leak
 
 Hardware memory encryption has failed before: published side channel attacks have read keys out
 of confidential VMs. E2EE therefore assumes that a gateway's memory can leak.
 
-Each record's key is deleted after use. Each time the direction of a session's messages changes,
-the sender makes new keys and runs new key exchanges with them. An attacker who read a session's
-keys once can still read the next request on it, and loses the session when that request and its
-reply arrive unaltered.
+Each record's key is deleted after use. The first request after a reply brings new public keys of
+the client, and the first reply to it brings new public keys of the gateway. Each of the two runs the
+session's key exchange again. An attacker who read a session's keys once can still read the next
+requests on it, and loses the session when the gateway's reply to them arrives unaltered.
+
+This is the [Double Ratchet](https://signal.org/docs/specifications/doubleratchet/) of messaging apps
+with post-quantum algorithms, and with one change. Requests run side by side, so each one takes its
+key from a tree instead of a chain. Any number of requests can then arrive in any order, and each key
+still disappears after its use.
 
 A session in use therefore has no time limit. The gateway ends a session 5 minutes after its last
 request, and the next session starts from a setup with all of its algorithms.
@@ -109,11 +109,11 @@ two decades of public analysis.
 
 ## What we decided against
 
-| Option                                          | Reason                                                                                                                 |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| ML-KEM without a classical algorithm            | A hybrid is as strong as its stronger part, and nobody can yet rule out a flaw in lattice algorithms.                  |
-| X25519 or P-256 as the classical part           | They leave less margin than P-384. Ordinary HTTPS accepts them in hybrids for clients that offer nothing stronger.     |
-| Classic McEliece                                | Each gateway boot would publish a key of about one megabyte.                                                           |
-| HQC                                             | Its standard is not final, and attacks have broken implementations of it. We will look again when audited code exists. |
-| A second structured lattice, such as NTRU Prime | FrodoKEM already hedges structured lattices, and NTRU Prime would cost a browser tens of milliseconds at each change.  |
-| A new post-quantum exchange for every message   | The keys already change each time the direction of the messages changes.                                               |
+| Option                                            | Reason                                                                                                                 |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| ML-KEM without a classical algorithm as a default | A combination is as strong as its strongest part, and nobody can yet rule out a flaw in lattice algorithms.            |
+| X25519 or P-256 as the classical part             | They leave less margin than P-384. Ordinary HTTPS accepts them in hybrids for clients that offer nothing stronger.     |
+| Classic McEliece                                  | Each gateway boot would publish a key of about one megabyte.                                                           |
+| HQC                                               | Its standard is not final, and attacks have broken implementations of it. We will look again when audited code exists. |
+| FrodoKEM in every change of keys                  | Its messages would add 43 KB to each request and each reply.                                                           |
+| A new key exchange for every request              | Requests that run side by side share one, and the next request after a reply starts another.                           |
