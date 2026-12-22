@@ -124,23 +124,25 @@ The client writes `metadata` and headers itself, so it could leave them out to e
 
 ## Bounds
 
-| Bound                                            | Limit                |
-| ------------------------------------------------ | -------------------- |
-| One expression                                   | 16 KiB               |
-| Expression nodes in one policy                   | 4,096                |
-| Work for one policy's expressions in one request | 100,000 cost units   |
-| Work for all policies in one request             | 3,900,000 cost units |
-| One compiled `matches` pattern                   | 4,096 instructions   |
+| Bound                                               | Limit                |
+| --------------------------------------------------- | -------------------- |
+| One expression                                      | 16 KiB               |
+| Expression nodes in one policy                      | 4,096                |
+| Work of one policy's expressions for one deployment | 100,000 work units   |
+| Work of all policies in one request                 | 3,900,000 work units |
+| One compiled `matches` pattern                      | 4,096 instructions   |
 
-Filters and sort criteria run once for each candidate, so their work grows with the number of
-deployments that a request reaches: those of its model, or those of every model in its group. An
-expression that reads each entry of a request's list, such as its tool names, costs more for a
-longer list. A `matches` call costs the work of its match, so a pattern that begins with `^` costs
-little on a string that it does not match.
+A comparison such as `provider.id == 'openai'` costs about three work units. These cost more:
+
+- An expression that reads each entry of a request's list, such as its tool names, costs more for a
+  longer list.
+- A `matches` call costs the work of its match, so a pattern that begins with `^` costs little on a
+  string that it does not match.
+
+Filters and sort criteria run for each deployment that a request can reach. The bound of one policy
+holds for each deployment alone, so a request for a group passes it wherever a request for one of the
+group's models does. The bound of all policies counts every deployment together. An expression that
+several policies repeat runs once.
 
 A request over a work bound fails with `policy_work_limit_exceeded` before the gateway holds any
-funds. The message names the policy. A request for one model of a group reaches fewer deployments, so
-the same policy does less work.
-
-The policies of one key never reach the bound for all policies. Only a key with many
-[credentials](/docs/byok#order-credentials) that each have a policy of their own can reach it.
+funds. The message names the policy to simplify.
