@@ -23,9 +23,9 @@ export default {
 			ctx.waitUntil(
 				env.VISITS.count(request, page, request.cf?.country).catch((error: unknown) =>
 					console.error({
+						message: 'visit_unsent',
 						event: 'visit_unsent',
-						errorType: error instanceof Error ? error.name : typeof error,
-						severity: 'warning'
+						name: error instanceof Error ? error.name : typeof error
 					})
 				)
 			);
