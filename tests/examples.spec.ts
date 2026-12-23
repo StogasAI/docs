@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-type Json = Record<string, any>;
+type Json = { [key: string]: Json };
 
 const content = join(__dirname, '../content');
 const reference = readFileSync(join(content, 'openapi/stogas.json'), 'utf8');
