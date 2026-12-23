@@ -5,7 +5,7 @@ icon: logo:zig
 ---
 
 Use Zig's C interoperability with the native verifier and libcurl. This example
-uses Zig 0.16.0 on Linux. It keeps request formatting separate from verification
+uses Zig 0.17.1 on Linux. It keeps request formatting separate from verification
 and requires no OpenAI-specific dependency.
 
 ## Install
@@ -22,18 +22,29 @@ export LD_LIBRARY_PATH="$STOGAS_LIBRARY_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 
 ## Start the transport
 
-Save this as `transport.zig`, beside `stogas.h`. Keep the local URL
-private because it contains an access token. `defer transport.deinit()` releases
-the native handle and URL on both success and error.
+Zig calls C functions through a translation of their headers. Save this as `c.h`, beside
+`stogas.h`:
+
+```c
+#include <curl/curl.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stogas.h>
+```
+
+Translate it on the system that you build for:
+
+```sh
+zig translate-c c.h -I. -lc > c.zig
+```
+
+Save this as `transport.zig`. Keep the local URL private because it contains an access
+token. `defer transport.deinit()` releases the native handle and URL on both success and
+error.
 
 ```zig
 const std = @import("std");
-pub const c = @cImport({
-    @cInclude("stogas.h");
-    @cInclude("curl/curl.h");
-    @cInclude("stdio.h");
-    @cInclude("signal.h");
-});
+pub const c = @import("c.zig");
 
 pub const Transport = struct {
     allocator: std.mem.Allocator,
@@ -189,9 +200,9 @@ fn request(base: []const u8, key: []const u8, model: []const u8, streaming: bool
         return error.ExpectedPrivateURL;
     if (key.len == 0 or model.len == 0 or std.mem.indexOfAny(u8, key, "\r\n") != null)
         return error.MissingConfiguration;
-    const url = try std.fmt.allocPrintSentinel(allocator, "{s}/chat/completions", .{base}, 0);
+    const url = try allocator.printSentinel("{s}/chat/completions", .{base}, 0);
     defer allocator.free(url);
-    const token = try allocator.dupeZ(u8, key);
+    const token = try allocator.dupeSentinel(u8, key, 0);
     defer allocator.free(token);
     const body = try std.json.Stringify.valueAlloc(allocator, .{
         .model = model,
@@ -258,7 +269,7 @@ pub fn main(init: std.process.Init) void {
 Build and run:
 
 ```sh
-zig build-exe main.zig -I. -L"$STOGAS_LIBRARY_DIR" \
+zig build-exe main.zig -L"$STOGAS_LIBRARY_DIR" \
   -lstogas_ffi -lcurl -lc -femit-bin=stogas-example
 ./stogas-example
 ```

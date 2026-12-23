@@ -10,7 +10,7 @@ and keep using Chat Completions and Responses as usual.
 ## Install
 
 ```console
-go get github.com/StogasAI/stogas/go github.com/openai/openai-go/v3
+go get github.com/StogasAI/stogas/go github.com/openai/openai-go/v4
 ```
 
 The package links the Stogas Rust library with cgo, so turn cgo on and install a C compiler. On
@@ -30,9 +30,9 @@ import (
 	"os"
 
 	"github.com/StogasAI/stogas/go"
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/option"
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/option"
+	"github.com/openai/openai-go/v4/responses"
 )
 
 func run(ctx context.Context) error {
@@ -47,14 +47,12 @@ func run(ctx context.Context) error {
 		return err
 	}
 
-	network := http.DefaultTransport.(*http.Transport).Clone()
-	network.Proxy = nil // Do not send the local URL through a proxy.
 	client := openai.NewClient(
 		option.WithAPIKey(os.Getenv("STOGAS_API_KEY")),
 		option.WithBaseURL(baseURL),
-		option.WithMaxRetries(0), // A retried request can run twice.
+		option.WithUnsafeAllowHTTP(), // Allows the local URL only, and never through a proxy.
+		option.WithMaxRetries(0),     // A retried request can run twice.
 		option.WithHTTPClient(&http.Client{
-			Transport: network,
 			// A redirect would send the request again.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		}),
@@ -80,7 +78,8 @@ func main() {
 ```
 
 Requests through the local URL follow the [SDK limits](/docs/sdk-overview#limits). Set a shorter
-deadline with the request `context.Context` or `http.Client.Timeout`.
+deadline with the request `context.Context` or `http.Client.Timeout`. The OpenAI client waits at most
+10 minutes for a response to start, so stream a request that can take longer.
 
 ## Stream and cancel
 
