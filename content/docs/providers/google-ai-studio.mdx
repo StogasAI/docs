@@ -1,0 +1,85 @@
+---
+title: Google AI Studio
+description: Run Gemini with your own Gemini API key, on the Paid, Free or Contributor Tier.
+icon: logo:google-ai-studio
+---
+
+Google AI Studio deployments run Gemini on Google's
+[Gemini Developer API](https://aistudio.google.com/docs) with your own Gemini API key. Create a key
+in [Google AI Studio](https://aistudio.google.com/apikey) and add it in [BYOK](/docs/byok). Google
+bills you for inference, and we charge the [BYOK fee](/docs/byok#billing).
+
+```json title="Chat Completions"
+{
+	"model": "google-ai-studio-gemini-3.8-flash",
+	"messages": [{ "role": "user", "content": "Summarize this ticket: ..." }],
+	"safety_identifier": "user-8c1f"
+}
+```
+
+- [Gemini on Google Cloud](/docs/providers/google-cloud#gemini) describes messages, reasoning, files,
+  Gemini's own tools and prompt caching, which work the same here apart from the
+  [differences](#differences-from-google-cloud).
+- Google can refuse a key that you just created. If you cannot save it, try again after a minute.
+- Google refuses a standard key
+  [without restrictions](https://aistudio.google.com/docs/api-key#api-keys). Restrict yours to the
+  Gemini API.
+
+## Tiers
+
+```cel title="A filter that needs the Paid Tier"
+deployment.dataHandling.trainingUse == false
+```
+
+What Google does with your content depends on the
+[tier](https://aistudio.google.com/docs/billing#about-billing) of your project, which Google's API
+does not report. The catalog states the data handling of the Free Tier until you turn on the
+[account options](/docs/byok#account-options) of the credential:
+
+- `paid-tier` for a project with billing. In some regions, Google handles the content of every project
+  [as on the Paid Tier](https://aistudio.google.com/docs/terms#data-use-unpaid), so turn it on there
+  for a project without billing too.
+- `contributor-tier` as well, for a project that joined Google's
+  [Contributor Tier](https://aistudio.google.com/docs/logs-policy#contributor-tier).
+
+On every tier, the request log and the [BYOK fee](/docs/byok#billing) use the catalog's prices, which
+are those of the Paid Tier.
+
+Some [models and hosted tools](https://aistudio.google.com/docs/pricing) need the Paid Tier, and
+Google's [terms](https://aistudio.google.com/docs/terms#use-restrictions) let you serve users in some
+regions only on it.
+
+## End users
+
+```bash title="The label for a user ID that is an email address"
+printf %s "ana.silva@contoso.com" | sha256sum | cut -c 1-63
+```
+
+A request can name the user who sent it, so that Google can act on that user instead of your whole
+project. Google gets `safety_identifier`, or `user` without it, as the label `safety_identifier`.
+
+- A value of lowercase letters, digits, hyphens and underscores goes as it is, cut to 63 characters.
+- Any other value goes as the first 63 characters of its SHA-256 hash, which the command prints.
+- Google also gets the request's [`labels`](/docs/providers/google-cloud#labels). A
+  `safety_identifier` among them replaces the one from the field.
+
+## Differences from Google Cloud
+
+Use [Google Cloud](/docs/providers/google-cloud) when you need a region, an audited service or
+[zero data retention](https://aistudio.google.com/docs/zdr), which the Gemini Developer API does not
+offer.
+
+- **Files:** a `file_id` names a file that you uploaded to your project with Google's
+  [Files API](https://aistudio.google.com/docs/files), such as `files/abc-123`. A `gs://` address
+  returns `400`.
+- **Tool results:** only some models read a URL in a tool result. Send the file inline to reach all of
+  them. An image's `detail` applies in tool results too.
+- **Hosted tools:** `enterprise_web_search` and `vertex_ai_search` are not available.
+- **Project logs:** each request asks Google to keep it out of the
+  [logs of your project](https://aistudio.google.com/docs/logs-datasets). `store: true` returns
+  `400`.
+- **Service tiers:** Flex is Google's [Flex inference](https://aistudio.google.com/docs/flex-inference),
+  and Fast is [Priority inference](https://aistudio.google.com/docs/priority-inference).
+- **Stopped replies:** when Google stops a reply, for example because of its safety filters, you pay
+  only for the tokens that
+  [Google charges](https://aistudio.google.com/docs/billing#am-i-charged-for-failed-requests).
