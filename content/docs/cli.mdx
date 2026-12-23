@@ -25,10 +25,10 @@ it adds to your user PATH. Run it again to update. On macOS and Linux,
 `sh -s -- --version <version> --dir <directory>` picks another release or directory. On Windows, set
 `STOGAS_VERSION` and `STOGAS_INSTALL_DIR` first.
 
-The script names the newest release and the SHA-256 of each archive, and refuses any other bytes. We
+The script names the newest release and the SHA-512 of each archive, and refuses any other bytes. We
 set both in a signed commit, after we checked the release's
 [build proofs](/docs/reproducible-builds#check-the-build-proofs). For a release that you pick, the
-SHA-256 comes from that release itself, which shows only that the download is whole.
+SHA-512 comes from that release itself, which shows only that the download is whole.
 
 In CI, load the script from a commit instead of `main`, and it installs the same bytes every time:
 `https://raw.githubusercontent.com/StogasAI/stogas/<commit>/install.sh`.
@@ -46,8 +46,14 @@ Package managers install the same CLI:
 The container image holds only the CLI. It has no keychain, and `serve` listens on the container's
 own loopback address, so on Linux run `serve` with `--network host`.
 
-A script can't prove that it is ours. To rely only on a tool that you already trust, install the
-archive by hand:
+A script can't prove that it is ours. To rely only on a tool that you already trust, use
+[mise](https://mise.jdx.dev), which refuses an archive without GitHub's build proof:
+
+```console
+mise use -g "github:StogasAI/stogas[matching=stogas-cli,attestations_since=0.1.0-alpha.1]@<version>"
+```
+
+Or check the archive with [GitHub's CLI](https://cli.github.com) and install it by hand:
 
 <Steps>
 <Step>
@@ -79,9 +85,11 @@ gh attestation verify stogas-cli-v<version>-linux-amd64.tar.gz --repo StogasAI/s
 The same command checks the container image as `oci://ghcr.io/stogasai/stogas:<version>`. The
 release notes name the image's digest, so you can pull exactly that image.
 
-An installed `stogas` can then check each later release, with the second builder's proof and our
-signature, before you update to it. See
-[Verify an SDK download](/docs/reproducible-builds#verify-an-sdk-download).
+A full release also has a proof from GitLab, which built the same bytes independently.
+[Check it with cosign](/docs/reproducible-builds#check-the-build-proofs).
+
+An installed `stogas` can then check both proofs and our signature of each later release before you
+update to it. See [Verify an SDK download](/docs/reproducible-builds#verify-an-sdk-download).
 
 </Step>
 <Step>
