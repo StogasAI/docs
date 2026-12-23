@@ -40,12 +40,26 @@ OpenAI clients, SSE parsers and JSON parsers skip the padding. If you
 Padding changes no event and no JSON value. Token counts, prices, [receipts](/docs/receipts) and
 exports are those of the same request without padding.
 
+## Padding in E2EE sessions
+
+[E2EE over HTTPS](/docs/connection-modes#e2ee-over-https) pads every request and reply by itself,
+without a policy:
+
+- Each write of a stream, and each reply, takes a whole number of blocks of 512 bytes.
+- The body of a request takes a whole number of blocks of 4,096 bytes, so every shorter prompt has
+  the same size.
+- Longer content is rounded up in larger steps, by at most a sixteenth of its size.
+
+In these sessions `response` changes no size. `providerRequest` and `intervalMilliseconds` work as
+in the other modes.
+
 ## What an observer still sees
 
 - The size of a reply and of a provider request to the nearest 512 bytes.
 - Which intervals of a stream held events, and so about how long the answer took.
 - Without an interval, the number of events in a stream and the time between them.
-- The size of the request that you send. Only the client can pad that request.
+- The size of the request that you send over ordinary HTTPS or attested TLS. Only your client can
+  pad it there: add spaces after the JSON body. They add no tokens, and no provider gets them.
 - An error that the gateway returns before it reads your policies, such as `401` for an unknown
   key, which is not padded.
 

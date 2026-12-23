@@ -50,17 +50,19 @@ CDN or proxy, but the inner encryption ends inside the verified gateway.
 - Every record uses its own AES-256-GCM key, which is deleted after use.
 - The first record in each direction has a fixed-size encrypted header that hides the public keys and
   when they change.
+- Every record is [padded](/docs/padding#padding-in-e2ee-sessions), so its size does not show the
+  length of a token or of a short prompt.
 
 ## Compare the modes
 
-| Property                     | Attested TLS                                                | E2EE over HTTPS                                                                              |
-| ---------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Runtimes                     | Native SDKs and the CLI                                     | Browsers, Fetch runtimes and native SDKs                                                     |
-| Where encryption ends        | TLS ends at the verified gateway                            | E2EE ends at the verified gateway, inside ordinary HTTPS                                     |
-| What a network observer sees | Addresses, timing and encrypted traffic sizes               | The same. An HTTPS terminator also sees outer HTTP requests, session IDs and request numbers |
-| Credentials and content      | Encrypted by TLS                                            | Encrypted inside the HTTPS body, including the API key and inner HTTP headers                |
-| New key material             | Key updates derive from current secrets                     | Fresh secrets with the first request after a reply, and with the first reply to it           |
-| Setup cost                   | Fresh attestation per connection, then ordinary TLS records | Fresh attestation per session, plus record framing and encryption inside HTTPS               |
+| Property                     | Attested TLS                                                | E2EE over HTTPS                                                                                    |
+| ---------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Runtimes                     | Native SDKs and the CLI                                     | Browsers, Fetch runtimes and native SDKs                                                           |
+| Where encryption ends        | TLS ends at the verified gateway                            | E2EE ends at the verified gateway, inside ordinary HTTPS                                           |
+| What a network observer sees | Addresses, timing and encrypted traffic sizes               | Addresses, timing and rounded sizes. An HTTPS terminator also sees session IDs and request numbers |
+| Credentials and content      | Encrypted by TLS                                            | Encrypted inside the HTTPS body, including the API key and inner HTTP headers                      |
+| New key material             | Key updates derive from current secrets                     | Fresh secrets with the first request after a reply, and with the first reply to it                 |
+| Setup cost                   | Fresh attestation per connection, then ordinary TLS records | Fresh attestation per session, plus record framing and encryption inside HTTPS                     |
 
 After a key leaks, TLS recovers only on a new verified connection. E2EE recovers once the attacker
 loses access, as later exchanges add fresh secrets, provided those exchanges arrive unaltered.
@@ -123,6 +125,7 @@ If a connection or session ends during a request, that request fails, and your O
 
 ## Limits
 
-Both modes end inside the verified gateway, so the provider still receives the request, and
-neither hides traffic sizes and timing. The [security model](/docs/security-model) lists every
-limit, and [SDK limits](/docs/sdk-overview#limits) gives the request sizes and deadlines.
+Both modes end inside the verified gateway, so the provider still receives the request. Neither
+hides when you send one, or about how much text it holds. The
+[security model](/docs/security-model) lists every limit, and
+[SDK limits](/docs/sdk-overview#limits) gives the request sizes and deadlines.

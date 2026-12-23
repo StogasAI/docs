@@ -45,7 +45,7 @@ salts:
 			"boot_sha256": "9f2c...", // The gateway boot that signed it.
 			"request_commitment": "41d7...",
 			"response_commitment": "c08e...",
-			"signature": "..."
+			"signature": { "mldsa87": "...", "ecdsa_p384": "...", "ed448": "..." }
 		},
 		"salts": { "request": "5b1e...", "response": "e73a..." } // Only you receive these.
 	}
@@ -76,7 +76,7 @@ request completed. Streamed output arrives before that check.
 
 ## What the signature covers
 
-One signature covers:
+The gateway signs these parts together:
 
 - a commitment to the request,
 - a commitment to the response, and
@@ -219,14 +219,18 @@ The SDKs offer the same offline check, for example `verify_receipt_archive` in
 stogas proof --request-id <request_id> --organization <organization_id>
 ```
 
-Each gateway boot also signs its [request records](/docs/request-records) with its receipt key. It
+Each gateway boot also signs its [request records](/docs/request-records) with its receipt keys. It
 signs them in batches, and each record names its batch and its leaf index in `log_batch`. A proof
 of a record shows that the attested gateway wrote exactly that record.
+
+A batch is complete after at most 10 minutes. The gateway then adds a signature with SLH-DSA, the
+[algorithm for what has to last](/docs/algorithm-choices#signatures).
 
 The command reads the proof of a request that you can read in [Analytics](/docs/analytics), which
 needs [`stogas login`](/docs/cli#use-your-account). It checks that the record belongs to its batch,
 downloads the boot record that the batch names and its evidence, and checks the batch's signature
-against them. It prints the record's batch and leaf index, and when the batch opened and was signed.
+against them. It prints the record's batch and leaf index, when the batch opened and was signed, and
+which algorithms signed it.
 `--organization` names the request's organization, and [without it](/docs/cli#use-your-account) the
 CLI uses your first organization.
 
@@ -265,7 +269,8 @@ The command checks the receipt and the record's proof, and fails unless the reco
 receipt's commitments.
 
 - A gateway stores no record, and charges for no request, without the signature that covers the
-  record. A record keeps its proof when its gateway stops without warning.
+  record. A record keeps its proof when its gateway stops without warning, but the last batch then has
+  no signature with SLH-DSA.
 - A record can reach Analytics a few seconds before its signed batch. Until then, the record has
   no proof.
 - A proof shows how many records that gateway signed in the same batch, and nothing else about

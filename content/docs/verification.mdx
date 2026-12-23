@@ -41,8 +41,8 @@ bytes, that its challenge is in the tree. Every connection still gets a report m
 challenge, and one report serves up to 1,024 new connections. Other clients' challenges appear in
 the proof only as hashes.
 
-The gateway also signs the root with the composite ML-DSA-87 and ECDSA P-384 key that its boot record
-names, and the SDK requires both signatures.
+The gateway also signs the root with the three keys that its boot record names, for ML-DSA-87, ECDSA
+P-384 and Ed448. The SDK requires these signatures as well as the chip's.
 
 ## Hardware policy
 
@@ -90,6 +90,32 @@ with the same verifier.
   connections always need current evidence.
 - A saved receipt or a request record's proof is checked against the boot that signed it. See
   [Check on the Trust page](/docs/receipts#check-on-the-trust-page).
+
+## Check one signature yourself
+
+Each of our [signatures](/docs/reference/security#signatures) follows a public standard on its own, so
+you can check it without our software. These commands check the ML-DSA-87 signatures, which CNSA 2.0
+asks for, with OpenSSL 3.5 or later:
+
+```sh
+curl -sfo evidence.json https://evidence.stogas.ai/evidence/latest.json
+curl -sfo root.json https://raw.githubusercontent.com/StogasAI/stogas/main/crates/core/src/prod-root.json
+jq .document.keys evidence.json > keys.json
+jq .document.active_key keys.json > online.json
+
+check() { # a signed document, and the key that signed it
+  { printf 'stogas signed document v1\n'; jq -cSj .document "$1"; } > message
+  jq -r .public_key.mldsa87 "$2" | base64 -d > key.der
+  jq -r .signature.mldsa87 "$1" | base64 -d > signature
+  openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey key.der -in message -sigfile signature
+}
+check keys.json root.json       # Our root key signed the key manifest.
+check evidence.json online.json # The key that it authorizes signed the evidence.
+```
+
+Each check prints `Signature Verified Successfully`. To check another algorithm, replace `mldsa87` with
+its name in the evidence, and add `-digest sha384` for `ecdsa_p384`. The SDK checks all four, the public
+log, the build proofs and the dates as well.
 
 ## Rekor entries
 

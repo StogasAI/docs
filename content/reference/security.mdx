@@ -95,12 +95,12 @@ stream adds it as a `stogas` field of its terminal event.
 
 The `receipt` field has the schema `stogas.receipt.v1`:
 
-| Field                 | Value                                          |
-| --------------------- | ---------------------------------------------- |
-| `boot_sha256`         | The boot record whose key signed the receipt   |
-| `request_commitment`  | The request's commitment, as lowercase hex     |
-| `response_commitment` | The response's commitment, as lowercase hex    |
-| `signature`           | The gateway's signature, as unpadded base64url |
+| Field                 | Value                                                                       |
+| --------------------- | --------------------------------------------------------------------------- |
+| `boot_sha256`         | The boot record whose keys signed the receipt                               |
+| `request_commitment`  | The request's commitment, as lowercase hex                                  |
+| `response_commitment` | The response's commitment, as lowercase hex                                 |
+| `signature`           | The gateway's `mldsa87`, `ecdsa_p384` and `ed448` [signatures](#signatures) |
 
 `salts.request` and `salts.response` are 32 bytes each, as lowercase hex. Only the client
 receives them. They are random, unless the request sends a
@@ -144,7 +144,7 @@ integers are from -9007199254740991 to 9007199254740991:
 
 Comment lines, such as keepalives, are not part of a stream's content.
 
-The signature covers `stogas.receipt.v1`, a zero byte, the request commitment, the response
+Each signature covers `stogas.receipt.v1`, a zero byte, the request commitment, the response
 commitment and the SHA-512 of the RFC 8785 `stogas` object without its `receipt` and `salts`.
 That object's `policy_versions_sha512` is the SHA-512 of the RFC 8785 canonical JSON of a list
 with the `scope`, `id` and `sha512` of each of the request record's `policy_versions`, in order. See
@@ -162,18 +162,34 @@ Key manifests, evidence documents and boot records share one format:
   `gitlab_provenance` is GitLab's. Its `revision` increases by one with each change.
 - Each document names its schema. A release manifest lists the SHA-256, the SHA-512 and the size in
   bytes of each file.
-- The signature covers the RFC 8785 canonical JSON of `document` with the purpose label
-  `stogas signed document v1`. The final newline of a file is not signed.
-- Rekor logs the SHA-256 of the RFC 8785 canonical JSON of `{document, signature}` in a
-  `hashedrekord` entry, signed with an ECDSA P-256 submission key. The root's submission key logs
-  key manifests, and the signing key's submission key logs every other document. Entries from any
-  other key are rejected, and so are signatures whose `s` is not in the lower half of the curve
-  order, because anyone can log that second form of a signature.
-- Signatures are composite ML-DSA-87 and ECDSA P-384, `id-MLDSA87-ECDSA-P384-SHA512` of
-  [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html). Both parts must verify. The ECDSA part
-  is DER, so a signature has 4,635 to 4,731 bytes, and its `s` must be in the lower half of the
-  curve order.
+- `signature` holds the `key_id` of the signer and its four [signatures](#signatures). Each covers
+  `stogas signed document v1`, a newline and the RFC 8785 canonical JSON of `document`.
+- Rekor logs the SHA-256 of the RFC 8785 canonical JSON of `{document, signature}`, without
+  `slhdsa_sha2_256s` and with a final newline, in a `hashedrekord` entry, signed with an ECDSA P-256
+  submission key. The root's submission key logs key manifests, and the signing key's submission key
+  logs every other document. Entries from any other key are rejected, and so are signatures whose `s`
+  is not in the lower half of the curve order, because anyone can log that second form of a signature.
 - A release's identity is the hash of its manifest, so a new signing key does not change the
   identity of an existing release.
 
 GitHub, Rekor and AMD evidence keep their own standard formats.
+
+## Signatures
+
+A public key and a signature are each an object with one member for each algorithm, in standard base64
+with padding:
+
+| Member             | Algorithm                                                                                 | Signature                                          |
+| ------------------ | ----------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `mldsa87`          | ML-DSA-87 of [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)                        | 4,627 bytes                                        |
+| `ecdsa_p384`       | ECDSA with P-384 and SHA-384 of [FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final) | DER, with `s` in the lower half of the curve order |
+| `ed448`            | Ed448 of [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032.html)                          | 114 bytes                                          |
+| `slhdsa_sha2_256s` | SLH-DSA-SHA2-256s of [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)                | 29,792 bytes                                       |
+
+- Each algorithm signs the same bytes, with an empty context. A signature is valid only when every
+  member is.
+- Key manifests, evidence documents, archived boot records and complete batches of request records have
+  all four members. Receipts, a session's attestation, and the copy of a boot record that a session
+  carries have the first three.
+- Each member of a public key is a DER `SubjectPublicKeyInfo`, which other software reads as it is, so
+  you can [check one signature](/docs/verification#check-one-signature-yourself) alone.

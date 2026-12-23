@@ -77,13 +77,42 @@ leak of that key would open every request that any customer sent to it.
 
 ## Signatures
 
-Our signatures on key manifests, evidence, boot records and receipts, and a gateway's signature on
-each session, are composites of ML-DSA-87 and ECDSA P-384. A forgery needs both.
+We sign with several algorithms side by side. Each one signs the same bytes with a key of its own,
+and the SDK accepts a document only when every signature is valid. A forger therefore has to break
+all of these algorithms:
+
+| Algorithm         | What its security rests on                                         | Signs                      |
+| ----------------- | ------------------------------------------------------------------ | -------------------------- |
+| ML-DSA-87         | Lattices, against which quantum computers have no practical attack | Everything                 |
+| ECDSA P-384       | An elliptic curve that the NSA chose                               | Everything                 |
+| Ed448             | An elliptic curve that no agency chose, with every value explained | Everything                 |
+| SLH-DSA-SHA2-256s | Only the hash function SHA-2                                       | What has to last for years |
+
+- **A quantum computer** breaks both curves. ML-DSA-87 and SLH-DSA hold.
+- **New mathematics against lattices** breaks ML-DSA-87. The other three hold.
+- **A hidden flaw in NIST's curve** breaks ECDSA P-384. The other three hold.
+- **All of these together** leave SLH-DSA, which needs only its hash function.
+- **A broken hash function** does not reach all four, because ML-DSA-87 and Ed448 use SHA-3 inside
+  and the other two SHA-2.
+
+An SLH-DSA signature is 30 KB and takes about half a second to make, so it is on what has to last for
+years: key manifests, evidence, boot records, releases of the SDK and each complete batch of
+[request records](/docs/receipts#prove-a-request-record). Receipts and new sessions have the other
+three signatures.
+
+The signatures are separate because security rules differ on which algorithm counts. CNSA 2.0 of the
+United States names ML-DSA-87. Germany's BSI and France's ANSSI accept it together with ECDSA, or
+SLH-DSA on its own. A signature that joins two algorithms into one counts only where a rule names that
+pair. You can [check a single signature](/docs/verification#check-one-signature-yourself) with your
+own tools.
+
+Attested TLS uses ML-DSA-87 alone, because a TLS certificate has one signature. The gateway makes a
+new key for each connection, so a forger would have to break it during the handshake.
 
 The entry of a key manifest, an evidence revision or a boot record in the public Rekor log has one
 more signature, by a separate [submission key](/docs/verification#rekor-entries). That key uses
 ECDSA P-256, as nearly every entry of the log does. It approves nothing: the SDK accepts a document
-only with its composite signature.
+only with all of its own signatures.
 
 The signatures of AMD's hardware reports, of build proofs and of the Rekor log itself are
 classical, and not ours to change. The security model explains
@@ -116,4 +145,6 @@ two decades of public analysis.
 | Classic McEliece                                  | Each gateway boot would publish a key of about one megabyte.                                                           |
 | HQC                                               | Its standard is not final, and attacks have broken implementations of it. We will look again when audited code exists. |
 | FrodoKEM in every change of keys                  | Its messages would add 43 KB to each request and each reply.                                                           |
+| One signature that joins two algorithms           | It counts only under rules that name that pair, and its standard forbids checking one of the two alone.                |
+| SLH-DSA on receipts and new sessions              | It would add 30 KB and about half a second to each one.                                                                |
 | A new key exchange for every request              | Requests that run side by side share one, and the next request after a reply starts another.                           |
