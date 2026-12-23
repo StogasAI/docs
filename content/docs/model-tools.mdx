@@ -56,6 +56,10 @@ that does not enforce it, check the tool call error rate in [Analytics](/docs/an
 The response has `finish_reason: "tool_calls"` and the calls in `message.tool_calls`. Run each call
 in your application.
 
+A model does not always write valid JSON in `arguments`. Answer such a call with the error, as you
+answer any call that fails. Where a provider takes only a JSON object, the gateway sends the text
+inside one, under the key `INVALID_JSON`.
+
 </Step>
 <Step>
 
@@ -86,7 +90,9 @@ Send the conversation again, with the model's call and your result after it:
 
 On Responses, the call is a `function_call` output item, and you send the result as a
 `function_call_output` input item with the same `call_id`. Its `output` is a string, or a list of
-text, image and file parts ([Files in tool results](/docs/input-files#files-in-tool-results)).
+text, image, file, audio and video parts
+([Files in tool results](/docs/input-files#files-in-tool-results)). Other items can stand between a
+call and its output.
 
 Request records link each call to the request that sends its result by the
 [call ID](/docs/request-records#tool-calls), so analytics shows how long your app took.
@@ -104,6 +110,33 @@ them.
 On Responses, an `additional_tools` input item can also declare tools, as Codex does for some
 models. Its `tools` count as tools of the request on every provider, and a later declaration of a
 tool replaces the earlier one.
+
+### Allow some of the declared tools
+
+```json tab="Chat Completions"
+{
+	"tool_choice": {
+		"type": "allowed_tools",
+		"allowed_tools": {
+			"mode": "auto",
+			"tools": [{ "type": "function", "function": { "name": "get_weather" } }]
+		}
+	}
+}
+```
+
+```json tab="Responses"
+{
+	"tool_choice": {
+		"type": "allowed_tools",
+		"mode": "auto",
+		"tools": [{ "type": "function", "name": "get_weather" }]
+	}
+}
+```
+
+An `allowed_tools` choice lets the model call only the tools that it lists, on every
+model[^allowed-tools]. With the mode `required`, the model must call one of them.
 
 ## Take free-form input
 
@@ -640,6 +673,10 @@ These tools return `400` before the gateway calls a provider:
     [Anthropic's bash and text editor](/docs/providers/anthropic#bash-and-text-editor).
 
 [^computer]: Except [OpenAI's `computer` tool](/docs/providers/openai#computer-use).
+
+[^allowed-tools]:
+    [OpenAI's models](/docs/providers/openai#tools) still read every declared tool, so a new list keeps
+    their [cached prompt](/docs/prompt-caching). Other models get only the listed tools.
 
 [^forced]:
     Some Claude models and some

@@ -2906,7 +2906,7 @@
 							"string",
 							"object"
 						],
-						"description": "`auto`, `none`, `required`, or one named function or custom tool."
+						"description": "`auto`, `none`, `required`, one named function or custom tool, or [`allowed_tools`](/docs/model-tools#allow-some-of-the-declared-tools)."
 					},
 					"tools": {
 						"type": "array",
@@ -3093,7 +3093,7 @@
 			"ChatMessage": {
 				"type": "object",
 				"additionalProperties": false,
-				"description": "A message. Images, files and audio go only in user messages.",
+				"description": "A message. Images, files, audio and videos go in user messages and in tool results.",
 				"required": [
 					"role"
 				],
@@ -3343,7 +3343,7 @@
 							},
 							"arguments": {
 								"type": "string",
-								"description": "A string that encodes a JSON object."
+								"description": "The arguments as the model wrote them. They encode a JSON object, unless the model failed to write one."
 							}
 						}
 					}
@@ -3414,16 +3414,21 @@
 						"properties": {
 							"name": {
 								"type": "string",
-								"pattern": "^[A-Za-z0-9_-]{1,64}$"
+								"pattern": "^[A-Za-z0-9_-]+$",
+								"description": "The provider decides how long a name can be."
 							},
 							"description": {
 								"type": "string"
 							},
 							"parameters": {
-								"type": "object"
+								"type": "object",
+								"description": "The JSON Schema of the arguments. A function without it takes no arguments."
 							},
 							"strict": {
-								"type": "boolean"
+								"type": [
+									"boolean",
+									"null"
+								]
 							}
 						}
 					},
@@ -3455,7 +3460,8 @@
 						"properties": {
 							"name": {
 								"type": "string",
-								"pattern": "^[A-Za-z0-9_-]{1,64}$"
+								"pattern": "^[A-Za-z0-9_-]+$",
+								"description": "The provider decides how long a name can be."
 							},
 							"description": {
 								"type": "string"
@@ -3867,7 +3873,7 @@
 							"string",
 							"object"
 						],
-						"description": "`auto`, `none`, `required`, one named tool, or `allowed_tools`. Not every provider accepts every choice; see [Providers](/docs/providers)."
+						"description": "`auto`, `none`, `required`, one named tool, or [`allowed_tools`](/docs/model-tools#allow-some-of-the-declared-tools). Not every provider accepts every choice; see [Providers](/docs/providers)."
 					},
 					"tools": {
 						"type": "array",
@@ -4391,7 +4397,7 @@
 						"type": "string"
 					},
 					"arguments": {
-						"description": "Function arguments encoded as a JSON object string, or the arguments of a `tool_search_call` as an object.",
+						"description": "The arguments as the model wrote them. Those of a function encode a JSON object, unless the model failed to write one. Those of a `tool_search_call` are an object.",
 						"oneOf": [
 							{
 								"type": "string"
@@ -4612,7 +4618,8 @@
 						"$ref": "#/components/schemas/ResponsesRequestMessageContent"
 					},
 					"call_id": {
-						"type": "string"
+						"type": "string",
+						"description": "The ID of a call, and in an output the call that it answers. A `function_call_output` that no call asked for names a tool in `name` instead."
 					},
 					"execution": {
 						"type": "string",
@@ -4628,14 +4635,14 @@
 					},
 					"name": {
 						"type": "string",
-						"description": "The tool of a call. A function or custom tool's name has 1 to 64 letters, digits, underscores or hyphens."
+						"description": "The tool of a call, or of a `function_call_output` that no call asked for. A function or custom tool's name has only letters, digits, underscores and hyphens."
 					},
 					"namespace": {
 						"type": "string",
-						"description": "The namespace of a called function, as the reply names it."
+						"description": "The namespace of the function in `name`, as the reply names it."
 					},
 					"arguments": {
-						"description": "Function arguments encoded as a JSON object string, or the arguments of a `tool_search_call` as an object.",
+						"description": "The arguments of an earlier call, as the reply returned them. Those of a function encode a JSON object, unless the model failed to write one. Those of a `tool_search_call` are an object.",
 						"oneOf": [
 							{
 								"type": "string"
@@ -4649,10 +4656,33 @@
 						"type": "string"
 					},
 					"output": {
-						"description": "A tool output: text, the output of each command of a `shell_call_output`, or the screenshot of a `computer_call_output`.",
+						"description": "A tool output: text, a list of [text, image, file, audio and video blocks](/docs/input-files#files-in-tool-results), the output of each command of a `shell_call_output`, or the screenshot of a `computer_call_output`.",
 						"oneOf": [
 							{
 								"type": "string"
+							},
+							{
+								"type": "array",
+								"minItems": 1,
+								"items": {
+									"oneOf": [
+										{
+											"$ref": "#/components/schemas/ResponsesRequestTextBlock"
+										},
+										{
+											"$ref": "#/components/schemas/ResponsesInputImageBlock"
+										},
+										{
+											"$ref": "#/components/schemas/ResponsesInputFileBlock"
+										},
+										{
+											"$ref": "#/components/schemas/ResponsesInputAudioBlock"
+										},
+										{
+											"$ref": "#/components/schemas/ResponsesInputVideoBlock"
+										}
+									]
+								}
 							},
 							{
 								"type": "array",
@@ -5163,6 +5193,12 @@
 					},
 					{
 						"$ref": "#/components/schemas/ResponsesInputFileBlock"
+					},
+					{
+						"$ref": "#/components/schemas/ResponsesInputAudioBlock"
+					},
+					{
+						"$ref": "#/components/schemas/ResponsesInputVideoBlock"
 					},
 					{
 						"$ref": "#/components/schemas/ResponsesCompactionBlock"
@@ -6139,6 +6175,9 @@
 					},
 					{
 						"$ref": "#/components/schemas/ChatAudioBlock"
+					},
+					{
+						"$ref": "#/components/schemas/ChatVideoBlock"
 					}
 				]
 			},
@@ -6286,6 +6325,42 @@
 					}
 				},
 				"description": "Audio input, on deployments that accept audio. Chat Completions only."
+			},
+			"ChatVideoBlock": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A video, on deployments that accept videos. A `file` block takes one too.",
+				"required": [
+					"type",
+					"video_url"
+				],
+				"properties": {
+					"type": {
+						"const": "video_url"
+					},
+					"video_url": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": [
+							"url"
+						],
+						"properties": {
+							"url": {
+								"type": "string",
+								"minLength": 1,
+								"description": "An HTTPS URL that the provider downloads, or a base64 data URL."
+							}
+						}
+					},
+					"prompt_cache_breakpoint": {
+						"$ref": "#/components/schemas/PromptCacheBreakpoint",
+						"description": "Marks the end of a cached prefix when `prompt_cache_options` is explicit."
+					},
+					"cache_control": {
+						"$ref": "#/components/schemas/AnthropicCacheControl",
+						"description": "Anthropic prompt caching for this block. See [Prompt caching](/docs/prompt-caching)."
+					}
+				}
 			},
 			"ResponsesRequestTextBlock": {
 				"type": "object",
@@ -6562,6 +6637,10 @@
 						"type": "string",
 						"minLength": 1
 					},
+					"prompt_cache_breakpoint": {
+						"$ref": "#/components/schemas/PromptCacheBreakpoint",
+						"description": "Marks the end of a cached prefix when `prompt_cache_options` is explicit."
+					},
 					"cache_control": {
 						"$ref": "#/components/schemas/AnthropicCacheControl",
 						"description": "Anthropic prompt caching for this block. See [Prompt caching](/docs/prompt-caching)."
@@ -6609,8 +6688,17 @@
 						"minLength": 1,
 						"description": "The MIME type, such as `text/plain`."
 					},
+					"detail": {
+						"type": "string",
+						"minLength": 1,
+						"description": "How finely the model sees the pages of a document. A deployment without the setting runs the request without it."
+					},
 					"type": {
 						"const": "input_file"
+					},
+					"prompt_cache_breakpoint": {
+						"$ref": "#/components/schemas/PromptCacheBreakpoint",
+						"description": "Marks the end of a cached prefix when `prompt_cache_options` is explicit."
 					},
 					"cache_control": {
 						"$ref": "#/components/schemas/AnthropicCacheControl",
@@ -6637,6 +6725,92 @@
 				"required": [
 					"type"
 				]
+			},
+			"ResponsesInputAudioBlock": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "Audio, on deployments that accept audio.",
+				"required": [
+					"type"
+				],
+				"properties": {
+					"type": {
+						"const": "input_audio"
+					},
+					"audio_url": {
+						"type": "string",
+						"minLength": 1,
+						"description": "The audio as a base64 data URL, such as `data:audio/mpeg;base64,...`."
+					},
+					"file_id": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Audio uploaded to your provider account. Requires [BYOK](/docs/byok)."
+					},
+					"format": {
+						"type": "object",
+						"additionalProperties": false,
+						"description": "What raw PCM samples are. Other audio needs none.",
+						"required": [
+							"type"
+						],
+						"properties": {
+							"type": {
+								"type": "string",
+								"minLength": 1,
+								"description": "The MIME type, such as `audio/pcm`."
+							},
+							"sample_rate": {
+								"type": "integer",
+								"minimum": 1,
+								"description": "Samples per second."
+							}
+						}
+					},
+					"prompt_cache_breakpoint": {
+						"$ref": "#/components/schemas/PromptCacheBreakpoint",
+						"description": "Marks the end of a cached prefix when `prompt_cache_options` is explicit."
+					}
+				},
+				"oneOf": [
+					{
+						"required": [
+							"audio_url"
+						]
+					},
+					{
+						"required": [
+							"file_id"
+						]
+					}
+				]
+			},
+			"ResponsesInputVideoBlock": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A video, on deployments that accept videos. An `input_file` block takes one too.",
+				"required": [
+					"type",
+					"video_url"
+				],
+				"properties": {
+					"type": {
+						"const": "input_video"
+					},
+					"video_url": {
+						"type": "string",
+						"minLength": 1,
+						"description": "An HTTPS URL that the provider downloads, or a base64 data URL."
+					},
+					"prompt_cache_breakpoint": {
+						"$ref": "#/components/schemas/PromptCacheBreakpoint",
+						"description": "Marks the end of a cached prefix when `prompt_cache_options` is explicit."
+					},
+					"cache_control": {
+						"$ref": "#/components/schemas/AnthropicCacheControl",
+						"description": "Anthropic prompt caching for this block. See [Prompt caching](/docs/prompt-caching)."
+					}
+				}
 			},
 			"RequestPolicy": {
 				"type": "object",

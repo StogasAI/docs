@@ -1,11 +1,11 @@
 ---
 title: Images and files
-description: Send images and documents to models that accept them, inline, by URL or by file ID.
+description: Send images, documents, audio and videos to models that accept them, inline, by URL or by file ID.
 icon: Paperclip
 ---
 
-Add images and documents to a user message or a [tool result](#files-in-tool-results) as content
-blocks. The gateway sends the request only to
+Add images, documents, audio and videos to a user message or a [tool result](#files-in-tool-results)
+as content blocks. The gateway sends the request only to
 [candidates that can read every attachment](#when-no-candidate-reads-a-file). The provider checks
 the file itself.
 
@@ -14,6 +14,7 @@ the file itself.
 | Image    | `image_url`      | `input_image` |
 | Document | `file`           | `input_file`  |
 | Audio    | `input_audio`    | `input_audio` |
+| Video    | `video_url`      | `input_video` |
 
 ## Send an image
 
@@ -167,6 +168,44 @@ On Responses, raw PCM also needs `format` with its `type` and `sample_rate`. The
 audio as input tokens by its length, and the [hold](/docs/usage#input-estimates) counts each second
 that the audio plays.
 
+## Send a video
+
+```json tab="Chat Completions"
+{
+	"model": "gemini-3.8-flash",
+	"messages": [
+		{
+			"role": "user",
+			"content": [
+				{ "type": "video_url", "video_url": { "url": "https://example.com/demo.mp4" } },
+				{ "type": "text", "text": "List the steps that this video shows." }
+			]
+		}
+	]
+}
+```
+
+```json tab="Responses"
+{
+	"model": "gemini-3.8-flash",
+	"input": [
+		{
+			"role": "user",
+			"content": [
+				{ "type": "input_video", "video_url": "https://example.com/demo.mp4" },
+				{ "type": "input_text", "text": "List the steps that this video shows." }
+			]
+		}
+	]
+}
+```
+
+Videos reach only deployments that list `video` in `inputModalities`. The URL is an HTTP(S) URL or a
+base64 data URL, such as `data:video/mp4;base64,...`.
+
+The `file` and `input_file` blocks of a [document](#send-a-document) take a video too, for example by
+`file_id`.
+
 ## Files in tool results
 
 ```jsonc tab="Responses"
@@ -200,24 +239,26 @@ that the audio plays.
 }
 ```
 
-A tool result takes images and documents, with the sources, formats, policies and
-[limits](#limits) of a user message. It takes no audio. Only deployments with the
-`toolResultImages` capability read its images, and only those with `toolResultDocuments` read its
-documents. The request [leaves the others out](#when-no-candidate-reads-a-file). A text file,
-Office file or PDF that a policy [extracts](/docs/text-extraction) is text, so every deployment
-reads it.
+A tool result takes images, documents, audio and videos, with the sources, formats, policies and
+[limits](#limits) of a user message. Only deployments with the `toolResultImages` capability read its
+images, and only those with `toolResultDocuments` read the rest. The request
+[leaves the others out](#when-no-candidate-reads-a-file).
+
+A text file, Office file or PDF that a policy [extracts](/docs/text-extraction) is text, so every
+deployment reads it.
 
 ## Supported formats
 
 Each catalog deployment lists the document types that it reads as `documentFormats`, and its
 input types as `inputModalities`. Search the [catalog](https://stogas.ai/catalog) to find them:
 
-| Search                                             | Finds                                           |
-| -------------------------------------------------- | ----------------------------------------------- |
-| `deployment.inputModalities:image`                 | Deployments that read images                    |
-| `deployment.documentFormats.extensions:.pdf`       | Deployments that read PDFs                      |
-| `deployment.capabilities.toolResultImages:true`    | Deployments that read images in tool results    |
-| `deployment.capabilities.toolResultDocuments:true` | Deployments that read documents in tool results |
+| Search                                             | Finds                                             |
+| -------------------------------------------------- | ------------------------------------------------- |
+| `deployment.inputModalities:image`                 | Deployments that read images                      |
+| `deployment.inputModalities:video`                 | Deployments that read videos                      |
+| `deployment.documentFormats.extensions:.pdf`       | Deployments that read PDFs                        |
+| `deployment.capabilities.toolResultImages:true`    | Deployments that read images in tool results      |
+| `deployment.capabilities.toolResultDocuments:true` | Deployments that read other files in tool results |
 
 The provider can convert a document before the model reads it, so a model that reads only text can
 still accept a PDF. The [provider pages](/docs/providers) list each provider's file rules.
@@ -247,20 +288,21 @@ office documents away from a model:
   attachment.
 
 The gateway reads the type from the data URL or `file_type`, and checks it against the start of the
-content. A `filename` never sets the type.
+content. When neither names a type, the extension of `filename` does.
 
 - A type whose files start with a fixed signature, such as PNG, JPEG, HEIC, PDF, MP3 or a Word
   document, must show it, so other data cannot pass a list by declaring that type.
 - Text formats have no signature, so a client can send any text file as `text/plain`, and a list
   cannot tell one text format from another.
 
-| Attachment                                                                        | Type the lists check                                                                       |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Inline data                                                                       | The declared type. With no type or `application/octet-stream`, the type the content shows. |
-| Inline data whose content is another type, such as a PDF declared as `text/plain` | None. The request fails.                                                                   |
-| `input_audio` on Chat Completions                                                 | `audio/mpeg` for `mp3`, otherwise `audio/` and the `format`                                |
-| An image URL or file ID                                                           | Only `image/*`, because the gateway never downloads it[^fetched]                           |
-| A document URL or file ID                                                         | None                                                                                       |
+| Attachment                                                                        | Type the lists check                                                                   |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Inline data                                                                       | The declared type                                                                      |
+| Inline data with no type or `application/octet-stream`                            | The type of the `filename`. When its extension names none, the type the content shows. |
+| Inline data whose content is another type, such as a PDF declared as `text/plain` | None. The request fails.                                                               |
+| `input_audio` on Chat Completions                                                 | `audio/mpeg` for `mp3`, otherwise `audio/` and the `format`                            |
+| An image URL or file ID                                                           | Only `image/*`, because the gateway never downloads it[^fetched]                       |
+| The URL or file ID of a document or a video                                       | None                                                                                   |
 
 An attachment whose type the lists cannot check is refused, so a list that names `image/png`
 refuses an image URL. Send such a file inline with its media type.
