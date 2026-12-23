@@ -181,10 +181,13 @@ the claims in its [OpenID Connect reference](https://docs.github.com/en/actions/
 ```yaml
 deploy:
   id_tokens:
-    PLATFORM_TOKEN:
+    STOGAS_IDENTITY_TOKEN:
       aud: stogas
+  script:
+    - stogas token --api-key-id <key-id>
 ```
 
+The SDKs and the CLI take the token from `STOGAS_IDENTITY_TOKEN`, so they need only the key's ID.
 The issuer is `https://gitlab.com`, or your instance's address. Leave the subject empty, and match
 the `project_id` claim with the `ref` or `environment` claim. GitLab lists the claims in its
 [ID token reference](https://docs.gitlab.com/ci/secrets/id_token_authentication/).
@@ -241,3 +244,46 @@ PLATFORM_TOKEN=$(curl -sS -H "Metadata: true" \
 
 The issuer is `https://login.microsoftonline.com/<tenant-id>/v2.0`, the audience is the
 application's client ID, and the subject is the managed identity's object ID.
+
+### Cloudflare Workers
+
+```toml title="wrangler.toml"
+[[oidc_tokens]]
+binding = "STOGAS_IDENTITY"
+audience = "stogas"
+```
+
+```ts
+import { env } from 'cloudflare:workers';
+import { StogasTransport } from 'stogas/worker';
+
+const workloadIdentity = {
+	apiKeyId: '<key-id>',
+	identityToken: () => env.STOGAS_IDENTITY.getToken()
+};
+
+export default {
+	async fetch() {
+		const transport = await StogasTransport.create({ workloadIdentity });
+		// …
+	}
+};
+```
+
+Define `workloadIdentity` outside the handler. Transports that you create with the same object share
+its access token, so your Worker doesn't exchange a token for every event.
+
+The issuer is `https://oidc.cloudflare.com/accounts/<account-id>` and the subject is
+`worker:<worker-id>`, which `wrangler deploy` prints. Cloudflare explains the binding in its
+[OIDC token guide](https://developers.cloudflare.com/workers/configuration/federated-credentials/oidc-tokens/).
+
+### Web pages
+
+A page can use a key without a server of yours when its users sign in with your identity provider.
+Return the ID token of that sign-in from
+[`identityToken`](/docs/javascript#use-an-api-key-without-its-secret).
+
+The issuer is your identity provider's, and the audience is your application's client ID. Match a
+claim that all of your users share, such as `tid` for a Microsoft Entra tenant or `hd` for a Google
+Workspace domain. Each user can also use the access token outside the page, so give the key a
+[policy](/docs/policies) that suits all of them.

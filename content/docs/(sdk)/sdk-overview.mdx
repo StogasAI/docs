@@ -177,13 +177,18 @@ key that your client sends, and renews it before it expires.
 | `identity_token_file` |          | The file with the platform's token, read again for every exchange       |
 | `audience`            | `stogas` | The audience of the token that the transport requests in GitHub Actions |
 
-In a GitHub Actions job with the `id-token: write` permission, leave the file out, and the
-transport requests the job's token itself.
+Without a file, the transport takes the token from the environment variable
+`STOGAS_IDENTITY_TOKEN`, which [GitLab CI](/docs/workload-identity#gitlab-ci) can set. In a GitHub
+Actions job with the `id-token: write` permission, it requests the job's token itself.
 
 - A renewal starts 2 minutes before the access token expires and delays no request. If it fails,
   the transport keeps the token until 30 seconds before it expires.
 - After a failed exchange, the next one waits 2 seconds, then twice as long after each failure, up
-  to 1 minute. Requests without a usable token fail with the `credential` error in that time.
+  to 1 minute. Requests without a usable token fail in that time, with the `credential` error from
+  the local URL.
+- When the gateway refuses an access token with `401`, for example after its workload identity
+  changed, the transport gets another one and sends the request once more. The refused request ran
+  nothing.
 
 ## Retries
 
