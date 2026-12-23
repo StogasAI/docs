@@ -1,6 +1,6 @@
 ---
 title: Billing
-description: Fees, prepaid limits, payment methods, saved cards, automatic reload, invoiced billing, billing details, transactions, documents, billing emails and refunds.
+description: Fees, limits, payment methods, card disputes, automatic reload, invoiced billing, receipts and refunds.
 icon: Wallet
 ---
 
@@ -15,12 +15,14 @@ it.
 
 ## Fees
 
-| Charge                           | Fee                                                                                                                                                  |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Adding credit by card            | 6% of the credit plus $0.31                                                                                                                          |
-| Adding credit another way        | Our platform fee of 3% of the credit and the Stripe or CCPayment fee, with any network and conversion fees. See [Payment methods](#payment-methods). |
-| Requests with managed providers  | The catalog rates                                                                                                                                    |
-| Requests with [BYOK](/docs/byok) | 3% of the usage at catalog rates. Your provider bills you for the usage.                                                                             |
+| Charge                           | Fee                                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Adding credit by card            | 6% of the credit plus $0.31                                                                      |
+| Adding credit by ACH transfer    | Our platform fee of 3% of the credit, and Stripe's fee of 0.5% of the transfer, at most $5.00    |
+| Adding credit by wire            | The fees of an ACH transfer, and $15.00 more                                                     |
+| Adding credit with a coin        | Our platform fee of 3% of the credit, and the network, conversion and processor fees of the coin |
+| Requests with managed providers  | The catalog rates                                                                                |
+| Requests with [BYOK](/docs/byok) | 3% of the usage at catalog rates. Your provider bills you for the usage.                         |
 
 ## Prepaid limits
 
@@ -29,11 +31,9 @@ it.
 | Organization top-up limit | $2,000 in a balance, together with what it spent in the last 24 hours            |
 | Personal top-up limit     | $10,000 added by one member's payments in any 24 hours, across all organizations |
 
-- Credit above a limit belongs to the organization and is pending until the limits allow it. You
-  cannot spend it before then.
+- Credit above a limit belongs to the organization and is pending until the limits allow it.
 - Credit that pays what the organization owes counts toward neither limit, so you can always pay
   an invoice or a balance below zero. Credit beyond what it owes counts.
-- Credit in review still counts toward the organization top-up limit.
 - To spend more than $2,000 in 24 hours, ask for [invoiced billing](#invoiced-billing).
 
 ## Payment methods
@@ -41,15 +41,15 @@ it.
 We receive Bitcoin and Monero directly, other coins through [CCPayment](https://ccpayment.com), and
 cards and bank transfers through [Stripe](https://stripe.com).
 
-- A coin payment is not credited when its fees and the sales tax on them use all of it.
-- Each member has their own Bitcoin and Monero deposit addresses, which they can use again.
+- You have your own deposit address for each network, and your own bank account number, in each
+  organization. They don't expire, and you can pay any amount to them at any time.
+- Ethereum, Base and our other EVM networks share one deposit address.
 - We credit a coin payment at the first price from its arrival that two of our price sources agree
-  on within 3%, so a payment waits while they disagree.
-- CCPayment has no payment deadline, and credits a late payment or a different amount. A payment
-  on the wrong network or without its memo may be lost, and CCPayment may not credit a payment
-  below the coin's minimum.
-- A payment's sales tax and receipt use the billing details saved when we credit it. The
-  receipt's PDF attaches a JSON record with the exact amounts and exchange rates.
+  on within 3%.
+- The bank account takes ACH transfers and domestic wires in US dollars. A transfer needs no
+  reference.
+- If your bank reverses an ACH transfer after its credit, we remove that credit, which can leave
+  the balance below zero, and restrict the organization.
 
 ### From a program
 
@@ -61,46 +61,39 @@ curl -X POST https://app.stogas.ai/api/$ORG/funding/wallet/BTC/address \
   -d '{"desiredCreditUsd": "25"}'
 ```
 
-A program can add credit with a coin through the
-[Dashboard API](/docs/reference/dashboard), with an access token that can write to **Balance**.
+A program can add credit through the [Dashboard API](/docs/reference/dashboard), with an access
+token that can write to **Balance**.
 
 1. Get a deposit address for
    [Bitcoin or Monero](/docs/reference/dashboard/balance/getWalletAddress) or for
    [another coin](/docs/reference/dashboard/balance/getCcpaymentAddress). The response estimates
    what to send for the credit that you want.
-2. Send the payment from your wallet. You can pay the same address again without a new request.
+2. Send the payment from your wallet.
 3. Read the [payments](/docs/reference/dashboard/balance/listPayments) until the `state` of the
    payment is `credited`.
 
-In a shell, [`stogas topup`](/docs/cli#add-credit) does steps 1 and 3. A card payment needs a
-person on Stripe's payment page. To compare what each payment method costs for an amount,
-[price the top-up](/docs/reference/dashboard/balance/getFundingQuote) first.
+A person saves a card on Stripe's page. After that, a program can
+[pay with it](/docs/reference/dashboard/balance/payWithSavedCard) or
+[turn on automatic reload](/docs/reference/dashboard/balance/setAutomaticReload). To compare what
+the payment methods cost for an amount,
+[price the top-up](/docs/reference/dashboard/balance/getFundingQuote).
+
+In a shell, [`stogas topup`](/docs/cli#add-credit) and
+[`stogas cards`](/docs/cli#saved-cards-and-automatic-reload) do the same.
 
 ### Cards
 
-| Credit  | Fees  | Total before sales tax |
-| ------- | ----- | ---------------------- |
-| $1.00   | $0.37 | $1.37                  |
-| $10.00  | $0.91 | $10.91                 |
-| $100.00 | $6.31 | $106.31                |
+| Limit                                                                                      | Counts for                                                                                |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| $2,000 of credit in 24 hours                                                               | One card, across all accounts. Credit that pays what the organization owes doesn't count. |
+| $500 of credit in 30 days without 3D Secure, plus what the card paid more than 30 days ago | One card, across all accounts. Every automatic reload counts.                             |
+| 10 refused tries in 24 hours                                                               | One account. Each card that you try on Stripe's page counts.                              |
+| 10 declines in 24 hours or 15 in 30 days, since the last approved payment                  | One saved card, across all organizations                                                  |
+| 10 open payment pages                                                                      | One account                                                                               |
+| 100 new payments in 24 hours, or 1,000 over Tor                                            | One IP address or IPv6 /48, for accounts that no card has paid for                        |
 
-- Adding credit by card, Apple Pay or Google Pay costs 6% of the credit plus $0.31. The minimum
-  card payment is $0.50.
-- A payment on Stripe's page runs 3D Secure when the card's bank supports it. A saved card pays
-  without it unless its bank asks.
-- A card payment can add only the credit that the [prepaid limits](#prepaid-limits) allow, less
-  credit that is pending and credit that other card payments will add. One card can add at most
-  $10,000 of credit in any 24 hours across all accounts.
-- We take or cancel each payment as soon as your bank approves it. We cancel it, and your card
-  isn't charged, if the organization is deleted or restricted, if our fraud checks decline it, if
-  other payments use the room under the limits first, or if the sales tax changes after you see
-  the price.
-- The payment page closes after 31 minutes. An account can have 10 pages open at once, with those
-  that save a card.
-- After 10 tries of an account's cards are refused in 24 hours, it can't pay by card until one of
-  those refusals is 24 hours old. Each card that you try on Stripe's page counts.
-- Accounts that no card has paid for yet can start 100 card payments in any 24 hours from one IP
-  address or IPv6 /48, and 1,000 over Tor.
+An organization can save up to 5 cards. They belong to the organization, so every member who can
+manage billing can pay with them. Removing a card also deletes it at Stripe.
 
 ### Card disputes
 
@@ -111,8 +104,6 @@ When a cardholder disputes a payment with their bank:
   decides for the cardholder.
 - The card can't pay again in any organization, like a card that its bank reports as used in fraud,
   and [automatic reload](#automatic-reload) pauses.
-- The [billing email](#billing-emails) gets a notice. If the dispute is a mistake, ask the bank to
-  withdraw it, and reply with the bank's confirmation.
 
 Two cases also restrict organizations. A restriction denies API requests and keeps payments pending
 until we lift it.
@@ -122,117 +113,20 @@ until we lift it.
 | The cardholder or the bank says that the cardholder did not make the payment | Every one that the card paid, except one that it paid at least 120 days earlier without a claim |
 | A second payment of the organization is disputed within 120 days             | The organization                                                                                |
 
-### Saved cards
-
-An organization can save up to 5 cards. A saved card belongs to the organization, so every member
-who can manage billing can pay with it. [Automatic reload](#automatic-reload) charges only the cards
-that you select for it.
-
-- You save a card on Stripe's page, with a payment or alone. Saving a card that the organization
-  already saved replaces it.
-- When the bank renews a saved card, its new number and expiry date replace the old ones.
-- A card that you paid with through Apple Pay or Google Pay shows that wallet's mark.
-- A card's name can have up to 100 characters. Emails and receipts name a card by its brand and
-  last four digits.
-- Removing a card deletes it at Stripe, after which nothing can charge it.
-- After a card's bank declines a reload, or Stripe cannot charge the card, reloads skip the card
-  for 72 hours. You can still pay with it. An approved payment with the card, saving the card again,
-  or saving the settings of automatic reload ends the 72 hours.
-- After banks decline a card 10 times in 24 hours, or 15 times in 30 days, since its last approved
-  payment, you can't pay with it as a saved card until the first of those declines is 24 hours or
-  30 days old. Declines on Stripe's pages and in every organization that saved the card count, and
-  the Balance page shows when the card can pay again.
-- Automatic reload charges a card whose bank asks you to confirm a reload, or whose reload our
-  fraud checks decline, only after you pay with the card once or save it again.
-- A card that expired, or whose bank says not to try it again, can't pay. Remove it and save
-  another card. A bank that says not to try a card again stops it in every organization that saved
-  it.
-
 ### Automatic reload
 
-| Setting                      | Allowed values                                                   |
-| ---------------------------- | ---------------------------------------------------------------- |
-| Credit that each reload adds | $10 or more, and at least the balance that starts one            |
-| Both amounts together        | At most $2,000, the [organization top-up limit](#prepaid-limits) |
+Automatic reload charges the organization's [saved cards](#cards) for credit each time its balance
+falls below the amount that you set. A prepaid organization can use it once it has added $1 or more
+of credit.
 
-Automatic reload charges the [saved cards](#saved-cards) that you select, in the order that you
-set, for credit each time a prepaid organization's balance falls below the amount that you set. A
-card that you save later joins no reload until you select it. Each reload costs what a
-[card payment](#cards) of that credit costs. Reloads follow spending, so a
-[spending limit](/docs/policies/limits#spending) in the organization's policy also limits what they
-add.
-
-- Automatic reload starts 10 minutes after a member turns it on. While it is on, a higher amount
-  applies 10 minutes after the change, and until then reloads use the lower ones. Lower amounts,
-  other cards and turning it off apply at once. The
-  [saved cards](/docs/reference/dashboard/balance/getSavedCards) name the time in `startsAt`.
-- Each reload charges the first selected card whose bank accepts the charge. When a card's bank declines a
-  reload, the next selected card pays at once. The transactions list shows a failed payment only
-  when no selected card could pay.
+- Reloads follow spending, so a [spending limit](/docs/policies/limits#spending) in the
+  organization's policy also limits what they add.
 - The member or [organization access token](/docs/members#organization-access-tokens) that turned
   automatic reload on, or last changed it, is the payer of its reloads, which count toward the
   payer's [prepaid limits](#prepaid-limits).
-- A member who can manage billing turns automatic reload on, or changes its settings, by agreeing to
-  them on the Balance page. Any such member can turn it off, which keeps the settings.
-- Automatic reload needs a [billing email](#billing-emails), which learns of each change. Turn
-  automatic reload off before you remove the billing email.
-- The billing email gets a notice 30 days before the price of adding credit by card rises, and the
-  [Notices](https://stogas.ai/notices) page states a new published price.
-- A reload waits while the [prepaid limits](#prepaid-limits), or the daily limit of every card, have
-  no room for its credit, and charges as soon as they do. The
-  [saved cards](/docs/reference/dashboard/balance/getSavedCards) name the limit in `problem`.
-- An organization with [invoiced billing](#invoiced-billing) has no automatic reload.
-
-Automatic reload pauses when one of these happens, until a member who can manage billing turns it
-on again.
-
-| Reason                                                                               | What happened                                                                                               |
-| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| No selected card could be charged                                                    | A reload was due and every selected card was declined, expired or removed.                                  |
-| The member or access token that turned automatic reload on no longer manages billing | The payer left the organization, lost the permission, or was an organization access token that was deleted. |
-| A payment was canceled, refunded, disputed or reversed                               | A reload was canceled, or a payment was refunded, disputed or reversed by its bank.                         |
-| Organization restricted                                                              | We restricted the organization's payments.                                                                  |
-| Billing details are incomplete                                                       | The billing details no longer state where the organization is.                                              |
-
-In a shell, [`stogas cards`](/docs/cli#saved-cards-and-automatic-reload) saves, lists and removes
-cards and sets automatic reload, and `stogas topup` pays with a saved card. A program does the same
-through the [Dashboard API](/docs/reference/dashboard/balance/getSavedCards) with an
-[access token](/docs/reference/dashboard#access-tokens) that reads and writes the **Balance**
-section. A request that
-[pays with a saved card](/docs/reference/dashboard/balance/payWithSavedCard) or
-[turns automatic reload on](/docs/reference/dashboard/balance/setAutomaticReload) states your
-agreement to what the card pays, as the button on the Balance page does.
-
-A payment with a saved card names the total that you saw. Read it from the
-[price of a card payment](/docs/reference/dashboard/balance/getCardPrice) and send it as
-`totalUsd`. When the price is another one by then, the answer is `409` with the code
-`CARD_PRICE_CHANGED` and the card is not charged. If no answer reaches you, send the request again
-with the same `idempotencyKey`: it answers with the first payment and never charges twice.
-
-### Bank transfers
-
-| Credit     | Method | Total before sales tax | Stripe fee | Platform fee |
-| ---------- | ------ | ---------------------- | ---------- | ------------ |
-| $100.00    | ACH    | $103.52                | $0.52      | $3.00        |
-| $100.00    | Wire   | $118.59                | $15.59     | $3.00        |
-| $1,000.00  | ACH    | $1,035.00              | $5.00      | $30.00       |
-| $1,000.00  | Wire   | $1,050.00              | $20.00     | $30.00       |
-| $10,000.00 | ACH    | $10,305.00             | $5.00      | $300.00      |
-| $10,000.00 | Wire   | $10,320.00             | $20.00     | $300.00      |
-
-- A transfer pays the Stripe fee of 0.5% of its amount, at most $5.00, and $15.00 more for a
-  wire. Our platform fee is 3% of the credit.
-- Each member has their own account number in each organization, so a transfer needs no reference.
-  The account takes ACH transfers and domestic wires in US dollars.
-- You can send any amount at any time. We don't credit a transfer under $0.50, and Stripe sends it
-  back to the account that sent it 75 days after it arrives.
-- The fees use up a wire from $0.50 to $15.08, so it adds no credit and nothing is returned.
-- A wire is credited when it arrives, usually the same business day.
-- An ACH transfer arrives in 1 to 3 business days. With invoiced billing it is credited when it
-  arrives. Otherwise it is credited 6 business days after it arrives, when your bank can no longer
-  reverse it.
-- If your bank reverses an ACH transfer after its credit, we remove that credit, which can leave
-  the balance below zero, and we restrict the organization, as for a disputed card payment.
+- Automatic reload pauses, until a member turns it on again, when no selected card can be charged,
+  when a payment is refunded or disputed, and when its payer no longer manages billing. The
+  [billing email](#billing-emails) gets a notice.
 
 ## Invoiced billing
 
@@ -241,57 +135,24 @@ toward neither [prepaid limit](#prepaid-limits), but paying ahead does. To set o
 [billing@stogas.ai](mailto:billing@stogas.ai).
 
 - Requests can spend until the balance reaches minus the agreed credit limit.
-- On the 1st of each month, we invoice the previous month's usage. Months follow UTC, and a
-  request counts in the month in which it ended.
-- An invoice is due after the payment terms in your agreement, such as 30 days after we issue it.
+- On the 1st of each month, we invoice the previous month's usage, due after the agreed payment
+  terms. Months follow UTC, and a request counts in the month in which it ended.
 - You can pay invoices with any payment method, and the usual [fees](#fees) apply. A payment pays
   the oldest unpaid invoice first.
-- An invoice also bills prepaid usage that the balance still owes, such as a balance below zero
-  when the agreement starts, as Prepaid balance owed.
-- When the agreement starts, the sales tax that unspent prepaid credit paid returns as credit of
-  the payment that paid it, and it enters the balance as the [prepaid limits](#prepaid-limits)
-  allow.
+- When the agreement starts, the prepaid credit that you have left pays for usage first. It paid its
+  sales tax when you bought it, so invoices tax only the usage beyond it. The first invoice also
+  bills a balance below zero.
 - When the agreement ends, the organization returns to prepaid billing, and we issue the last
-  invoice at once, for all usage up to that moment. Its invoices stay due, and new requests fail
-  while its balance is below zero. Prepaid credit never pays an invoice, so each later payment pays
-  the invoices before it adds credit.
+  invoice at once, for all usage up to that moment. What is left of credit that you paid ahead
+  becomes prepaid credit, less its sales tax. Unpaid invoices stay due, new requests fail while the
+  balance is below zero, and each later payment pays the invoices before it adds credit.
 - If an invoice stays overdue, we can end the agreement.
-- Until the agreement ends and you pay every invoice, you cannot delete the organization, and its
-  last member cannot leave it or delete their account. Leaving fails with
-  `409 ORG_INVOICED_BILLING`.
 
 ## Billing details
 
-| To do this                               | The organization needs                |
-| ---------------------------------------- | ------------------------------------- |
-| Save a card                              | No billing details                    |
-| Add credit                               | A country and ZIP code                |
-| Use automatic reload or invoiced billing | A country, ZIP code and billing email |
-
-- The ZIP code fills in the state, which decides whether we collect sales tax. A few ZIP codes cross a
-  state line, so check the state there.
-- When an organization without billing details saves a card, the card's country, ZIP code and state
-  become its billing details.
-- The name, street, city and purchase order number are optional, and receipts and invoices show them.
-  Once you save the name and the whole address, Stripe's page fills them in for you.
-
-## Transactions
-
-[Transactions](/docs/reference/dashboard/balance/listTransactions) are every change to your
-organization's credit except spending, which [usage](/docs/usage) covers. Each payment is one
-transaction, and its `state` says what its credit does, such as waiting for a limit, staying out
-of the balance during a review, or going back with a refund. A payment that we refunded in part
-has the state `partly_refunded`. Its `refundedCreditUsd` is the credit that left the balance, and
-its `refundedUsd` is the money that went back, which includes the sales tax that this credit
-paid. Other changes have their own type:
-
-| Type         | When                                                                                            |
-| ------------ | ----------------------------------------------------------------------------------------------- |
-| `tax`        | We collect sales tax on unspent credit when invoiced billing ends, or return it when it starts. |
-| `adjustment` | We correct the balance.                                                                         |
-
-One [export](/docs/reference/dashboard/balance/exportTransactions) holds up to 10,000 transactions
-as CSV or NDJSON. To export more, filter by date, such as one year at a time.
+To add credit, an organization needs the country and ZIP code where it uses our services, which
+decide its sales tax. Automatic reload and invoiced billing also need a billing email. A payment's
+sales tax and receipt use the billing details saved when we credit it.
 
 ## Receipts and invoices
 
@@ -302,31 +163,24 @@ as CSV or NDJSON. To export more, filter by date, such as one year at a time.
 | Receipt of a paid invoice | `STG-IR-7K3F9QXM-0001`  |
 
 The 8 characters in the middle are your organization's own, and each kind of document counts from 1
-without a gap. An issued document never changes. When money of a payment goes back, by a refund, a
-lost card dispute or a bank's reversal, a new receipt replaces the last one. It lists each return of
-money and names the receipt that it replaces.
+without a gap. An issued document never changes. A new receipt replaces the last one when money of a
+payment goes back, by a refund, a lost card dispute or a bank's reversal, or when its credit pays
+sales tax at the end of invoiced billing. It states what changed and names the receipt that it
+replaces. Each PDF attaches a JSON record with the exact amounts and exchange rates.
 
 ## Billing emails
 
 A saved billing email gets:
 
-- Each invoice and receipt with its PDF.
-- A reminder 3 days before an unpaid invoice is due, on payment terms of 7 days or more, and a notice
-  when an invoice becomes overdue.
-- The new receipt when money of a payment goes back, and a notice when a card payment is disputed.
-- The settings of [automatic reload](#automatic-reload) when it changes or pauses, and once a year
-  while it is on.
-- A change of the organization's platform fee. A higher fee applies 30 days after its email.
+- Each receipt and each invoice above $0.00 with its PDF, and a reminder 3 days before an unpaid
+  invoice is due, on payment terms of 7 days or more.
+- A notice when an invoice becomes overdue, a card payment is disputed, or
+  [automatic reload](#automatic-reload) changes or pauses.
+- A notice 30 days before the organization's platform fee or the price of its automatic reload
+  rises.
 
-Reply to any of them to reach us.
-
-- An email about a change of automatic reload goes out once the reload has stayed the same for 10
-  minutes.
-- An organization gets up to 20 receipts and 20 automatic reload emails in 24 hours. Organizations
-  that share a billing email share these numbers. The Balance page has every receipt.
-- Each of our emails ends with a link that stops all emails about the organization to that address.
-  Whoever reads the mailbox can use it without an account. The dashboard then marks the address, and
-  only such a link starts the emails again.
+An address gets up to 20 receipts and 20 automatic reload emails in 24 hours, across all
+organizations that name it. The Balance page has every receipt.
 
 ## Refunds
 
