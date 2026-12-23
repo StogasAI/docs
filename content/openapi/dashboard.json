@@ -1909,7 +1909,7 @@
 					"Activity"
 				],
 				"summary": "Set the Activity stream",
-				"description": "Starts sending new Activity events to the endpoint, or changes the stream. Omit destination to keep the saved URL and headers, which are replaced together. Saving tries a failing endpoint again at once.",
+				"description": "Starts sending new Activity events to the endpoint, or changes the stream. Send the updatedAt that you read with the stream: a stream that someone saved since gets 409 ACTIVITY_STREAM_CHANGED. Omit destination to keep the saved URL and headers, which are replaced together. Saving tries a failing endpoint again at once.",
 				"security": [
 					{
 						"accessToken": [
@@ -1967,10 +1967,23 @@
 											"url"
 										],
 										"additionalProperties": false
+									},
+									"updatedAt": {
+										"anyOf": [
+											{
+												"type": "string",
+												"format": "date-time"
+											},
+											{
+												"type": "null"
+											}
+										],
+										"description": "The updatedAt that you read with the stream, or null to start one."
 									}
 								},
 								"required": [
-									"format"
+									"format",
+									"updatedAt"
 								],
 								"additionalProperties": false
 							}
@@ -2087,7 +2100,7 @@
 					"Activity"
 				],
 				"summary": "Delete the Activity stream",
-				"description": "Stops sending Activity events and deletes the saved URL and headers.",
+				"description": "Stops sending Activity events and deletes the saved URL and headers. Send the updatedAt that you read with the stream: a stream that someone saved since gets 409 ACTIVITY_STREAM_CHANGED.",
 				"security": [
 					{
 						"accessToken": [
@@ -2101,6 +2114,16 @@
 					},
 					{
 						"$ref": "#/components/parameters/orgId"
+					},
+					{
+						"name": "updatedAt",
+						"in": "query",
+						"required": true,
+						"description": "The updatedAt that you read with the stream.",
+						"schema": {
+							"type": "string",
+							"format": "date-time"
+						}
 					}
 				],
 				"responses": {
@@ -12784,7 +12807,7 @@
 					"Single sign-on"
 				],
 				"summary": "Set the identity provider",
-				"description": "Connects an OpenID Connect or SAML provider, or changes the connected one. The provider can sign in as any member whom it links, so a custom access token cannot call it. Another issuer or protocol unlinks every member, disconnects SCIM and deletes the groups, and members keep the roles that the groups gave them as direct assignments. Another issuer, client ID or protocol turns off required single sign-on until a manager signs in through the provider in the dashboard. Omit clientSecret to keep the stored one.",
+				"description": "Connects an OpenID Connect or SAML provider, or changes the connected one. Send the updatedAt that you read with the provider: a connection that someone saved since gets 409 IDENTITY_PROVIDER_CHANGED. The provider can sign in as any member whom it links, so a custom access token cannot call it. Another issuer or protocol unlinks every member, disconnects SCIM and deletes the groups, and members keep the roles that the groups gave them as direct assignments. Another issuer, client ID or protocol turns off required single sign-on until a manager signs in through the provider in the dashboard. Omit clientSecret to keep the stored one.",
 				"security": [
 					{
 						"accessToken": [
@@ -12809,6 +12832,18 @@
 									{
 										"type": "object",
 										"properties": {
+											"updatedAt": {
+												"anyOf": [
+													{
+														"type": "string",
+														"format": "date-time"
+													},
+													{
+														"type": "null"
+													}
+												],
+												"description": "The updatedAt that you read with the provider, or null to connect the first one."
+											},
 											"protocol": {
 												"type": "string",
 												"const": "oidc"
@@ -12829,6 +12864,7 @@
 											}
 										},
 										"required": [
+											"updatedAt",
 											"protocol",
 											"issuer",
 											"clientId"
@@ -12838,6 +12874,18 @@
 									{
 										"type": "object",
 										"properties": {
+											"updatedAt": {
+												"anyOf": [
+													{
+														"type": "string",
+														"format": "date-time"
+													},
+													{
+														"type": "null"
+													}
+												],
+												"description": "The updatedAt that you read with the provider, or null to connect the first one."
+											},
 											"protocol": {
 												"type": "string",
 												"const": "saml"
@@ -12858,6 +12906,7 @@
 											}
 										},
 										"required": [
+											"updatedAt",
 											"protocol",
 											"issuer",
 											"signInUrl",
@@ -13333,7 +13382,7 @@
 					"Single sign-on"
 				],
 				"summary": "Delete the identity provider",
-				"description": "Turns single sign-on off with its rules, deletes the groups and disconnects SCIM. groupRoles decides what happens to the roles that groups gave, as when you disconnect SCIM.",
+				"description": "Turns single sign-on off with its rules, deletes the groups and disconnects SCIM. groupRoles decides what happens to the roles that groups gave, as when you disconnect SCIM. Send the updatedAt that you read with the provider: a connection that someone saved since gets 409 IDENTITY_PROVIDER_CHANGED.",
 				"security": [
 					{
 						"accessToken": [
@@ -13359,6 +13408,16 @@
 								"keep",
 								"remove"
 							]
+						}
+					},
+					{
+						"name": "updatedAt",
+						"in": "query",
+						"required": true,
+						"description": "The updatedAt that you read with the provider.",
+						"schema": {
+							"type": "string",
+							"format": "date-time"
 						}
 					}
 				],
@@ -14343,13 +14402,1009 @@
 			}
 		},
 		"/api/{orgId}/sso/scim": {
-			"put": {
+			"post": {
 				"operationId": "connectScim",
 				"tags": [
 					"Single sign-on"
 				],
-				"summary": "Connect SCIM or replace its secret",
-				"description": "Returns the SCIM secret once. A replaced secret stops working for the identity provider at once.",
+				"summary": "Connect SCIM",
+				"description": "Returns the SCIM secret, which nothing shows again. An organization has one SCIM connection: a second one gets 409 SCIM_CONNECTED.",
+				"security": [
+					{
+						"accessToken": [
+							"write"
+						]
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					}
+				],
+				"responses": {
+					"201": {
+						"description": "Created",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"secret": {
+											"type": "string"
+										},
+										"sso": {
+											"type": "object",
+											"properties": {
+												"redirectUri": {
+													"type": "string",
+													"format": "uri"
+												},
+												"saml": {
+													"type": "object",
+													"properties": {
+														"entityId": {
+															"type": "string",
+															"format": "uri"
+														},
+														"acsUrl": {
+															"type": "string",
+															"format": "uri"
+														},
+														"certificateUrl": {
+															"type": "string",
+															"format": "uri"
+														}
+													},
+													"required": [
+														"entityId",
+														"acsUrl",
+														"certificateUrl"
+													],
+													"additionalProperties": false
+												},
+												"scimBaseUrl": {
+													"type": "string",
+													"format": "uri"
+												},
+												"domains": {
+													"maxItems": 100,
+													"type": "array",
+													"items": {
+														"type": "object",
+														"properties": {
+															"id": {
+																"type": "string",
+																"format": "uuid"
+															},
+															"domain": {
+																"type": "string"
+															},
+															"record": {
+																"type": "object",
+																"properties": {
+																	"name": {
+																		"type": "string"
+																	},
+																	"value": {
+																		"type": "string"
+																	}
+																},
+																"required": [
+																	"name",
+																	"value"
+																],
+																"additionalProperties": false
+															},
+															"verifiedAt": {
+																"anyOf": [
+																	{
+																		"type": "string",
+																		"format": "date-time"
+																	},
+																	{
+																		"type": "null"
+																	}
+																]
+															}
+														},
+														"required": [
+															"id",
+															"domain",
+															"record",
+															"verifiedAt"
+														],
+														"additionalProperties": false
+													}
+												},
+												"domainLimit": {
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 100
+												},
+												"provider": {
+													"anyOf": [
+														{
+															"oneOf": [
+																{
+																	"type": "object",
+																	"properties": {
+																		"requireSso": {
+																			"type": "boolean"
+																		},
+																		"signInMinutes": {
+																			"type": "integer",
+																			"minimum": 15,
+																			"maximum": 43200,
+																			"description": "How many minutes a member's single sign-on lasts in the dashboard."
+																		},
+																		"tokenSignInMinutes": {
+																			"anyOf": [
+																				{
+																					"type": "integer",
+																					"minimum": 60,
+																					"maximum": 527040
+																				},
+																				{
+																					"type": "null"
+																				}
+																			],
+																			"description": "How many minutes a member's access tokens keep working in the organization after their last single sign-on, or `null` for no limit."
+																		},
+																		"autoJoin": {
+																			"type": "boolean"
+																		},
+																		"syncProfiles": {
+																			"type": "boolean"
+																		},
+																		"testedAt": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"format": "date-time"
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"updatedAt": {
+																			"type": "string",
+																			"format": "date-time"
+																		},
+																		"protocol": {
+																			"type": "string",
+																			"const": "oidc"
+																		},
+																		"issuer": {
+																			"type": "string"
+																		},
+																		"clientId": {
+																			"type": "string"
+																		}
+																	},
+																	"required": [
+																		"requireSso",
+																		"signInMinutes",
+																		"tokenSignInMinutes",
+																		"autoJoin",
+																		"syncProfiles",
+																		"testedAt",
+																		"updatedAt",
+																		"protocol",
+																		"issuer",
+																		"clientId"
+																	],
+																	"additionalProperties": false
+																},
+																{
+																	"type": "object",
+																	"properties": {
+																		"requireSso": {
+																			"type": "boolean"
+																		},
+																		"signInMinutes": {
+																			"type": "integer",
+																			"minimum": 15,
+																			"maximum": 43200,
+																			"description": "How many minutes a member's single sign-on lasts in the dashboard."
+																		},
+																		"tokenSignInMinutes": {
+																			"anyOf": [
+																				{
+																					"type": "integer",
+																					"minimum": 60,
+																					"maximum": 527040
+																				},
+																				{
+																					"type": "null"
+																				}
+																			],
+																			"description": "How many minutes a member's access tokens keep working in the organization after their last single sign-on, or `null` for no limit."
+																		},
+																		"autoJoin": {
+																			"type": "boolean"
+																		},
+																		"syncProfiles": {
+																			"type": "boolean"
+																		},
+																		"testedAt": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"format": "date-time"
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"updatedAt": {
+																			"type": "string",
+																			"format": "date-time"
+																		},
+																		"protocol": {
+																			"type": "string",
+																			"const": "saml"
+																		},
+																		"issuer": {
+																			"type": "string"
+																		},
+																		"signInUrl": {
+																			"type": "string"
+																		},
+																		"certificate": {
+																			"type": "string"
+																		}
+																	},
+																	"required": [
+																		"requireSso",
+																		"signInMinutes",
+																		"tokenSignInMinutes",
+																		"autoJoin",
+																		"syncProfiles",
+																		"testedAt",
+																		"updatedAt",
+																		"protocol",
+																		"issuer",
+																		"signInUrl",
+																		"certificate"
+																	],
+																	"additionalProperties": false
+																}
+															]
+														},
+														{
+															"type": "null"
+														}
+													]
+												},
+												"seatsFull": {
+													"type": "boolean"
+												},
+												"scim": {
+													"anyOf": [
+														{
+															"type": "object",
+															"properties": {
+																"createdAt": {
+																	"type": "string",
+																	"format": "date-time"
+																},
+																"rotatedAt": {
+																	"anyOf": [
+																		{
+																			"type": "string",
+																			"format": "date-time"
+																		},
+																		{
+																			"type": "null"
+																		}
+																	]
+																},
+																"usedAt": {
+																	"anyOf": [
+																		{
+																			"type": "string",
+																			"format": "date-time"
+																		},
+																		{
+																			"type": "null"
+																		}
+																	]
+																},
+																"users": {
+																	"type": "integer",
+																	"minimum": 0,
+																	"maximum": 50000
+																},
+																"activeUsers": {
+																	"type": "integer",
+																	"minimum": 0,
+																	"maximum": 50000
+																}
+															},
+															"required": [
+																"createdAt",
+																"rotatedAt",
+																"usedAt",
+																"users",
+																"activeUsers"
+															],
+															"additionalProperties": false
+														},
+														{
+															"type": "null"
+														}
+													]
+												},
+												"groups": {
+													"maxItems": 2000,
+													"type": "array",
+													"items": {
+														"type": "object",
+														"properties": {
+															"id": {
+																"type": "string",
+																"format": "uuid"
+															},
+															"name": {
+																"type": "string"
+															},
+															"source": {
+																"type": "string",
+																"enum": [
+																	"scim",
+																	"sign_in"
+																]
+															},
+															"userCount": {
+																"type": "integer",
+																"minimum": 0,
+																"maximum": 50000
+															},
+															"roleIds": {
+																"maxItems": 30,
+																"type": "array",
+																"items": {
+																	"type": "string",
+																	"format": "uuid"
+																},
+																"uniqueItems": true
+															}
+														},
+														"required": [
+															"id",
+															"name",
+															"source",
+															"userCount",
+															"roleIds"
+														],
+														"additionalProperties": false
+													}
+												},
+												"problems": {
+													"maxItems": 5,
+													"type": "array",
+													"items": {
+														"oneOf": [
+															{
+																"type": "object",
+																"properties": {
+																	"kind": {
+																		"type": "string",
+																		"const": "domain"
+																	}
+																},
+																"required": [
+																	"kind"
+																],
+																"additionalProperties": false
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"kind": {
+																		"type": "string",
+																		"const": "certificate"
+																	},
+																	"expiresAt": {
+																		"type": "string",
+																		"format": "date-time"
+																	}
+																},
+																"required": [
+																	"kind",
+																	"expiresAt"
+																],
+																"additionalProperties": false
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"kind": {
+																		"type": "string",
+																		"const": "groups_omitted"
+																	},
+																	"members": {
+																		"type": "integer",
+																		"minimum": 1,
+																		"maximum": 9007199254740991
+																	}
+																},
+																"required": [
+																	"kind",
+																	"members"
+																],
+																"additionalProperties": false
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"kind": {
+																		"type": "string",
+																		"const": "scim_limit"
+																	},
+																	"limit": {
+																		"type": "string",
+																		"enum": [
+																			"users",
+																			"groups"
+																		]
+																	}
+																},
+																"required": [
+																	"kind",
+																	"limit"
+																],
+																"additionalProperties": false
+															}
+														]
+													}
+												}
+											},
+											"required": [
+												"redirectUri",
+												"saml",
+												"scimBaseUrl",
+												"domains",
+												"domainLimit",
+												"provider",
+												"seatsFull",
+												"scim",
+												"groups",
+												"problems"
+											],
+											"additionalProperties": false
+										}
+									},
+									"required": [
+										"secret",
+										"sso"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			},
+			"delete": {
+				"operationId": "disconnectScim",
+				"tags": [
+					"Single sign-on"
+				],
+				"summary": "Disconnect SCIM",
+				"description": "Members stay. The identity provider no longer chooses who can join or removes the members it deactivates, and the groups that it sent are deleted. With groupRoles=keep, members keep the roles that only those groups gave them as direct assignments. With remove, they lose them. Send the createdAt that you read with the connection: one that someone made since gets 409 SCIM_CHANGED.",
+				"security": [
+					{
+						"accessToken": [
+							"write"
+						]
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					},
+					{
+						"name": "groupRoles",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"default": "keep",
+							"type": "string",
+							"enum": [
+								"keep",
+								"remove"
+							]
+						}
+					},
+					{
+						"name": "createdAt",
+						"in": "query",
+						"required": true,
+						"description": "The createdAt that you read with the connection.",
+						"schema": {
+							"type": "string",
+							"format": "date-time"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"redirectUri": {
+											"type": "string",
+											"format": "uri"
+										},
+										"saml": {
+											"type": "object",
+											"properties": {
+												"entityId": {
+													"type": "string",
+													"format": "uri"
+												},
+												"acsUrl": {
+													"type": "string",
+													"format": "uri"
+												},
+												"certificateUrl": {
+													"type": "string",
+													"format": "uri"
+												}
+											},
+											"required": [
+												"entityId",
+												"acsUrl",
+												"certificateUrl"
+											],
+											"additionalProperties": false
+										},
+										"scimBaseUrl": {
+											"type": "string",
+											"format": "uri"
+										},
+										"domains": {
+											"maxItems": 100,
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "string",
+														"format": "uuid"
+													},
+													"domain": {
+														"type": "string"
+													},
+													"record": {
+														"type": "object",
+														"properties": {
+															"name": {
+																"type": "string"
+															},
+															"value": {
+																"type": "string"
+															}
+														},
+														"required": [
+															"name",
+															"value"
+														],
+														"additionalProperties": false
+													},
+													"verifiedAt": {
+														"anyOf": [
+															{
+																"type": "string",
+																"format": "date-time"
+															},
+															{
+																"type": "null"
+															}
+														]
+													}
+												},
+												"required": [
+													"id",
+													"domain",
+													"record",
+													"verifiedAt"
+												],
+												"additionalProperties": false
+											}
+										},
+										"domainLimit": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 100
+										},
+										"provider": {
+											"anyOf": [
+												{
+													"oneOf": [
+														{
+															"type": "object",
+															"properties": {
+																"requireSso": {
+																	"type": "boolean"
+																},
+																"signInMinutes": {
+																	"type": "integer",
+																	"minimum": 15,
+																	"maximum": 43200,
+																	"description": "How many minutes a member's single sign-on lasts in the dashboard."
+																},
+																"tokenSignInMinutes": {
+																	"anyOf": [
+																		{
+																			"type": "integer",
+																			"minimum": 60,
+																			"maximum": 527040
+																		},
+																		{
+																			"type": "null"
+																		}
+																	],
+																	"description": "How many minutes a member's access tokens keep working in the organization after their last single sign-on, or `null` for no limit."
+																},
+																"autoJoin": {
+																	"type": "boolean"
+																},
+																"syncProfiles": {
+																	"type": "boolean"
+																},
+																"testedAt": {
+																	"anyOf": [
+																		{
+																			"type": "string",
+																			"format": "date-time"
+																		},
+																		{
+																			"type": "null"
+																		}
+																	]
+																},
+																"updatedAt": {
+																	"type": "string",
+																	"format": "date-time"
+																},
+																"protocol": {
+																	"type": "string",
+																	"const": "oidc"
+																},
+																"issuer": {
+																	"type": "string"
+																},
+																"clientId": {
+																	"type": "string"
+																}
+															},
+															"required": [
+																"requireSso",
+																"signInMinutes",
+																"tokenSignInMinutes",
+																"autoJoin",
+																"syncProfiles",
+																"testedAt",
+																"updatedAt",
+																"protocol",
+																"issuer",
+																"clientId"
+															],
+															"additionalProperties": false
+														},
+														{
+															"type": "object",
+															"properties": {
+																"requireSso": {
+																	"type": "boolean"
+																},
+																"signInMinutes": {
+																	"type": "integer",
+																	"minimum": 15,
+																	"maximum": 43200,
+																	"description": "How many minutes a member's single sign-on lasts in the dashboard."
+																},
+																"tokenSignInMinutes": {
+																	"anyOf": [
+																		{
+																			"type": "integer",
+																			"minimum": 60,
+																			"maximum": 527040
+																		},
+																		{
+																			"type": "null"
+																		}
+																	],
+																	"description": "How many minutes a member's access tokens keep working in the organization after their last single sign-on, or `null` for no limit."
+																},
+																"autoJoin": {
+																	"type": "boolean"
+																},
+																"syncProfiles": {
+																	"type": "boolean"
+																},
+																"testedAt": {
+																	"anyOf": [
+																		{
+																			"type": "string",
+																			"format": "date-time"
+																		},
+																		{
+																			"type": "null"
+																		}
+																	]
+																},
+																"updatedAt": {
+																	"type": "string",
+																	"format": "date-time"
+																},
+																"protocol": {
+																	"type": "string",
+																	"const": "saml"
+																},
+																"issuer": {
+																	"type": "string"
+																},
+																"signInUrl": {
+																	"type": "string"
+																},
+																"certificate": {
+																	"type": "string"
+																}
+															},
+															"required": [
+																"requireSso",
+																"signInMinutes",
+																"tokenSignInMinutes",
+																"autoJoin",
+																"syncProfiles",
+																"testedAt",
+																"updatedAt",
+																"protocol",
+																"issuer",
+																"signInUrl",
+																"certificate"
+															],
+															"additionalProperties": false
+														}
+													]
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
+										"seatsFull": {
+											"type": "boolean"
+										},
+										"scim": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"createdAt": {
+															"type": "string",
+															"format": "date-time"
+														},
+														"rotatedAt": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"format": "date-time"
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"usedAt": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"format": "date-time"
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"users": {
+															"type": "integer",
+															"minimum": 0,
+															"maximum": 50000
+														},
+														"activeUsers": {
+															"type": "integer",
+															"minimum": 0,
+															"maximum": 50000
+														}
+													},
+													"required": [
+														"createdAt",
+														"rotatedAt",
+														"usedAt",
+														"users",
+														"activeUsers"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
+										"groups": {
+											"maxItems": 2000,
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "string",
+														"format": "uuid"
+													},
+													"name": {
+														"type": "string"
+													},
+													"source": {
+														"type": "string",
+														"enum": [
+															"scim",
+															"sign_in"
+														]
+													},
+													"userCount": {
+														"type": "integer",
+														"minimum": 0,
+														"maximum": 50000
+													},
+													"roleIds": {
+														"maxItems": 30,
+														"type": "array",
+														"items": {
+															"type": "string",
+															"format": "uuid"
+														},
+														"uniqueItems": true
+													}
+												},
+												"required": [
+													"id",
+													"name",
+													"source",
+													"userCount",
+													"roleIds"
+												],
+												"additionalProperties": false
+											}
+										},
+										"problems": {
+											"maxItems": 5,
+											"type": "array",
+											"items": {
+												"oneOf": [
+													{
+														"type": "object",
+														"properties": {
+															"kind": {
+																"type": "string",
+																"const": "domain"
+															}
+														},
+														"required": [
+															"kind"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"kind": {
+																"type": "string",
+																"const": "certificate"
+															},
+															"expiresAt": {
+																"type": "string",
+																"format": "date-time"
+															}
+														},
+														"required": [
+															"kind",
+															"expiresAt"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"kind": {
+																"type": "string",
+																"const": "groups_omitted"
+															},
+															"members": {
+																"type": "integer",
+																"minimum": 1,
+																"maximum": 9007199254740991
+															}
+														},
+														"required": [
+															"kind",
+															"members"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"kind": {
+																"type": "string",
+																"const": "scim_limit"
+															},
+															"limit": {
+																"type": "string",
+																"enum": [
+																	"users",
+																	"groups"
+																]
+															}
+														},
+														"required": [
+															"kind",
+															"limit"
+														],
+														"additionalProperties": false
+													}
+												]
+											}
+										}
+									},
+									"required": [
+										"redirectUri",
+										"saml",
+										"scimBaseUrl",
+										"domains",
+										"domainLimit",
+										"provider",
+										"seatsFull",
+										"scim",
+										"groups",
+										"problems"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			}
+		},
+		"/api/{orgId}/sso/scim/rotate": {
+			"post": {
+				"operationId": "rotateScimSecret",
+				"tags": [
+					"Single sign-on"
+				],
+				"summary": "Rotate the SCIM secret",
+				"description": "Returns a new SCIM secret, which nothing shows again. The old one stops working for the identity provider's requests at once.",
 				"security": [
 					{
 						"accessToken": [
@@ -14824,498 +15879,6 @@
 									"required": [
 										"secret",
 										"sso"
-									],
-									"additionalProperties": false
-								}
-							}
-						}
-					},
-					"default": {
-						"$ref": "#/components/responses/Error"
-					}
-				}
-			},
-			"delete": {
-				"operationId": "disconnectScim",
-				"tags": [
-					"Single sign-on"
-				],
-				"summary": "Disconnect SCIM",
-				"description": "Members stay. The identity provider no longer chooses who can join or removes the members it deactivates, and the groups that it sent are deleted. With groupRoles=keep, members keep the roles that only those groups gave them as direct assignments. With remove, they lose them.",
-				"security": [
-					{
-						"accessToken": [
-							"write"
-						]
-					}
-				],
-				"parameters": [
-					{
-						"$ref": "#/components/parameters/version"
-					},
-					{
-						"$ref": "#/components/parameters/orgId"
-					},
-					{
-						"name": "groupRoles",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"default": "keep",
-							"type": "string",
-							"enum": [
-								"keep",
-								"remove"
-							]
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"type": "object",
-									"properties": {
-										"redirectUri": {
-											"type": "string",
-											"format": "uri"
-										},
-										"saml": {
-											"type": "object",
-											"properties": {
-												"entityId": {
-													"type": "string",
-													"format": "uri"
-												},
-												"acsUrl": {
-													"type": "string",
-													"format": "uri"
-												},
-												"certificateUrl": {
-													"type": "string",
-													"format": "uri"
-												}
-											},
-											"required": [
-												"entityId",
-												"acsUrl",
-												"certificateUrl"
-											],
-											"additionalProperties": false
-										},
-										"scimBaseUrl": {
-											"type": "string",
-											"format": "uri"
-										},
-										"domains": {
-											"maxItems": 100,
-											"type": "array",
-											"items": {
-												"type": "object",
-												"properties": {
-													"id": {
-														"type": "string",
-														"format": "uuid"
-													},
-													"domain": {
-														"type": "string"
-													},
-													"record": {
-														"type": "object",
-														"properties": {
-															"name": {
-																"type": "string"
-															},
-															"value": {
-																"type": "string"
-															}
-														},
-														"required": [
-															"name",
-															"value"
-														],
-														"additionalProperties": false
-													},
-													"verifiedAt": {
-														"anyOf": [
-															{
-																"type": "string",
-																"format": "date-time"
-															},
-															{
-																"type": "null"
-															}
-														]
-													}
-												},
-												"required": [
-													"id",
-													"domain",
-													"record",
-													"verifiedAt"
-												],
-												"additionalProperties": false
-											}
-										},
-										"domainLimit": {
-											"type": "integer",
-											"minimum": 1,
-											"maximum": 100
-										},
-										"provider": {
-											"anyOf": [
-												{
-													"oneOf": [
-														{
-															"type": "object",
-															"properties": {
-																"requireSso": {
-																	"type": "boolean"
-																},
-																"signInMinutes": {
-																	"type": "integer",
-																	"minimum": 15,
-																	"maximum": 43200,
-																	"description": "How many minutes a member's single sign-on lasts in the dashboard."
-																},
-																"tokenSignInMinutes": {
-																	"anyOf": [
-																		{
-																			"type": "integer",
-																			"minimum": 60,
-																			"maximum": 527040
-																		},
-																		{
-																			"type": "null"
-																		}
-																	],
-																	"description": "How many minutes a member's access tokens keep working in the organization after their last single sign-on, or `null` for no limit."
-																},
-																"autoJoin": {
-																	"type": "boolean"
-																},
-																"syncProfiles": {
-																	"type": "boolean"
-																},
-																"testedAt": {
-																	"anyOf": [
-																		{
-																			"type": "string",
-																			"format": "date-time"
-																		},
-																		{
-																			"type": "null"
-																		}
-																	]
-																},
-																"updatedAt": {
-																	"type": "string",
-																	"format": "date-time"
-																},
-																"protocol": {
-																	"type": "string",
-																	"const": "oidc"
-																},
-																"issuer": {
-																	"type": "string"
-																},
-																"clientId": {
-																	"type": "string"
-																}
-															},
-															"required": [
-																"requireSso",
-																"signInMinutes",
-																"tokenSignInMinutes",
-																"autoJoin",
-																"syncProfiles",
-																"testedAt",
-																"updatedAt",
-																"protocol",
-																"issuer",
-																"clientId"
-															],
-															"additionalProperties": false
-														},
-														{
-															"type": "object",
-															"properties": {
-																"requireSso": {
-																	"type": "boolean"
-																},
-																"signInMinutes": {
-																	"type": "integer",
-																	"minimum": 15,
-																	"maximum": 43200,
-																	"description": "How many minutes a member's single sign-on lasts in the dashboard."
-																},
-																"tokenSignInMinutes": {
-																	"anyOf": [
-																		{
-																			"type": "integer",
-																			"minimum": 60,
-																			"maximum": 527040
-																		},
-																		{
-																			"type": "null"
-																		}
-																	],
-																	"description": "How many minutes a member's access tokens keep working in the organization after their last single sign-on, or `null` for no limit."
-																},
-																"autoJoin": {
-																	"type": "boolean"
-																},
-																"syncProfiles": {
-																	"type": "boolean"
-																},
-																"testedAt": {
-																	"anyOf": [
-																		{
-																			"type": "string",
-																			"format": "date-time"
-																		},
-																		{
-																			"type": "null"
-																		}
-																	]
-																},
-																"updatedAt": {
-																	"type": "string",
-																	"format": "date-time"
-																},
-																"protocol": {
-																	"type": "string",
-																	"const": "saml"
-																},
-																"issuer": {
-																	"type": "string"
-																},
-																"signInUrl": {
-																	"type": "string"
-																},
-																"certificate": {
-																	"type": "string"
-																}
-															},
-															"required": [
-																"requireSso",
-																"signInMinutes",
-																"tokenSignInMinutes",
-																"autoJoin",
-																"syncProfiles",
-																"testedAt",
-																"updatedAt",
-																"protocol",
-																"issuer",
-																"signInUrl",
-																"certificate"
-															],
-															"additionalProperties": false
-														}
-													]
-												},
-												{
-													"type": "null"
-												}
-											]
-										},
-										"seatsFull": {
-											"type": "boolean"
-										},
-										"scim": {
-											"anyOf": [
-												{
-													"type": "object",
-													"properties": {
-														"createdAt": {
-															"type": "string",
-															"format": "date-time"
-														},
-														"rotatedAt": {
-															"anyOf": [
-																{
-																	"type": "string",
-																	"format": "date-time"
-																},
-																{
-																	"type": "null"
-																}
-															]
-														},
-														"usedAt": {
-															"anyOf": [
-																{
-																	"type": "string",
-																	"format": "date-time"
-																},
-																{
-																	"type": "null"
-																}
-															]
-														},
-														"users": {
-															"type": "integer",
-															"minimum": 0,
-															"maximum": 50000
-														},
-														"activeUsers": {
-															"type": "integer",
-															"minimum": 0,
-															"maximum": 50000
-														}
-													},
-													"required": [
-														"createdAt",
-														"rotatedAt",
-														"usedAt",
-														"users",
-														"activeUsers"
-													],
-													"additionalProperties": false
-												},
-												{
-													"type": "null"
-												}
-											]
-										},
-										"groups": {
-											"maxItems": 2000,
-											"type": "array",
-											"items": {
-												"type": "object",
-												"properties": {
-													"id": {
-														"type": "string",
-														"format": "uuid"
-													},
-													"name": {
-														"type": "string"
-													},
-													"source": {
-														"type": "string",
-														"enum": [
-															"scim",
-															"sign_in"
-														]
-													},
-													"userCount": {
-														"type": "integer",
-														"minimum": 0,
-														"maximum": 50000
-													},
-													"roleIds": {
-														"maxItems": 30,
-														"type": "array",
-														"items": {
-															"type": "string",
-															"format": "uuid"
-														},
-														"uniqueItems": true
-													}
-												},
-												"required": [
-													"id",
-													"name",
-													"source",
-													"userCount",
-													"roleIds"
-												],
-												"additionalProperties": false
-											}
-										},
-										"problems": {
-											"maxItems": 5,
-											"type": "array",
-											"items": {
-												"oneOf": [
-													{
-														"type": "object",
-														"properties": {
-															"kind": {
-																"type": "string",
-																"const": "domain"
-															}
-														},
-														"required": [
-															"kind"
-														],
-														"additionalProperties": false
-													},
-													{
-														"type": "object",
-														"properties": {
-															"kind": {
-																"type": "string",
-																"const": "certificate"
-															},
-															"expiresAt": {
-																"type": "string",
-																"format": "date-time"
-															}
-														},
-														"required": [
-															"kind",
-															"expiresAt"
-														],
-														"additionalProperties": false
-													},
-													{
-														"type": "object",
-														"properties": {
-															"kind": {
-																"type": "string",
-																"const": "groups_omitted"
-															},
-															"members": {
-																"type": "integer",
-																"minimum": 1,
-																"maximum": 9007199254740991
-															}
-														},
-														"required": [
-															"kind",
-															"members"
-														],
-														"additionalProperties": false
-													},
-													{
-														"type": "object",
-														"properties": {
-															"kind": {
-																"type": "string",
-																"const": "scim_limit"
-															},
-															"limit": {
-																"type": "string",
-																"enum": [
-																	"users",
-																	"groups"
-																]
-															}
-														},
-														"required": [
-															"kind",
-															"limit"
-														],
-														"additionalProperties": false
-													}
-												]
-											}
-										}
-									},
-									"required": [
-										"redirectUri",
-										"saml",
-										"scimBaseUrl",
-										"domains",
-										"domainLimit",
-										"provider",
-										"seatsFull",
-										"scim",
-										"groups",
-										"problems"
 									],
 									"additionalProperties": false
 								}
@@ -16321,13 +16884,13 @@
 			}
 		},
 		"/api/{orgId}/sso/groups/{groupId}/roles": {
-			"put": {
-				"operationId": "setGroupRoles",
+			"patch": {
+				"operationId": "changeGroupRoles",
 				"tags": [
 					"Single sign-on"
 				],
-				"summary": "Set the roles of an identity provider group",
-				"description": "Members in the group hold these roles, in addition to the roles assigned to them directly. A role that the group no longer gives leaves the members who hold it in no other way, with the keys that they made in the folders of that role. Setting a role needs the right to give it.",
+				"summary": "Change the roles of an identity provider group",
+				"description": "Adds the roles in addRoleIds to those that the group gives, removes those in removeRoleIds, and leaves every other role as it is. A group gives up to 30 roles, which its members hold in addition to the roles assigned to them directly. A role that the group no longer gives leaves the members who hold it in no other way, with the keys that they made in the folders of that role. Adding or removing a role needs the right to give it.",
 				"security": [
 					{
 						"accessToken": [
@@ -16359,7 +16922,18 @@
 							"schema": {
 								"type": "object",
 								"properties": {
-									"roleIds": {
+									"addRoleIds": {
+										"default": [],
+										"maxItems": 30,
+										"type": "array",
+										"items": {
+											"type": "string",
+											"format": "uuid"
+										},
+										"uniqueItems": true
+									},
+									"removeRoleIds": {
+										"default": [],
 										"maxItems": 30,
 										"type": "array",
 										"items": {
@@ -16369,9 +16943,6 @@
 										"uniqueItems": true
 									}
 								},
-								"required": [
-									"roleIds"
-								],
 								"additionalProperties": false
 							}
 						}
@@ -18055,7 +18626,7 @@
 					"BYOK"
 				],
 				"summary": "Replace an Azure credential's deployments",
-				"description": "Replaces the credential's geography, Instant project and every deployment, and starts each deployment again, also one that a reply had stopped. Send the updatedAt that you read with the deployments: a credential that changed since gets 409. Name each model by the format, name and version that Azure lists for it, which the catalog's Azure entries repeat. A deployment of a model that the catalog does not list serves nothing until the catalog lists it.",
+				"description": "Replaces the credential's geography, Instant project and every deployment, and starts each deployment again, also one that a reply had stopped. Send the updatedAt that you read with the deployments: a credential that changed since gets 409 CREDENTIAL_CHANGED. Name each model by the format, name and version that Azure lists for it, which the catalog's Azure entries repeat. A deployment of a model that the catalog does not list serves nothing until the catalog lists it.",
 				"security": [
 					{
 						"accessToken": [
@@ -18544,7 +19115,7 @@
 					"BYOK"
 				],
 				"summary": "Update a BYOK credential",
-				"description": "A credential encrypted with a key that the organization has not registered gets 409 ENCRYPTION_KEY_UNREGISTERED.",
+				"description": "accountOptions says whether the provider account holds each option that it names, and every other option stays as it is. modelAccess replaces the saved one, so send the one that you read as previousModelAccess: when another one is saved, the answer is 409 MODEL_ACCESS_CHANGED and nothing changes. A credential encrypted with a key that the organization has not registered gets 409 ENCRYPTION_KEY_UNREGISTERED.",
 				"security": [
 					{
 						"accessToken": [
@@ -18587,6 +19158,69 @@
 										}
 									},
 									"modelAccess": {
+										"anyOf": [
+											{
+												"type": "object",
+												"properties": {
+													"mode": {
+														"type": "string",
+														"enum": [
+															"only",
+															"except"
+														]
+													},
+													"authors": {
+														"type": "array",
+														"items": {
+															"type": "string",
+															"minLength": 1,
+															"maxLength": 128,
+															"pattern": "^[a-z0-9][a-z0-9._:-]*$"
+														}
+													},
+													"groups": {
+														"type": "array",
+														"items": {
+															"type": "string",
+															"minLength": 1,
+															"maxLength": 128,
+															"pattern": "^[a-z0-9][a-z0-9._:-]*$"
+														}
+													},
+													"models": {
+														"type": "array",
+														"items": {
+															"type": "string",
+															"minLength": 1,
+															"maxLength": 128,
+															"pattern": "^[a-z0-9][a-z0-9._:-]*$"
+														}
+													},
+													"deployments": {
+														"type": "array",
+														"items": {
+															"type": "string",
+															"minLength": 1,
+															"maxLength": 128,
+															"pattern": "^[a-z0-9][a-z0-9._:-]*$"
+														}
+													}
+												},
+												"required": [
+													"mode",
+													"authors",
+													"groups",
+													"models",
+													"deployments"
+												],
+												"additionalProperties": false
+											},
+											{
+												"type": "null"
+											}
+										]
+									},
+									"previousModelAccess": {
 										"anyOf": [
 											{
 												"type": "object",
@@ -31741,7 +32375,7 @@
 					"Invites"
 				],
 				"summary": "Change an invite",
-				"description": "Changes the name, the number of uses, the expiry or the roles, and leaves each field you omit as it is. An invite needs more uses than it has had, and more unused uses need free seats. expiresInSeconds counts from now, and null removes the expiry. Any change needs the authority to give every role that the invite then gives.",
+				"description": "Changes the name, the number of uses, the expiry or the roles, and leaves each field and role that you omit as it is. An invite left without a role gives the default role, and an invite gives up to 30 roles. An invite needs more uses than it has had, and more unused uses need free seats. expiresInSeconds counts from now, and null removes the expiry. Any change needs the authority to give every role that the invite then gives.",
 				"security": [
 					{
 						"accessToken": [
@@ -31773,6 +32407,26 @@
 							"schema": {
 								"type": "object",
 								"properties": {
+									"addRoleIds": {
+										"default": [],
+										"maxItems": 30,
+										"type": "array",
+										"items": {
+											"type": "string",
+											"format": "uuid"
+										},
+										"uniqueItems": true
+									},
+									"removeRoleIds": {
+										"default": [],
+										"maxItems": 30,
+										"type": "array",
+										"items": {
+											"type": "string",
+											"format": "uuid"
+										},
+										"uniqueItems": true
+									},
 									"name": {
 										"anyOf": [
 											{
@@ -31801,15 +32455,6 @@
 										"type": "integer",
 										"minimum": 1,
 										"maximum": 30
-									},
-									"roleIds": {
-										"maxItems": 30,
-										"type": "array",
-										"items": {
-											"type": "string",
-											"format": "uuid"
-										},
-										"uniqueItems": true
 									}
 								},
 								"additionalProperties": false
@@ -33041,6 +33686,17 @@
 												}
 											]
 										},
+										"updatedAt": {
+											"anyOf": [
+												{
+													"type": "string",
+													"format": "date-time"
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
 										"connection": {
 											"type": "object",
 											"properties": {
@@ -33089,6 +33745,7 @@
 										"otherNetworks",
 										"blockedNetworks",
 										"countries",
+										"updatedAt",
 										"connection",
 										"networkLimit",
 										"recovery"
@@ -33109,7 +33766,7 @@
 					"Organizations"
 				],
 				"summary": "Set network rules",
-				"description": "Needs organization management. Rules that can refuse a connection also need a passkey on your account and get 409 PASSKEY_MISSING without one, while trusted networks alone need none. A list longer than networkLimit gets 409 NETWORK_LIMIT_REACHED, unless the organization already lists as many. Replaces the network rules of this organization's dashboard, its access tokens and the Playground: a request that they refuse gets 403 NETWORK_NOT_ALLOWED, whoever makes it. A manager whom the rules refuse can still read and change them after confirming with a passkey that existed when they were last saved. API keys follow the networks and countries of their policies instead.",
+				"description": "Needs organization management. Send the updatedAt that you read with the rules: rules that someone saved since get 409 NETWORKS_CHANGED. Rules that can refuse a connection also need a passkey on your account and get 409 PASSKEY_MISSING without one, while trusted networks alone need none. A list longer than networkLimit gets 409 NETWORK_LIMIT_REACHED, unless the organization already lists as many. Replaces the network rules of this organization's dashboard, its access tokens and the Playground: a request that they refuse gets 403 NETWORK_NOT_ALLOWED, whoever makes it. A manager whom the rules refuse can still read and change them after confirming with a passkey that existed when they were last saved. API keys follow the networks and countries of their policies instead.",
 				"security": [
 					{
 						"accessToken": [
@@ -33764,13 +34421,26 @@
 												"type": "null"
 											}
 										]
+									},
+									"updatedAt": {
+										"anyOf": [
+											{
+												"type": "string",
+												"format": "date-time"
+											},
+											{
+												"type": "null"
+											}
+										],
+										"description": "The updatedAt that you read with the rules, which this save replaces."
 									}
 								},
 								"required": [
 									"trustedNetworks",
 									"otherNetworks",
 									"blockedNetworks",
-									"countries"
+									"countries",
+									"updatedAt"
 								],
 								"additionalProperties": false
 							}
@@ -34419,6 +35089,17 @@
 												}
 											]
 										},
+										"updatedAt": {
+											"anyOf": [
+												{
+													"type": "string",
+													"format": "date-time"
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
 										"connection": {
 											"type": "object",
 											"properties": {
@@ -34467,6 +35148,7 @@
 										"otherNetworks",
 										"blockedNetworks",
 										"countries",
+										"updatedAt",
 										"connection",
 										"networkLimit",
 										"recovery"
@@ -35745,6 +36427,29 @@
 																]
 															},
 															"uniqueItems": true
+														},
+														"previous": {
+															"description": "The permissions that you read there, or null for none. If someone changed them since, the change gets 409 ACCESS_CHANGED. Leave it out to replace what is there.",
+															"anyOf": [
+																{
+																	"minItems": 1,
+																	"maxItems": 4,
+																	"type": "array",
+																	"items": {
+																		"type": "string",
+																		"enum": [
+																			"view",
+																			"use",
+																			"manage",
+																			"access"
+																		]
+																	},
+																	"uniqueItems": true
+																},
+																{
+																	"type": "null"
+																}
+															]
 														}
 													},
 													"required": [
@@ -35773,6 +36478,29 @@
 														"id": {
 															"type": "string",
 															"format": "uuid"
+														},
+														"previous": {
+															"description": "The permissions that you read there, or null for none. If someone changed them since, the change gets 409 ACCESS_CHANGED. Leave it out to replace what is there.",
+															"anyOf": [
+																{
+																	"minItems": 1,
+																	"maxItems": 4,
+																	"type": "array",
+																	"items": {
+																		"type": "string",
+																		"enum": [
+																			"view",
+																			"use",
+																			"manage",
+																			"access"
+																		]
+																	},
+																	"uniqueItems": true
+																},
+																{
+																	"type": "null"
+																}
+															]
 														}
 													},
 													"required": [
@@ -36496,6 +37224,29 @@
 											]
 										},
 										"uniqueItems": true
+									},
+									"previous": {
+										"description": "The permissions that you read there, or null for none. If someone changed them since, the change gets 409 ACCESS_CHANGED. Leave it out to replace what is there.",
+										"anyOf": [
+											{
+												"minItems": 1,
+												"maxItems": 4,
+												"type": "array",
+												"items": {
+													"type": "string",
+													"enum": [
+														"view",
+														"use",
+														"manage",
+														"access"
+													]
+												},
+												"uniqueItems": true
+											},
+											{
+												"type": "null"
+											}
+										]
 									}
 								},
 								"required": [
@@ -36593,6 +37344,15 @@
 						"schema": {
 							"type": "string",
 							"format": "uuid"
+						}
+					},
+					{
+						"name": "previous",
+						"in": "query",
+						"required": false,
+						"description": "The permissions that you read there, separated by commas. If someone changed them since, the removal gets 409 ACCESS_CHANGED. Leave it out to remove what is there.",
+						"schema": {
+							"type": "string"
 						}
 					}
 				],
@@ -36839,7 +37599,7 @@
 					"Roles"
 				],
 				"summary": "Update a role",
-				"description": "Resources that resources.set and resources.remove do not name keep their grants. A grant must add a right to what the role's organization-wide permissions and its grants on the folders that hold the resource already give, or it gets 409 ACCESS_ALREADY_INCLUDED. A grant that you leave unchanged stays even when it adds nothing. One request changes up to 500 resources.",
+				"description": "Permissions and resources that the change does not name stay as they are. A grant must add a right to what the role's organization-wide permissions and its grants on the folders that hold the resource already give, or it gets 409 ACCESS_ALREADY_INCLUDED. A grant that you leave unchanged stays even when it adds nothing. One request changes up to 500 resources.",
 				"security": [
 					{
 						"accessToken": [
@@ -36871,7 +37631,39 @@
 							"schema": {
 								"type": "object",
 								"properties": {
-									"capabilities": {
+									"addCapabilities": {
+										"default": [],
+										"description": "Permissions that the role gets, with the ones that they include.",
+										"maxItems": 19,
+										"type": "array",
+										"items": {
+											"type": "string",
+											"enum": [
+												"api_keys.read_all",
+												"api_keys.use_all",
+												"api_keys.manage_all",
+												"api_keys.manage_access",
+												"analytics.read_own",
+												"analytics.read_all",
+												"activity.read",
+												"billing.read",
+												"billing.manage",
+												"byok.read_all",
+												"byok.use_all",
+												"byok.manage_all",
+												"byok.manage_access",
+												"members.read",
+												"members.manage",
+												"organization.skip_sso",
+												"organization.use_access_tokens",
+												"organization.manage",
+												"roles.manage"
+											]
+										}
+									},
+									"removeCapabilities": {
+										"default": [],
+										"description": "Permissions that the role loses. It keeps one that another of its permissions includes.",
 										"maxItems": 19,
 										"type": "array",
 										"items": {
@@ -36935,6 +37727,29 @@
 																]
 															},
 															"uniqueItems": true
+														},
+														"previous": {
+															"description": "The permissions that you read there, or null for none. If someone changed them since, the change gets 409 ACCESS_CHANGED. Leave it out to replace what is there.",
+															"anyOf": [
+																{
+																	"minItems": 1,
+																	"maxItems": 4,
+																	"type": "array",
+																	"items": {
+																		"type": "string",
+																		"enum": [
+																			"view",
+																			"use",
+																			"manage",
+																			"access"
+																		]
+																	},
+																	"uniqueItems": true
+																},
+																{
+																	"type": "null"
+																}
+															]
 														}
 													},
 													"required": [
@@ -36963,6 +37778,29 @@
 														"id": {
 															"type": "string",
 															"format": "uuid"
+														},
+														"previous": {
+															"description": "The permissions that you read there, or null for none. If someone changed them since, the change gets 409 ACCESS_CHANGED. Leave it out to replace what is there.",
+															"anyOf": [
+																{
+																	"minItems": 1,
+																	"maxItems": 4,
+																	"type": "array",
+																	"items": {
+																		"type": "string",
+																		"enum": [
+																			"view",
+																			"use",
+																			"manage",
+																			"access"
+																		]
+																	},
+																	"uniqueItems": true
+																},
+																{
+																	"type": "null"
+																}
+															]
 														}
 													},
 													"required": [
@@ -37262,6 +38100,29 @@
 											]
 										},
 										"uniqueItems": true
+									},
+									"previous": {
+										"description": "The permissions that you read there, or null for none. If someone changed them since, the change gets 409 ACCESS_CHANGED. Leave it out to replace what is there.",
+										"anyOf": [
+											{
+												"minItems": 1,
+												"maxItems": 4,
+												"type": "array",
+												"items": {
+													"type": "string",
+													"enum": [
+														"view",
+														"use",
+														"manage",
+														"access"
+													]
+												},
+												"uniqueItems": true
+											},
+											{
+												"type": "null"
+											}
+										]
 									}
 								},
 								"required": [
@@ -37440,6 +38301,15 @@
 						"schema": {
 							"type": "string",
 							"format": "uuid"
+						}
+					},
+					{
+						"name": "previous",
+						"in": "query",
+						"required": false,
+						"description": "The permissions that you read there, separated by commas. If someone changed them since, the removal gets 409 ACCESS_CHANGED. Leave it out to remove what is there.",
+						"schema": {
+							"type": "string"
 						}
 					}
 				],
@@ -37660,8 +38530,8 @@
 				"tags": [
 					"Members"
 				],
-				"summary": "Give or take a role from members",
-				"description": "Gives or takes the direct assignment of the role. A member whose identity provider group gives the role keeps it. Members left without a role get the default role.",
+				"summary": "Change members' roles",
+				"description": "Assigns the roles in addRoleIds to each member directly and takes the direct assignment of those in removeRoleIds, and leaves every other role as it is. A member keeps a role that an identity provider group gives them, and a member left without a role gets the default role. A member holds up to 30 roles.",
 				"security": [
 					{
 						"accessToken": [
@@ -37684,16 +38554,25 @@
 							"schema": {
 								"type": "object",
 								"properties": {
-									"action": {
-										"type": "string",
-										"enum": [
-											"assign",
-											"remove"
-										]
+									"addRoleIds": {
+										"default": [],
+										"maxItems": 30,
+										"type": "array",
+										"items": {
+											"type": "string",
+											"format": "uuid"
+										},
+										"uniqueItems": true
 									},
-									"roleId": {
-										"type": "string",
-										"format": "uuid"
+									"removeRoleIds": {
+										"default": [],
+										"maxItems": 30,
+										"type": "array",
+										"items": {
+											"type": "string",
+											"format": "uuid"
+										},
+										"uniqueItems": true
 									},
 									"userIds": {
 										"minItems": 1,
@@ -37707,8 +38586,6 @@
 									}
 								},
 								"required": [
-									"action",
-									"roleId",
 									"userIds"
 								],
 								"additionalProperties": false
@@ -37734,99 +38611,6 @@
 									},
 									"required": [
 										"defaultedUserIds"
-									],
-									"additionalProperties": false
-								}
-							}
-						}
-					},
-					"default": {
-						"$ref": "#/components/responses/Error"
-					}
-				}
-			}
-		},
-		"/api/{orgId}/members/{userId}/roles": {
-			"put": {
-				"operationId": "setMemberRoles",
-				"tags": [
-					"Members"
-				],
-				"summary": "Set a member's roles",
-				"description": "Sets the roles assigned to the member directly. The roles that identity provider groups give the member stay, and the response lists every role the member holds. An empty list gives the default role to a member who then holds no role.",
-				"security": [
-					{
-						"accessToken": [
-							"write"
-						]
-					}
-				],
-				"parameters": [
-					{
-						"$ref": "#/components/parameters/version"
-					},
-					{
-						"$ref": "#/components/parameters/orgId"
-					},
-					{
-						"name": "userId",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"format": "uuid"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"type": "object",
-								"properties": {
-									"roleIds": {
-										"maxItems": 30,
-										"type": "array",
-										"items": {
-											"type": "string",
-											"format": "uuid"
-										},
-										"uniqueItems": true
-									}
-								},
-								"required": [
-									"roleIds"
-								],
-								"additionalProperties": false
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"type": "object",
-									"properties": {
-										"defaulted": {
-											"type": "boolean"
-										},
-										"roleIds": {
-											"minItems": 1,
-											"maxItems": 30,
-											"type": "array",
-											"items": {
-												"type": "string",
-												"format": "uuid"
-											}
-										}
-									},
-									"required": [
-										"defaulted",
-										"roleIds"
 									],
 									"additionalProperties": false
 								}
@@ -48295,6 +49079,32 @@
 							"required": [
 								"path",
 								"message"
+							],
+							"additionalProperties": false
+						}
+					},
+					"resources": {
+						"description": "The resources that someone changed, when code is ACCESS_CHANGED, or that a role's save names and nobody has, when code ends in NOT_FOUND.",
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"scope": {
+									"type": "string",
+									"enum": [
+										"folder",
+										"key",
+										"credential"
+									]
+								},
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"required": [
+								"scope",
+								"id"
 							],
 							"additionalProperties": false
 						}

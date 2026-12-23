@@ -78,6 +78,32 @@ agreed for your account.
 Lists return their entries in `items`. If `nextCursor` is not `null`, send it as the `cursor` query
 parameter to get the next page.
 
+## Concurrent changes
+
+Someone else can change a record between your program's read and its write.
+
+Roles, permissions and account options change one by one. An operation names those that it adds and
+removes, and every other one stays as it is.
+
+Settings that depend on each other are saved as a whole, together with the version that you read.
+If someone saved another version since, the operation saves nothing and returns `409`. Read the
+record again and repeat your change on the newer version.
+
+| To change                                                                             | Send                  | Code after another save     |
+| ------------------------------------------------------------------------------------- | --------------------- | --------------------------- |
+| A [policy](/docs/reference/dashboard/policies/updatePolicy)                           | `revision`            | `POLICY_CHANGED`            |
+| A [key's credentials](/docs/reference/dashboard/api-keys/setApiKeyByok)               | `previous`            | `CREDENTIALS_CHANGED`       |
+| A [credential's models](/docs/reference/dashboard/byok/updateByokCredential)          | `previousModelAccess` | `MODEL_ACCESS_CHANGED`      |
+| [Azure deployments](/docs/reference/dashboard/byok/setAzureDeployments)               | `updatedAt`           | `CREDENTIAL_CHANGED`        |
+| [Network rules](/docs/reference/dashboard/organizations/setOrganizationNetworks)      | `updatedAt`           | `NETWORKS_CHANGED`          |
+| The [identity provider](/docs/reference/dashboard/single-sign-on/setIdentityProvider) | `updatedAt`           | `IDENTITY_PROVIDER_CHANGED` |
+| The [SCIM connection](/docs/reference/dashboard/single-sign-on/disconnectScim)        | `createdAt`           | `SCIM_CHANGED`              |
+| The [Activity stream](/docs/reference/dashboard/activity/setActivityStream)           | `updatedAt`           | `ACTIVITY_STREAM_CHANGED`   |
+
+An operation that sets or removes someone's access to a folder, key or credential takes the access
+that you read as `previous`, and returns `409 ACCESS_CHANGED` if it is different now. Without
+`previous`, it changes the access whatever it is.
+
 ## Errors
 
 Every error has a JSON body with a `message`, and most have a `code` that a program can check. When
