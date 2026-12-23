@@ -8,15 +8,15 @@ share, and each provider's page lists its own setup, limits and data handling. T
 your prompt and handles it under its own terms, as the [security model](/docs/security-model)
 explains.
 
-| Provider                                     | Credential           | Responses        | Service tiers         | Prompt caching                              | Hosted tools                                                                                                   | Connection                            |
-| -------------------------------------------- | -------------------- | ---------------- | --------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| [OpenAI](/docs/providers/openai)             | API key              | Yes[^translated] | Flex, Fast, Ultrafast | Automatic, optional breakpoints             | Web search, file search, code interpreter, hosted shell, image generation, remote MCP                          | Post-quantum TLS                      |
-| [Anthropic](/docs/providers/anthropic)       | API key              | Yes              | Fast                  | `cache_control`                             | Web search, web fetch, remote MCP                                                                              | Post-quantum TLS                      |
-| [Azure](/docs/providers/azure)               | Entra application    | Yes[^translated] | Flex, Fast            | As OpenAI or Anthropic                      | Remote MCP, and web search and web fetch for Claude                                                            | TLS 1.3                               |
-| [AWS](/docs/providers/aws)                   | IAM role or key      | Yes[^translated] | None                  | As OpenAI or Anthropic                      | Web search, web fetch, remote MCP[^anthropic]                                                                  | TLS 1.3, post-quantum TLS[^anthropic] |
-| [Google Cloud](/docs/providers/google-cloud) | Identity pool or key | Yes[^translated] | Flex, Fast[^tiers]    | `cache_control`, automatic for other models | Web search, web fetch, remote MCP, code interpreter, enterprise web search, Google Maps, Agent Search[^gemini] | Post-quantum TLS                      |
+| Provider                                     | Credential           | Responses        | Service tiers         | Prompt caching                              | Hosted tools                                                                                                   | Connection                        |
+| -------------------------------------------- | -------------------- | ---------------- | --------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| [OpenAI](/docs/providers/openai)             | API key              | Yes[^translated] | Flex, Fast, Ultrafast | Automatic, optional breakpoints             | Web search, file search, code interpreter, hosted shell, image generation, remote MCP                          | Post-quantum TLS                  |
+| [Anthropic](/docs/providers/anthropic)       | API key              | Yes              | Fast                  | `cache_control`                             | Web search, web fetch, remote MCP                                                                              | Post-quantum TLS                  |
+| [Azure](/docs/providers/azure)               | Entra application    | Yes[^translated] | Flex, Fast            | As OpenAI or Anthropic                      | Remote MCP, and web search and web fetch for Claude                                                            | TLS 1.3                           |
+| [AWS](/docs/providers/aws)                   | IAM role or key      | Yes[^translated] | None                  | As OpenAI or Anthropic                      | Web search, web fetch, remote MCP[^anthropic]                                                                  | TLS 1.3, post-quantum TLS[^route] |
+| [Google Cloud](/docs/providers/google-cloud) | Identity pool or key | Yes[^translated] | Flex, Fast[^tiers]    | `cache_control`, automatic for other models | Web search, web fetch, remote MCP, code interpreter, enterprise web search, Google Maps, Agent Search[^gemini] | Post-quantum TLS                  |
 
-Every provider serves Chat Completions, some OpenAI, Azure and Google Cloud deployments [through
+Every provider serves Chat Completions, some deployments [through
 Responses](#chat-completions-through-responses). Claude deployments also take Anthropic's
 [Messages](/docs/reference/provider-behavior#messages) format. The [catalog](https://stogas.ai/catalog) shows
 each deployment's price, context window, input types, reasoning levels and data handling. [Routing
@@ -56,7 +56,7 @@ on the other API, and returns the reply, or each streamed event, on the API that
 | You call         | Deployments                                                                 | The gateway calls |
 | ---------------- | --------------------------------------------------------------------------- | ----------------- |
 | Responses        | Deployments of every provider but Anthropic that take only Chat Completions | Chat Completions  |
-| Chat Completions | OpenAI, Azure and Google Cloud deployments that take only Responses         | Responses         |
+| Chat Completions | Deployments of every provider but Anthropic that take only Responses        | Responses         |
 
 OpenAI and Azure deployments that take both APIs also get a Chat Completions request through
 Responses in these cases:
@@ -90,8 +90,9 @@ A translated request returns `400` for what Chat Completions cannot carry:
 - image file IDs, and file URLs except on [Gemini](/docs/providers/google-cloud#gemini)
 - `stream_options.include_obfuscation` set to `true`
 
-The deployment's Chat Completions limits apply as well, so AWS returns `400` for log
-probabilities. The reply differs from a Responses deployment's in three ways:
+The deployment's Chat Completions limits apply as well, such as
+[AWS's on log probabilities](/docs/providers/aws#models-of-other-authors). The reply differs from a
+Responses deployment's in three ways:
 
 - Reasoning comes back as text, which `reasoning.encrypted_content` does not change.
 - A streamed reply sends reasoning as `response.reasoning_text` events, and its function calls
@@ -106,10 +107,12 @@ A translated request returns `400` for what Responses cannot carry:
 - `stop`, `logit_bias` and `web_search_options`
 - `n` above 1
 
-These deployments return their reasoning encrypted in `reasoning_details`. Send it back unchanged
-in the assistant message, and the model continues from that reasoning.
+Where these deployments return their reasoning encrypted, it is in `reasoning_details`. Send it back
+unchanged in the assistant message, and the model continues from that reasoning.
 
 [^anthropic]: Only on deployments that Anthropic runs, whose IDs contain `-anthropic-hosted`.
+
+[^route]: On the routes whose `postQuantumTls` is true in the catalog.
 
 [^gemini]: Web search, web fetch and remote MCP on deployments that Anthropic runs, and every tool but remote MCP on [Gemini](/docs/providers/google-cloud#gemini).
 

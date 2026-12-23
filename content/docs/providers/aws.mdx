@@ -109,8 +109,14 @@ The role, or the IAM user that owns the key, needs this policy:
 			"Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
 			"Resource": [
 				"arn:aws:bedrock:*:*:inference-profile/*",
+				"arn:aws:bedrock:*:*:project/default",
 				"arn:aws:bedrock:*::foundation-model/*"
 			]
+		},
+		{
+			"Effect": "Allow",
+			"Action": "bedrock-mantle:CreateInference",
+			"Resource": "arn:aws:bedrock-mantle:*:*:project/*"
 		},
 		{
 			"Effect": "Allow",
@@ -121,10 +127,21 @@ The role, or the IAM user that owns the key, needs this policy:
 }
 ```
 
-To allow only some models, end both Bedrock resources with their model IDs, such as
-`inference-profile/*.anthropic.claude-*` and `foundation-model/anthropic.claude-*` for Claude. A
-Bedrock API key also needs `bedrock:CallWithBearerToken` and `bedrock:ListFoundationModels`, and a
-Claude Platform on AWS API key needs `aws-external-anthropic:CallWithBearerToken`.
+The second statement covers the deployments whose route ID contains `mantle`. They run at the
+[`bedrock-mantle` endpoint](https://docs.aws.amazon.com/bedrock/latest/userguide/endpoints.html),
+which has a permission and a quota of its own. Without the statement, your requests go to other
+deployments.
+
+To allow only some models, end the profile and model resources with their model IDs, such as
+`inference-profile/*.anthropic.claude-*` and `foundation-model/anthropic.claude-*` for Claude, and
+give the second statement a condition on
+[`bedrock-mantle:Model`](https://docs.aws.amazon.com/service-authorization/latest/reference/list_bedrock-mantle.html).
+
+An API key needs more actions:
+
+- A Bedrock API key needs `bedrock:CallWithBearerToken`, `bedrock:ListFoundationModels` and
+  `bedrock-mantle:CallWithBearerToken`.
+- A Claude Platform on AWS API key needs `aws-external-anthropic:CallWithBearerToken`.
 
 ## Turn on models that Bedrock reviews
 
@@ -136,7 +153,8 @@ models and can review them, as `deployment.dataHandling` states.
 
 An account that AWS approved for zero data retention on these models uses them in the mode `none`
 instead, in which Bedrock keeps nothing. Turn on the [account option](/docs/byok#account-options)
-`bedrock-zero-data-retention` of its credential.
+`bedrock-zero-data-retention` of its credential. The option holds for the `bedrock-runtime` endpoint,
+because `bedrock-mantle` has a mode of its own.
 
 ## Customer encryption
 
@@ -187,13 +205,15 @@ available, and Bedrock runs a request without its `task_budget`.
 
 ## Models of other authors
 
-Bedrock runs models of other authors through its Chat Completions API, and the gateway
-[translates](/docs/providers#responses-through-chat-completions) Responses requests for them.
+Bedrock runs each model of another author through its Chat Completions or its Responses API, which
+the deployment's route ID names. The gateway [translates](/docs/providers#translated-requests)
+requests of the other API.
+
 Prompt caching works as on [OpenAI](/docs/providers/openai#prompt-caching), on deployments whose
 `capabilities.implicitPromptCaching` is true.
 
 - Send images and files inline. Bedrock reads a file's type from the extension of its `filename`,
   so the extension must be one that the deployment lists in `documentFormats`.
 - Bedrock takes a `file_id` only as an S3 URL.
-- Through a profile, Bedrock answers without applying `logprobs` or `top_logprobs`, so a request
-  that sets one goes to another deployment or fails.
+- Only Chat Completions deployments without a profile return log probabilities. A request that sets
+  `logprobs` or `top_logprobs` goes to one of them or to another provider, or fails.
