@@ -1,11 +1,11 @@
 ---
 title: AWS
-description: Run Claude and models of other authors in your AWS account on Amazon Bedrock or Claude Platform on AWS.
+description: Run Claude, OpenAI's GPT models and other models in your AWS account on Amazon Bedrock or Claude Platform on AWS.
 icon: logo:aws
 ---
 
-AWS deployments run Claude and models of other authors in your AWS account. AWS bills you for
-inference, and we charge the [BYOK fee](/docs/byok#billing).
+AWS deployments run Claude, OpenAI's GPT models and models of other authors in your AWS account. AWS
+bills you for inference, and we charge the [BYOK fee](/docs/byok#billing).
 
 - On **Amazon Bedrock**, AWS runs the model through Bedrock's global inference profile, unless the
   deployment ID ends in a place. `aws-claude-sonnet-5-5-us` runs in the United States, and
@@ -81,20 +81,26 @@ its IAM user has the policy from [Grant access](#grant-access).
 | Bedrock API key                                  | Bedrock                                              |
 | Claude Platform on AWS API key, with a workspace | Claude Platform on AWS                               |
 
+### Choose the Region
+
 A profile other than global uses the credential only from a Region that keeps it in its place:
 
-| Profile | Credential Region                                        |
-| ------- | -------------------------------------------------------- |
-| `-us`   | `us-east-1`, `us-east-2`, `us-west-1` or `us-west-2`     |
-| `-eu`   | `eu-central-1`, `eu-north-1`, `eu-west-1` or `eu-west-3` |
-| `-jp`   | `ap-northeast-1` or `ap-northeast-3`                     |
-| `-au`   | `ap-southeast-2`                                         |
-| `-in`   | `ap-south-1`                                             |
-| `-ca`   | `ca-central-1`                                           |
+| Profile | Credential Region                                                                    |
+| ------- | ------------------------------------------------------------------------------------ |
+| `-us`   | `us-east-1`, `us-east-2`, `us-west-1` or `us-west-2`                                 |
+| `-eu`   | `eu-central-1`, `eu-north-1`, `eu-south-1`, `eu-south-2`, `eu-west-1` or `eu-west-3` |
+| `-jp`   | `ap-northeast-1` or `ap-northeast-3`                                                 |
+| `-au`   | `ap-southeast-2` or `ap-southeast-4`                                                 |
+| `-in`   | `ap-south-1` or `ap-south-2`                                                         |
+| `-ca`   | `ca-central-1` or `ca-west-1`                                                        |
 
 Some deployments run without a profile, in the credential's Region. It must be one that the
 deployment's `upstream.regions` lists. A deployment whose ID ends in a Region, such as
 `aws-claude-sonnet-5-5-eu-west-2`, lists that Region alone.
+
+AWS leaves some Regions off in a new account, such as `eu-south-1` in Milan.
+[Turn on the Region](https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-regions.html)
+in your AWS account before you use it.
 
 ## Grant access
 
@@ -127,10 +133,19 @@ The role, or the IAM user that owns the key, needs this policy:
 }
 ```
 
-The second statement covers the deployments whose route ID contains `mantle`. They run at the
-[`bedrock-mantle` endpoint](https://docs.aws.amazon.com/bedrock/latest/userguide/endpoints.html),
-which has a permission and a quota of its own. Without the statement, your requests go to other
-deployments.
+Each statement opens the deployments of some routes, and you can leave out the ones that you don't
+use:
+
+| Statement                | Route IDs that start with                          |
+| ------------------------ | -------------------------------------------------- |
+| `bedrock`                | `aws-bedrock-runtime-`, where most deployments run |
+| `bedrock-mantle`         | `aws-bedrock-mantle-`                              |
+| `aws-external-anthropic` | `aws-claude-platform-`                             |
+
+`bedrock-mantle` is Bedrock's
+[second endpoint](https://docs.aws.amazon.com/bedrock/latest/userguide/endpoints.html), with a
+permission and a quota of its own. AWS runs some models in some Regions only there. When a role lacks
+a statement, AWS refuses the calls to the deployments that need it, and every other deployment works.
 
 To allow only some models, end the profile and model resources with their model IDs, such as
 `inference-profile/*.anthropic.claude-*` and `foundation-model/anthropic.claude-*` for Claude, and
@@ -151,10 +166,27 @@ your account's
 `aws_review` in the Region of your credential. AWS then keeps the prompts and responses of these
 models and can review them, as `deployment.dataHandling` states.
 
-An account that AWS approved for zero data retention on these models uses them in the mode `none`
+An account that AWS approved for zero data retention on Claude uses its models in the mode `none`
 instead, in which Bedrock keeps nothing. Turn on the [account option](/docs/byok#account-options)
 `bedrock-zero-data-retention` of its credential. The option holds for the `bedrock-runtime` endpoint,
 because `bedrock-mantle` has a mode of its own.
+
+## Models that need access
+
+AWS opens some models only to some accounts. The catalog lists the
+[account options](/docs/byok#account-options) that open such a deployment under
+`requiredAccountOptions`. Turn on each option that is true for your account, on its credential:
+
+| Account option                               | Your account                                                                                                                                                                                             |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `legacy-model-access`                        | Used the model in the last 15 days. AWS [closes a model](https://docs.aws.amazon.com/bedrock/latest/userguide/model-lifecycle-legacy.html) to every other account once it has announced the model's end. |
+| `daybreak-blue`, `daybreak-red`              | Has OpenAI's approval for [security work on Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/openai-daybreak.html). An approval for OpenAI's own API does not count.                        |
+| `gpt-6-cyber-access`, `gpt-6.2-cyber-access` | Has OpenAI's approval for the model.                                                                                                                                                                     |
+| `cyber-verification-program`                 | Is in Anthropic's [Cyber Verification Program](https://support.claude.com/en/articles/14604842-cyber-verification-program).                                                                              |
+| `glm-5.3-access`, `glm-5.4-access`           | Got the model from its AWS account team.                                                                                                                                                                 |
+
+When your account used only some of the models that AWS closes, name them in the credential's
+[model access](/docs/byok#model-access).
 
 ## Customer encryption
 
@@ -202,6 +234,41 @@ Delete `aws.json`, and add what the CLI printed in [BYOK](/docs/byok).
 Claude Platform on AWS works as on [Anthropic](/docs/providers/anthropic). On Bedrock, send files
 inline, because file URLs and file IDs are rejected. `web_search`, `web_fetch` and `mcp` are not
 available, and Bedrock runs a request without its `task_budget`.
+
+## OpenAI models
+
+Bedrock runs OpenAI's GPT models on OpenAI's Responses API. The gateway translates Chat Completions
+[through Responses](/docs/providers#chat-completions-through-responses).
+
+```json title="A request to a GPT model on AWS"
+{
+	"model": "aws-gpt-6.1-sol",
+	"input": "Summarize this contract.",
+	"reasoning": { "effort": "high" },
+	"prompt_cache_key": "contract-review"
+}
+```
+
+- Function, custom and namespace tools work, and so do
+  [`computer`](/docs/providers/openai#computer-use) and a
+  [`tool_search` that your app runs](/docs/model-tools#tool-search). Hosted tools, `shell` and
+  `apply_patch` return `400`.
+- Send the whole conversation in each request, with each reasoning item unchanged. `store: true`
+  and `previous_response_id` return `400`.
+- A `compaction_trigger` item [compacts a conversation](/docs/providers/openai#compaction).
+  `context_management` returns `400`.
+- Send images and PDFs inline. URLs, file IDs and audio return `400`.
+- Prompt caching works as on [OpenAI](/docs/providers/openai#prompt-caching), but always with AWS's
+  own lifetime.
+- A [reasoning summary](/docs/reasoning) comes as `auto`, whichever kind you ask for.
+- Deployments whose ID contains `-ultrafast` run at the
+  [Ultrafast tier](/docs/service-tiers#when-the-provider-cannot-run-the-tier).
+
+AWS keeps the prompts that its
+[abuse detection](https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html) flags
+for up to 30 days. When AWS approved your account for
+[zero data retention on OpenAI's models](https://docs.aws.amazon.com/bedrock/latest/userguide/openai-zdr.html),
+turn on the [account option](/docs/byok#account-options) `openai-zero-data-retention`.
 
 ## Models of other authors
 
