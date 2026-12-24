@@ -321,12 +321,12 @@ This policy refuses requests whose key exchange a quantum computer could break:
 }
 ```
 
-| Key exchange                                                    | Requests                                                                          |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `secp384r1mlkem1024`, `x25519mlkem768`, `secp256r1mlkem768`     | TLS with a hybrid post-quantum key exchange.                                      |
-| `secp384r1`                                                     | Ordinary HTTPS from a client without a post-quantum key exchange.                 |
-| `mlkem1024`                                                     | TLS or E2EE with ML-KEM-1024 alone.                                               |
-| `mlkem1024-p384`, `mlkem1024-p384-x448-frodokem1344-sntrup1277` | E2EE, by the [key exchange](/docs/connection-modes#key-exchanges) of its session. |
+| Key exchange                                                | Requests                                                                          |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `secp384r1mlkem1024`, `x25519mlkem768`, `secp256r1mlkem768` | TLS with a hybrid post-quantum key exchange.                                      |
+| `secp384r1`                                                 | Ordinary HTTPS from a client without a post-quantum key exchange.                 |
+| `mlkem1024`                                                 | TLS or E2EE with ML-KEM-1024 alone.                                               |
+| `mlkem1024-p384`, `mlkem1024-x448-sntrup1277`               | E2EE, by the [key exchange](/docs/connection-modes#key-exchanges) of its session. |
 
 Ordinary HTTPS accepts no other key exchange. A client that offers only X25519 or P-256 without
 ML-KEM cannot connect.
@@ -334,25 +334,36 @@ ML-KEM cannot connect.
 `allow` and `deny` work as they do for [connection modes](#connection-modes), and lists from
 several policies [combine the same way](#how-connection-modes-combine).
 
-This policy accepts only ML-KEM-1024 without another algorithm, the key exchange that CNSA 2.0 lists:
+### Policies for security rules
+
+This policy accepts only what CNSA 2.0 lists, ML-KEM-1024 with AES-256:
 
 ```json title="policy.json"
 {
 	"access": {
+		"transports": { "allow": ["attested_tls", "e2ee"] },
 		"keyExchanges": { "allow": ["mlkem1024"] }
 	}
 }
 ```
 
-Organization settings can save this list and two others for you:
+This one accepts only algorithms that FIPS 140-3 approves, in the hybrids that BSI and ANSSI
+recommend:
 
-| List                                              | For an organization that                                                                     |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `["mlkem1024"]`                                   | Follows CNSA 2.0. The SDK offers it in both connection modes, and most HTTPS clients do not. |
-| `["mlkem1024-p384", "secp384r1mlkem1024"]`        | Accepts only algorithms that FIPS 140-3 approves, or wants a hybrid, as BSI and ANSSI do.    |
-| `["mlkem1024-p384-x448-frodokem1344-sntrup1277"]` | Wants the most independent algorithms. Only E2EE has them, so other requests are refused.    |
+```json title="policy.json"
+{
+	"access": {
+		"transports": { "allow": ["attested_tls", "e2ee"] },
+		"keyExchanges": { "allow": ["mlkem1024-p384", "secp384r1mlkem1024"] }
+	}
+}
+```
 
-The policy limits algorithms. It does not make the gateway FIPS 140-3 validated, and it does not reach
+Both refuse ordinary HTTPS, because its cipher and certificate depend on the client and on a public
+certificate authority. Clients then need the [SDK or CLI](/docs/connection-modes#key-exchanges) with
+one of the listed key exchanges.
+
+A policy limits algorithms. It does not make the gateway FIPS 140-3 validated, and it does not reach
 the connection between the gateway and a [provider](/docs/providers).
 [Algorithm choices](/docs/algorithm-choices) explains each algorithm.
 

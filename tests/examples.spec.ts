@@ -73,7 +73,7 @@ test('every request on a page is one that the API reference allows', () => {
 			// An excerpt can be a message or an input item too, and leaves the rest out.
 			const chat = named ? named === 'Chat Completions' : !input;
 			const request = {
-				model: 'gpt-5.6-sol',
+				model: 'provider:anthropic',
 				...(chat ? { messages: [{ role: 'user', content: 'Hello' }] } : { input: 'Hello' }),
 				...('role' in value ? { messages: [value] } : 'type' in value ? { input: [value] } : value)
 			};

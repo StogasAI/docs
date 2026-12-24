@@ -26,8 +26,7 @@ hardware evidence, and the SDK checks it on your device before it sends anything
 - The connection uses TLS 1.3 with SecP384r1MLKEM1024, a hybrid post-quantum
   [key exchange](#key-exchanges).
 - The API key stays in the standard `Authorization: Bearer` header.
-- Traffic uses AES-256-GCM, or ChaCha20-Poly1305 on processors without AES acceleration. There is no
-  AES-128 fallback.
+- Traffic uses AES-256-GCM and no other cipher.
 - Long connections use TLS 1.3 key updates, at most once a minute while traffic flows in both
   directions.
 
@@ -42,7 +41,7 @@ CDN or proxy, but the inner encryption ends inside the verified gateway.
   metadata.
 - Responses stream as they arrive. Browser uploads are encrypted in full before they are sent,
   because of Fetch limits.
-- Session setup uses HPKE and is bound to the gateway's evidence. By default it combines five
+- Session setup is bound to the gateway's evidence. By default it combines three
   [key exchange](#key-exchanges) algorithms.
 - The first request after a reply, and the first reply to it, each bring fresh public keys and new
   secrets, as in the Double Ratchet of messaging apps.
@@ -73,12 +72,12 @@ loses access, as later exchanges add fresh secrets, provided those exchanges arr
 stogas serve --security e2ee --key-exchange mlkem1024-p384
 ```
 
-| Name                                          | Mode                  | Default | Algorithms                                             |
-| --------------------------------------------- | --------------------- | ------- | ------------------------------------------------------ |
-| `secp384r1mlkem1024`                          | Attested TLS          | Yes     | ML-KEM-1024 and P-384                                  |
-| `mlkem1024-p384-x448-frodokem1344-sntrup1277` | E2EE                  | Yes     | ML-KEM-1024, P-384, X448, FrodoKEM-1344 and sntrup1277 |
-| `mlkem1024-p384`                              | E2EE                  | No      | ML-KEM-1024 and P-384                                  |
-| `mlkem1024`                                   | Attested TLS and E2EE | No      | ML-KEM-1024                                            |
+| Name                        | Mode                  | Default | Algorithms                       |
+| --------------------------- | --------------------- | ------- | -------------------------------- |
+| `secp384r1mlkem1024`        | Attested TLS          | Yes     | ML-KEM-1024 and P-384            |
+| `mlkem1024-x448-sntrup1277` | E2EE                  | Yes     | ML-KEM-1024, X448 and sntrup1277 |
+| `mlkem1024-p384`            | E2EE                  | No      | ML-KEM-1024 and P-384            |
+| `mlkem1024`                 | Attested TLS and E2EE | No      | ML-KEM-1024                      |
 
 A connection or session stays secret while any one of its algorithms holds, so an added algorithm
 never weakens it. Keep the default unless your rules limit the algorithms that you may use:
@@ -88,14 +87,13 @@ never weakens it. Keep the default unless your rules limit the algorithms that y
 | CNSA 2.0, the NSA's suite, which lists ML-KEM-1024 as its only key exchange           | `mlkem1024`                              |
 | Only algorithms that FIPS 140-3 approves, or the hybrids that BSI and ANSSI recommend | `secp384r1mlkem1024` or `mlkem1024-p384` |
 
-The default of E2EE sends 45 KB more for each session setup than `mlkem1024-p384`, and 4 KB more for
-each request and each reply. It adds three algorithms that are not NIST standards, so a weakness in
-those standards alone does not open a session. [Algorithm choices](/docs/algorithm-choices) gives
-the reason for each one.
+The default of E2EE sends 6 KB more for each session setup than `mlkem1024-p384`, and 4 KB more for
+each request and each reply. Two of its algorithms are not NIST standards, so a weakness in those
+standards alone does not open a session. [Algorithm choices](/docs/algorithm-choices) gives the
+reason for each one.
 
 After setup, the first request after a reply and the first reply to it run every algorithm of the
-session's key exchange again with fresh keys. FrodoKEM is the exception: its messages are large, so
-it runs once, at setup.
+session's key exchange again with fresh keys.
 
 Each connection or session uses the key exchange that its transport names and never falls back to
 another. If the gateway does not accept the one you chose, the request fails. An organization policy

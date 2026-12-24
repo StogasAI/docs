@@ -39,6 +39,8 @@ serves the request.
 | Error                                     | Cause                                                                                                                                                           | Fix                                                                       |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | `model_unavailable`                       | No candidate is left, or Stogas does not support what the `model` field selects.                                                                                | Check the model, the key's credentials and the key's **Combined** policy. |
+| `service_tier_unavailable`                | The key can use what the `model` field selects only at other [service tiers](/docs/service-tiers#select-a-tier). The message names them.                        | Send one of those tiers.                                                  |
+| `reasoning_mode_unavailable`              | The key can use what the `model` field selects only in the other [reasoning mode](/docs/reasoning#select-pro-mode). The message names it.                       | Send that mode.                                                           |
 | `model_ambiguous`, `deployment_ambiguous` | The [order](#ties) leaves a tie among the candidates that the request would try.                                                                                | Name a model, or add a sort criterion. The error names the tied IDs.      |
 | `model_retired`                           | What the `model` field selects retired. The error gives the date unless the provider retired it early.                                                          | Choose another model.                                                     |
 | `parameter_limit_exceeded`                | Every candidate's provider refuses an output limit as small as the one that `param` names. The message gives the smallest limit that the first candidate takes. | Raise the limit.                                                          |
@@ -69,22 +71,26 @@ did:
 
 ## Allow and deny lists
 
-```json title="Models by OpenAI or Anthropic, from any provider but Azure"
+```json title="Claude and GPT models, from any provider but Azure"
 {
 	"routing": {
-		"authors": { "allow": ["openai", "anthropic"] },
+		"groups": { "allow": ["claude", "gpt"] },
 		"providers": { "deny": ["azure"] }
 	}
 }
 ```
 
-`authors`, `models`, `deployments`, `routes` and `providers` each take catalog IDs in `allow`,
-`deny` or both. A candidate passes when every `allow` names it and no `deny` does.
+`authors`, `groups`, `models`, `deployments`, `routes` and `providers` each take catalog IDs in
+`allow`, `deny` or both. A candidate passes when every `allow` names it and no `deny` does. A
+[group](/docs/models#groups) names every model in it, and in the groups inside it.
 
-- Allow lists from several policies intersect, and deny lists join. Allow lists that share no ID
-  leave no candidate.
+- A candidate must pass the lists of every policy. When the organization allows `claude` and a
+  key allows `claude-opus`, the key can use the Claude Opus models. When it allows `gpt` instead, no
+  candidate is left.
+- Lists judge what can serve a request, however its `model` field names it.
 - Lists here and in `sort` name a record by its ID or an [alias](/docs/models#choose-a-model), as a
-  request's `model` field does, and a dot or an underscore matches a hyphen. An alias follows the
+  request's `model` field does, and a dot or an underscore matches a hyphen. The list already says
+  the kind, so write `claude` in `groups`, and not `group:claude`. An alias follows the
   catalog, so name the ID to keep one model. Wildcards do not match, and a name that the current
   catalog does not list matches nothing and gets a [warning](/docs/policies/editing#warnings) when
   you save it.
@@ -99,23 +105,20 @@ did:
 The gateway tries candidates in the order that `sort` gives. Each criterion orders the candidates
 that the criteria before it leave tied:
 
-```json title="Prefer two deployments, then the cheapest"
+```json title="Prefer two providers, then the cheapest"
 {
 	"routing": {
-		"sort": [
-			{ "deployments": ["openai-gpt-5.6-sol", "anthropic-claude-sonnet-4-6"] },
-			{ "by": "blendedPrice(3, 1)" }
-		]
+		"sort": [{ "providers": ["openai", "azure"] }, { "by": "blendedPrice(3, 1)" }]
 	}
 }
 ```
 
 A criterion is one of these:
 
-| Criterion                                                                                                                    | Orders candidates by                                                                                        |
-| ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `{ "by": "<expression>", "direction": "asc" }`                                                                               | The value of an [expression](/docs/policies/expressions). `direction` is `asc` or `desc`, `asc` by default. |
-| `{ "authors": [...] }`, `{ "models": [...] }`, `{ "deployments": [...] }`, `{ "routes": [...] }` or `{ "providers": [...] }` | Their place in the list of catalog IDs. Candidates that are not listed come last.                           |
+| Criterion                                      | Orders candidates by                                                                                                                                                                                         |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `{ "by": "<expression>", "direction": "asc" }` | The value of an [expression](/docs/policies/expressions). `direction` is `asc` or `desc`, `asc` by default.                                                                                                  |
+| `{ "providers": ["azure", "openai"] }`         | Their place in a list of `authors`, `groups`, `models`, `deployments`, `routes` or `providers`. Candidates that are not listed come last, and a model in several listed groups takes the place of the first. |
 
 - A policy can have up to four criteria. Each list kind can appear once per policy, and a list takes
   no `direction`.
@@ -213,7 +216,7 @@ When a request names no model, the criteria choose the model:
 ```json title="Cheapest Claude model"
 {
 	"routing": {
-		"filter": "'claude' in model.groupIds",
+		"groups": { "allow": ["claude"] },
 		"sort": [{ "by": "blendedPrice(3, 1)" }]
 	}
 }

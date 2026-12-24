@@ -35,14 +35,14 @@ salts:
 		"catalog_version": 81,
 		"provider_attempts": [
 			// Each provider call, in call order. The last one served the response.
-			{ "deployment": "openai-gpt-5.6-sol", "catalog_chain_hash": "sha256:9d9d...", "status": "success", ... }
+			{ "deployment": "openai-gpt-5.6-sol", "catalog_chain_hash": "sha512:9d9d...", "status": "success", ... }
 		],
 		"performance": { "total_ms": 1975, "ttft_ms": null, ... },
 		"usage": { "billed_cost_usd": "0.022952", "meters": { ... } },
 		"policy_versions_sha512": "6a0f...", // The policies that applied.
 		"receipt": {
 			"schema": "stogas.receipt.v1",
-			"boot_sha256": "9f2c...", // The gateway boot that signed it.
+			"boot_sha512": "9f2c...", // The gateway boot that signed it.
 			"request_commitment": "41d7...",
 			"response_commitment": "c08e...",
 			"signature": { "mldsa87": "...", "ecdsa_p384": "...", "ed448": "..." }
@@ -170,13 +170,14 @@ Save the request body, and the response with its `stogas` object. Their formatti
 Then run:
 
 ```console
-stogas proof --request request.json --response response.json --json
+stogas verify receipt response.json --request request.json
 ```
 
-Add `--stream` for a stream saved as it arrived. Leave out `--request` to check only the response.
-If you saved the `stogas` object on its own, pass it with `--proof metadata.json`.
+A stream that you saved as it arrived works too. Leave out `--request` to check only the response. If
+you saved the `stogas` object on its own, give its file in place of the response, and add the response
+with `--response`. `--json` prints the result for a program.
 
-The command downloads the boot record named by `boot_sha256` and the evidence it was verified with,
+The command downloads the boot record named by `boot_sha512` and the evidence it was verified with,
 then checks the receipt against them. It uses the evidence that was valid when the boot was logged,
 so later key changes and expired revocation lists do not invalidate a saved receipt. The
 [Trust page](https://stogas.ai/trust) shows the same boot records.
@@ -186,7 +187,7 @@ so later key changes and expired revocation lists do not invalidate a saved rece
 To let someone else check a receipt, add `--share` with a directory:
 
 ```console
-stogas proof --request request.json --response response.json --share proof/ --hide request
+stogas verify receipt response.json --request request.json --share proof/ --hide request
 ```
 
 This writes `metadata.json` and `response.json` to `proof/`, and prints the command that checks
@@ -199,14 +200,13 @@ the stream adds up to.
 These records never change. To keep them with your saved receipts, download them once:
 
 ```console
-stogas download-evidence --boot <boot_sha256> --output evidence/
+stogas download-evidence --boot <boot_sha512> --output evidence/
 ```
 
-Then pass them to the check, which then makes no network requests:
+Then name that directory, and the check makes no network request:
 
 ```console
-stogas proof --boot evidence/boot.json --evidence evidence/evidence.json \
-  --request request.json --response response.json --json
+stogas verify receipt response.json --request request.json --evidence evidence/
 ```
 
 The SDKs offer the same offline check, for example `verify_receipt_archive` in
@@ -216,7 +216,7 @@ The SDKs offer the same offline check, for example `verify_receipt_archive` in
 ## Prove a request record
 
 ```console
-stogas proof --request-id <request_id> --organization <organization_id>
+stogas verify record <request_id> --organization <organization_id>
 ```
 
 Each gateway boot also signs its [request records](/docs/request-records) with its receipt keys. It
@@ -238,19 +238,19 @@ Add `--share <dir>` to save the proof as `request-<request_id>-proof.json`. Anyo
 file without an account:
 
 ```console
-stogas proof --proof request-<request_id>-proof.json
+stogas verify record request-<request_id>-proof.json
 ```
 
 Add `--policy <file>` to also require that the request applied a policy with exactly the settings
 of your file, such as the policy in your repository:
 
 ```console
-stogas proof --request-id <request_id> --organization <organization_id> --policy policy.json
+stogas verify record <request_id> --organization <organization_id> --policy policy.json
 ```
 
 `GET /api/{orgId}/analytics/proof?requestId=<request_id>` returns the same file with an
-[access token](/docs/reference/dashboard#access-tokens). Add `--boot` and `--evidence` to check a
-saved proof without network access, as for a receipt.
+[access token](/docs/reference/dashboard#access-tokens). Add `--evidence` to check a saved proof
+without network access, as for a receipt.
 
 A request's page in [Analytics](/docs/analytics) runs the same check in your browser when you open
 it, and shows the result.
@@ -262,7 +262,7 @@ a saved response and its record together, save the record's proof with `--share`
 `--record`:
 
 ```console
-stogas proof --response response.json --record request-<request_id>-proof.json
+stogas verify receipt response.json --record request-<request_id>-proof.json
 ```
 
 The command checks the receipt and the record's proof, and fails unless the record holds that
@@ -332,11 +332,11 @@ To check a request, save its body, its response and the request ID that the resp
 `X-Request-ID` header gives, then run:
 
 ```console
-stogas proof --request-id <request_id> --proof-key-file proof.key \
+stogas verify record <request_id> --proof-key-file proof.key \
   --request request.json --response response.json
 ```
 
-Add `--stream` for a stream saved as it arrived, and leave out a side to check only the other.
+A stream that you saved as it arrived works as the response. Leave out a side to check only the other.
 Add `--share proof/ --hide request` to share only the response: the command writes the record's
 proof, the response's salt and the response, and prints the command that anyone can run to check
 them.
