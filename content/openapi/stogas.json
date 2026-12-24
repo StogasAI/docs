@@ -4427,6 +4427,17 @@
 					"name": {
 						"type": "string"
 					},
+					"namespace": {
+						"type": "string",
+						"description": "The [namespace](/docs/model-tools#group-tools-in-namespaces) of the function in `name`."
+					},
+					"encrypted_function_args": {
+						"type": "array",
+						"description": "The names of the arguments of a `function_call` that hold ciphertext. A call has the list, also an empty one, when its function's schema marks a parameter with `\"encrypted\": true`.",
+						"items": {
+							"type": "string"
+						}
+					},
 					"arguments": {
 						"description": "The arguments as the model wrote them. Those of a function encode a JSON object, unless the model failed to write one. Those of a `tool_search_call` are an object.",
 						"oneOf": [
@@ -4577,7 +4588,7 @@
 			"ResponsesRequestInputItem": {
 				"type": "object",
 				"additionalProperties": false,
-				"description": "An input item: a message, a tool call, a tool output, reasoning, a hosted tool call, a tool search or an MCP item from an earlier response, tools that a client declares or [settings that it changes](/docs/reasoning#change-the-effort-in-a-conversation) during the conversation, or OpenAI's compaction items. Send items back as the reply returned them.",
+				"description": "An input item: a message, a tool call, a tool output, reasoning, a hosted tool call, a tool search or an MCP item from an earlier response, a [message from one of your agents to another](/docs/coding-agents#agents-that-codex-starts), tools that a client declares or [settings that it changes](/docs/reasoning#change-the-effort-in-a-conversation) during the conversation, or OpenAI's compaction items. Send items back as the reply returned them.",
 				"properties": {
 					"id": {
 						"type": "string"
@@ -4597,6 +4608,7 @@
 							"computer_call",
 							"computer_call_output",
 							"reasoning",
+							"agent_message",
 							"mcp_list_tools",
 							"mcp_call",
 							"mcp_approval_request",
@@ -4645,6 +4657,14 @@
 						],
 						"description": "The label that OpenAI gives each assistant message of a reply. You can send it back."
 					},
+					"author": {
+						"type": "string",
+						"description": "The agent that wrote an `agent_message`. OpenAI and Azure read it with `recipient`, and other providers read only the message's content."
+					},
+					"recipient": {
+						"type": "string",
+						"description": "The agent that an `agent_message` is for."
+					},
 					"content": {
 						"$ref": "#/components/schemas/ResponsesRequestMessageContent"
 					},
@@ -4671,6 +4691,13 @@
 					"namespace": {
 						"type": "string",
 						"description": "The namespace of the function in `name`, as the reply names it."
+					},
+					"encrypted_function_args": {
+						"type": "array",
+						"description": "The names of the encrypted arguments of a `function_call`, as the reply returned them. The model gets the call without this list.",
+						"items": {
+							"type": "string"
+						}
 					},
 					"arguments": {
 						"description": "The arguments of an earlier call, as the reply returned them. Those of a function encode a JSON object, unless the model failed to write one. Those of a `tool_search_call` are an object.",
@@ -5233,8 +5260,33 @@
 					},
 					{
 						"$ref": "#/components/schemas/ResponsesCompactionBlock"
+					},
+					{
+						"$ref": "#/components/schemas/ResponsesEncryptedContentBlock"
 					}
 				]
+			},
+			"ResponsesEncryptedContentBlock": {
+				"type": "object",
+				"description": "A message that one of OpenAI's models encrypted for another agent. Only an `agent_message` takes it.",
+				"additionalProperties": false,
+				"required": [
+					"type",
+					"encrypted_content"
+				],
+				"properties": {
+					"type": {
+						"type": "string",
+						"enum": [
+							"encrypted_content"
+						]
+					},
+					"encrypted_content": {
+						"type": "string",
+						"minLength": 1,
+						"description": "An encrypted argument of a `function_call`, as the reply returned it. The request goes to the [credential](/docs/byok) that returned it."
+					}
+				}
 			},
 			"PromptCacheBreakpoint": {
 				"type": "object",
