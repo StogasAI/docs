@@ -144,6 +144,42 @@ An `allowed_tools` choice lets the model call only the tools that it lists, on e
 model[^allowed-tools]. A reply that calls any other tool fails with `upstream_response_invalid`. With
 the mode `required`, the model must call one of the tools.
 
+### Ask for a JSON answer
+
+```json title="Chat Completions"
+{
+	"model": "claude-sonnet-5-5",
+	"messages": [{ "role": "user", "content": "Is it raining in Lisbon?" }],
+	"tools": [{ "type": "function", "function": { "name": "get_weather" } }],
+	"response_format": {
+		"type": "json_schema",
+		"json_schema": {
+			"name": "weather",
+			"strict": true,
+			"schema": {
+				"type": "object",
+				"properties": { "rain": { "type": "boolean" }, "temp_c": { "type": "number" } },
+				"required": ["rain", "temp_c"],
+				"additionalProperties": false
+			}
+		}
+	}
+}
+```
+
+A request with functions can also ask for a JSON answer, with `response_format` on Chat Completions
+or `text.format` on Responses. The model calls your functions as it needs them, and then answers in
+your format.
+
+Gemini and most open models don't do both reliably on their own. The gateway gives them another
+function that takes the answer, and returns its arguments as the text of the response. That function
+never appears in the response, but its definition, with your schema, counts as input tokens.
+
+- **Streams:** the answer arrives in one piece from Gemini. It does from an open model too when the
+  format is `json_object` or its schema has no `properties` at the top level.
+- **Plain text:** a model can still answer without your format on deployments whose
+  `capabilities.toolChoice` is false, so check the text before you parse it.
+
 ## Take free-form input
 
 A `custom` tool gets text in place of JSON arguments. A grammar, in Lark or as a regular
