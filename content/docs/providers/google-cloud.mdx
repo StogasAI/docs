@@ -212,14 +212,24 @@ or `reasoning.summary` to `none`.
 - When Google blocks a prompt or withholds an answer, the reply ends with `finish_reason`
   `content_filter`, or `incomplete` in Responses. Its `stop_details` hold Google's reason as the
   `category`, such as `RECITATION`, and Google's message, if there is one, as the `explanation`.
-- A streamed JSON answer arrives in one piece when its schema holds an object without named
-  `properties`. Gemini can't write such an object directly, so the gateway asks for it as text and
-  converts the whole answer.
-- Google limits how long the lists in a JSON answer can be, and in a call that `tool_choice` requires.
-  When a schema allows longer ones, the gateway leaves out their `maxItems` and `minItems` and states
-  the limits in their `description`. Google then doesn't enforce them, so check the number of items if
-  your code depends on it.
 - Gemini [caches long prompts](#prompt-caching-for-gemini) automatically.
+
+### JSON answers and function schemas
+
+- **JSON answers beside functions:** some Gemini models call a function again when they should give
+  their answer. So the gateway asks for a JSON answer through a function of its own, and returns it as
+  text. In a stream, the answer arrives in one piece. It cites no source that
+  [Gemini's own tools](#geminis-own-tools) found.
+- **Objects without named `properties`:** Gemini can't write such an object directly, so the gateway asks
+  for it as text and converts it. A streamed JSON answer that holds one also arrives in one piece.
+- **Large schemas:** Google limits the size of the schema of a JSON answer. It also limits the size of all
+  function schemas together when `tool_choice` requires a call, or when a request with functions asks
+  for a JSON answer.
+
+Where the schemas are too large for Google, the gateway states a part of them in a `description`
+instead: first an `enum` with hundreds of values, then `maxItems` and `minItems`, and last the whole
+schema of the largest function. Google doesn't enforce a `description`, so check these values if your
+code depends on them.
 
 ### Files for Gemini
 
