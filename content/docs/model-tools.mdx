@@ -54,11 +54,16 @@ that does not enforce it, check the tool call error rate in [Analytics](/docs/an
 ### Run the call
 
 The response has `finish_reason: "tool_calls"` and the calls in `message.tool_calls`. Run each call
-in your application.
+in your application, and send the error as the result of a call that fails.
 
-A model does not always write valid JSON in `arguments`. Answer such a call with the error, as you
-answer any call that fails. Where a provider takes only a JSON object, the gateway sends the text
-inside one, under the key `INVALID_JSON`.
+A model can call a tool that your request does not declare, most often one that it called earlier in
+the conversation. Run only the tools that you declared, and answer any other call with an error, such
+as `There is no tool send_note.` The model then goes on without it. To have the gateway refuse such a
+reply, [list the tools that the model may call](#allow-some-of-the-declared-tools).
+
+A model does not always write valid JSON in `arguments`. Answer such a call with an error too. Where
+a provider takes only a JSON object, the gateway sends the text inside one, under the key
+`INVALID_JSON`.
 
 </Step>
 <Step>
@@ -136,7 +141,8 @@ tool replaces the earlier one.
 ```
 
 An `allowed_tools` choice lets the model call only the tools that it lists, on every
-model[^allowed-tools]. With the mode `required`, the model must call one of them.
+model[^allowed-tools]. A reply that calls any other tool fails with `upstream_response_invalid`. With
+the mode `required`, the model must call one of the tools.
 
 ## Take free-form input
 
@@ -646,7 +652,8 @@ This one lets only one server run calls without your application's approval:
 - A provider's shell, file editing or computer tool[^provider-tools] counts under its name:
   `shell`, `apply_patch`, `computer`, `bash` or `str_replace_based_edit_tool`.
 - Your application names its tools, so a filter on `request.clientTools` cannot stop an
-  application that gives a tool another name.
+  application that gives a tool another name. The filter reads the tools that a request declares, and
+  a model can still [call another one](#run-the-call), which your application must not run.
 - An MCP server names its tools too, so a filter on `request.mcpTools` holds only while the server
   keeps those names. Allow the servers that you trust with `request.mcpServers`, because the
   provider connects only to the servers that the request lists.
