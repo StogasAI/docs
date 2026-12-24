@@ -214,20 +214,21 @@ or `reasoning.summary` to `none`.
   `category`, such as `RECITATION`, and Google's message, if there is one, as the `explanation`.
 - Gemini [caches long prompts](#prompt-caching-for-gemini) automatically.
 
-### JSON answers and function schemas
+### Function schemas and JSON answers
 
-- **[JSON answers beside functions](/docs/model-tools#ask-for-a-json-answer):** in a stream, the answer
-  arrives in one piece. It cites no source that [Gemini's own tools](#geminis-own-tools) found.
-- **Objects without named `properties`:** Gemini can't write such an object directly, so the gateway asks
-  for it as text and converts it. A streamed JSON answer that holds one also arrives in one piece.
-- **Large schemas:** Google limits the size of the schema of a JSON answer. It also limits the size of all
-  function schemas together when `tool_choice` requires a call, or when a request with functions asks
-  for a JSON answer.
+Google gets your schemas as you wrote them, and you get its error when it refuses one. It accepts
+some that Gemini then doesn't follow:
 
-Where the schemas are too large for Google, the gateway states a part of them in a `description`
-instead: first an `enum` with hundreds of values, then `maxItems` and `minItems`, and last the whole
-schema of the largest function. Google doesn't enforce a `description`, so check these values if your
-code depends on them.
+- **Rules:** Gemini doesn't read `const`, `exclusiveMinimum`, `exclusiveMaximum` and `allOf`. Say such a
+  rule in a `description`, and check the arguments of each call.
+- **Objects without named `properties`:** Gemini often leaves such an object empty. Name its
+  properties, or ask for the object as a JSON string.
+- **[JSON answers beside functions](/docs/model-tools#ask-for-a-json-answer):** Gemini can call a
+  function where its answer is due.
+
+Google limits the size of all function schemas together when `tool_choice` requires a call, and the
+size of the schema of a JSON answer. Above the limit, the error says only
+`Request contains an invalid argument`. A long `enum` and a high `maxItems` take the most room.
 
 ### Files for Gemini
 
@@ -387,7 +388,8 @@ translates Responses [through Chat Completions](/docs/providers#responses-throug
 - Google sorts the `properties` of a schema by name, so these models often write the fields of a JSON
   answer and the arguments of a call in alphabetical order. If the model should write one field first,
   such as its reasons, give that field a name that comes first.
-- gpt-oss-120b doesn't enforce `strict`, so check the arguments of its calls.
+- Leave `strict` out of the functions that you send to gpt-oss-120b. Many of Google's servers for this
+  model fail a request with it.
 
 ## Grok models
 
