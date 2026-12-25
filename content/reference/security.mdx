@@ -48,16 +48,12 @@ strings do not. A request over a size limit returns `413`, and a body that takes
 minutes returns `408`. Base64 attachments count toward the body size. When a gateway runs short of
 memory, it ends the slowest uploads first with `503 gateway_capacity_exceeded`.
 
-Each gateway also limits each IP address. Clients on a shared network share these limits:
-
-| Limit                                 | Rate           | Burst |
-| ------------------------------------- | -------------- | ----- |
-| HTTP requests                         | 1,000 a second | 2,000 |
-| New TLS connections and E2EE sessions | 100 a second   | 200   |
-
-Over the request limit, the gateway returns `429 ip_rate_limit_exceeded` with `Retry-After`. Over
-the connection limit, it closes the TLS handshake. Reuse connections and E2EE sessions to stay under
-it. These limits never stop a stream that has started.
+There is no limit per IP address. While more clients connect than a gateway can serve at once, those
+that it knows from requests that an organization paid for do not wait for the others, and among the
+others, those that have asked for the least go first. A new TLS connection or E2EE session that waits
+for 5 seconds is refused: the TLS handshake fails, or the setup returns `503`. Reuse connections and
+E2EE sessions, because opening one costs a gateway far more than a request on it. An unused
+connection stays open for at least 5 minutes, unless too many clients leave theirs unused.
 
 Each gateway also accepts an API key's requests at up to twice its organization's
 [platform limit](/docs/policies/limits#requests), and an organization's at up to four times it.
