@@ -4,35 +4,48 @@ description: Hide the length and the timing of tokens, answers and prompts from 
 icon: RulerDimensionLine
 ---
 
+An encrypted connection hides the text of a request and of a reply, but not their sizes or the
+time of each write. A streamed reply sends each token in its own event, so the sizes and the
+timing of the encrypted events can show which words the model wrote.
+
+The size of every reply is rounded up, over ordinary HTTPS and both
+[verified connection modes](/docs/connection-modes). A policy can also round up the size of
+provider requests and hide the timing of streams:
+
 ```json title="policy.json"
 {
 	"plugins": {
-		"padding": { "response": true, "providerRequest": true, "intervalMilliseconds": 200 }
+		"padding": { "providerRequest": true, "intervalMilliseconds": 200 }
 	}
 }
 ```
 
-An encrypted connection hides the text of a request and of a reply, but not their sizes or the
-time of each write. A streamed reply sends each token in its own event, so the sizes and the
-timing of the encrypted events can show which words the model wrote. Padding is off by default.
-
 | Setting                | What it does                                                                |
 | ---------------------- | --------------------------------------------------------------------------- |
-| `response`             | Sends each reply, and each write of a stream, in blocks of 512 bytes        |
-| `providerRequest`      | Sends the body of each provider request in blocks of 512 bytes              |
+| `providerRequest`      | Rounds up the size of the body of each provider request                     |
 | `intervalMilliseconds` | Sends the events of a stream together once in each interval, 50 to 2,000 ms |
 
-Padding applies to streamed and buffered requests, over ordinary HTTPS and both
-[verified connection modes](/docs/connection-modes).
+## How sizes are rounded
 
-## What the gateway sends
+| What is sent                                                  | Rounded up to a multiple of |
+| ------------------------------------------------------------- | --------------------------- |
+| A reply, each write of a streamed reply, and the whole stream | 512 bytes                   |
+| The body of a request from the SDK, the CLI or the Playground | 4,096 bytes                 |
+| The body of a provider request, with `providerRequest`        | 4,096 bytes                 |
 
-- **To you, with `response`.** After the events of each write of a stream, one comment line of
-  spaces. After a JSON reply, spaces.
-- **To the provider, with `providerRequest`.** Spaces after the JSON body. They are outside the
-  prompt, so they add no tokens.
-- **To you, with `intervalMilliseconds`.** Nothing until the interval ends, then every event that
-  arrived in it in one write. An interval without an event sends nothing.
+Longer content is rounded up in larger steps, by at most a sixteenth of its size.
+
+An event with one token is shorter than 512 bytes, so the events of an answer have the same size
+whatever the tokens are. Every request with a body of up to 4,096 bytes has the same size too.
+
+## What padding is made of
+
+- **After a JSON reply:** spaces.
+- **After the events of each write of a stream:** comment lines of spaces.
+- **After the JSON body of a provider request:** spaces. They are outside the prompt, so they add
+  no tokens.
+- **In an [E2EE session](/docs/connection-modes#e2ee-over-https):** bytes inside the encrypted
+  records, which the SDK removes.
 
 OpenAI clients, SSE parsers and JSON parsers skip the padding. If you
 [parse SSE directly](/docs/streaming#parse-sse-directly), ignore lines that start with `:`.
@@ -40,43 +53,33 @@ OpenAI clients, SSE parsers and JSON parsers skip the padding. If you
 Padding changes no event and no JSON value. Token counts, prices, [receipts](/docs/receipts) and
 exports are those of the same request without padding.
 
-## Padding in E2EE sessions
+## Pad requests over ordinary HTTPS
 
-[E2EE over HTTPS](/docs/connection-modes#e2ee-over-https) pads every request and reply by itself,
-without a policy:
+Only your client can pad a request that it sends over ordinary HTTPS. Add spaces after the JSON
+body until its size is a multiple of 4,096 bytes. They add no tokens, and no provider gets them.
 
-- Each write of a stream, and each reply, takes a whole number of blocks of 512 bytes.
-- The body of a request takes a whole number of blocks of 4,096 bytes, so every shorter prompt has
-  the same size.
-- Longer content is rounded up in larger steps, by at most a sixteenth of its size.
-
-In these sessions `response` changes no size. `providerRequest` and `intervalMilliseconds` work as
-in the other modes.
+The SDK pads every request by itself, except a compressed body over attested TLS.
 
 ## What an observer still sees
 
-- The size of a reply and of a provider request to the nearest 512 bytes.
-- Which intervals of a stream held events, and so about how long the answer took.
+- The rounded sizes.
 - Without an interval, the number of events in a stream and the time between them.
-- The size of the request that you send over ordinary HTTPS or attested TLS. Only your client can
-  pad it there: add spaces after the JSON body. They add no tokens, and no provider gets them.
-- An error that the gateway returns before it reads your policies, such as `401` for an unknown
-  key, which is not padded.
+- With an interval, which intervals held events, and so about how long the answer took.
+- The sizes of what a provider sends to the gateway, which only the provider can pad.
 
 ## What padding costs
 
 Padding adds no tokens and no charge. Each write of a stream takes at least 512 bytes on the
 network, and an interval delays each event by up to its length.
 
-The [request record](/docs/request-records#plugin-metrics) states the bytes that padding added,
-and how long an interval held the first token of a stream:
+The [request record](/docs/request-records#plugin-metrics) states the bytes that `providerRequest`
+added, and how long an interval held the first token of a stream:
 
 ```json title="Request record"
 {
 	"plugins": {
 		"padding": {
-			"response_bytes": 4608,
-			"provider_request_bytes": 311,
+			"provider_request_bytes": 1311,
 			"first_token_delay_us": 143000
 		}
 	}
@@ -87,7 +90,7 @@ Your client received the first token `first_token_delay_us` later than `ttft_ms`
 interval, the record has no `first_token_delay_us`.
 
 The other sizes in a record are those of the content without padding. The analytics filter
-`padding_bytes>0` finds the requests that padding added bytes to.
+`padding_bytes>0` finds the requests whose provider request was padded.
 
 ## How policies combine
 
