@@ -18,7 +18,7 @@ curl https://api.stogas.ai/v1/models
 
 | Endpoint                                                               | Returns                                                                                                                                      |
 | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`/v1/models`](/docs/reference/catalog/listModels)                     | Every model ID, alias and deployment ID that you can send, and each group in the form `group:claude`                                         |
+| [`/v1/models`](/docs/reference/catalog/listModels)                     | Every model ID, alias and deployment ID that you can send, each group in the form `group:claude`, and `auto`                                 |
 | [`/v1/catalog`](/docs/reference/catalog/getCatalog)                    | The catalog's root: authors, groups and providers, a summary of every model, route and deployment, current or retired, and scheduled changes |
 | [`/v1/catalog/parts/{sha512}`](/docs/reference/catalog/getCatalogPart) | A part that the root names. The parts hold models, routes and deployments in full, with their prices                                         |
 
@@ -60,8 +60,10 @@ the request runs as well, add terms, separated by spaces:
 | Provider            | `provider:anthropic`            | Any eligible deployment of the provider         |
 | Provider and model  | `provider:azure gpt-5.6-sol`    | That provider's deployments of the model        |
 | Author and provider | `author:anthropic provider:aws` | AWS's deployments of Anthropic's models         |
+| No model            | `auto`                          | Any eligible deployment of any model            |
 
-Each term is one of these:
+When several models remain, the [sort criteria](/docs/policies/routing#ordering) of your policies
+choose one. Each term is one of these:
 
 - An ID alone. It names a model, by its ID or an alias, or a deployment. No two of them share an
   ID.
@@ -73,7 +75,9 @@ Each kind can appear once, and the field can name one model, group or deployment
 ignore case, and a dot or an underscore matches a hyphen, so `GPT-5_6-Sol` names `gpt-5.6-sol`. A
 group ID alone, such as `gpt-6`, returns `invalid_request` with a message that suggests
 `group:gpt-6`. The text before a slash is always an author: `azure/gpt-5.6-sol` returns
-`invalid_request` with a message that suggests `provider:azure gpt-5.6-sol`.
+`invalid_request` with a message that suggests `provider:azure gpt-5.6-sol`. The
+[lists of a policy](/docs/policies/routing#allow-and-deny-lists) and the
+[model access of a credential](/docs/byok#model-access) take the same terms.
 
 An alias is another name for one model:
 
@@ -117,7 +121,7 @@ The name without an author is the [group](#groups) of all such weights.
 price as in the next section.
 
 These models never join the groups of the original's author. A request for `group:glm`, or a policy
-that allows `glm`, therefore never reaches one. The catalog marks each of them with
+that allows `group:glm`, therefore never reaches one. The catalog marks each of them with
 [`model.refusalsRemoved`](/docs/policies/routing-fields#model).
 
 ### Groups
@@ -126,17 +130,18 @@ Models belong to groups, such as `claude-opus` for every Claude Opus model and `
 Claude model. A group ID can also be the alias of one model: `gpt-5.6` names GPT-5.6 Sol, as at
 OpenAI, and `group:gpt-5.6` names every GPT-5.6 model.
 
-`group:claude-opus` selects among the group's models that your credentials and policies allow, in
-[routing order](/docs/policies/routing#ordering). The
-[default order](/docs/policies/routing#default-order) puts the newest model first, by release date,
-so requests move to a new model on the day it joins the catalog. To stay on one model, send its
-model ID. Terms work on groups too: `provider:openai group:gpt-6` selects among the GPT-6 models
-that OpenAI serves.
+`group:claude-opus` selects among the group's models that your credentials and policies allow. Terms
+work on groups too: `provider:openai group:gpt-6` selects among the GPT-6 models that OpenAI serves.
 
-- When models share a release date, the next criterion decides, so the default order selects the
-  cheapest of them.
-- When the criteria leave the group's models tied, the request returns `model_ambiguous` with
-  their IDs.
+A group has no order of its own. The [sort criteria](/docs/policies/routing#ordering) of your
+policies choose the model, and when they leave several tied, the request returns `model_ambiguous`
+with their IDs.
+
+- A new organization's policy has the [default order](/docs/policies/routing#default-order), a rule
+  that you can change or remove. It puts the newest model first, by release date, so requests move
+  to a new model on the day it joins the catalog. Among models with the same release date, it
+  selects the cheapest.
+- To stay on one model, send its model ID.
 - A deployment that needs approval joins a group only for a credential that has the
   [account options](/docs/byok#account-options) that the deployment requires.
 
@@ -154,7 +159,7 @@ To limit a key to one group, allow only that group in the key's
 ```json title="Key policy"
 {
 	"routing": {
-		"groups": { "allow": ["claude-opus"] }
+		"models": { "allow": ["group:claude-opus"] }
 	}
 }
 ```
@@ -176,9 +181,10 @@ model, and your request has credentials for both. The request goes to the Azure 
 sorts first, then to the OpenAI one. A dearer `-us` deployment comes after both. When the criteria
 leave deployments tied, the request returns [`deployment_ambiguous`](/docs/policies/routing#ties).
 
-Chat Completions and Responses requests can leave out `model`. The gateway then considers the
-Standard tier, or the tier in `service_tier`, of every model that your credentials and policies
-allow. The sort criteria choose the model. With the default order, that is the newest model.
+To let your policies choose the model, send `auto`, or leave out `model` where your SDK allows that.
+The gateway then considers the Standard tier, or the tier in `service_tier`, of every model that your
+credentials and policies allow, and the sort criteria choose the model. With the default order, that
+is the newest model.
 
 The gateway does not prefer the model author's own provider. To limit or order providers
 for one request, add `provider`:

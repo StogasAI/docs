@@ -16,7 +16,7 @@ A **candidate** is one deployment with one of your provider credentials. For eac
 ```jsonc title="policy.json"
 {
 	"routing": {
-		"providers": { "allow": ["openai", "anthropic"] },
+		"models": { "allow": ["provider:openai", "provider:anthropic"] },
 		"filter": "deployment.dataHandling.trainingUse == false", // Providers that do not train on prompts.
 		"sort": [{ "by": "deployment.pricing.output_tokens.per_mill_tokens", "direction": "asc" }]
 	}
@@ -74,31 +74,57 @@ did:
 ```json title="Claude and GPT models, from any provider but Azure"
 {
 	"routing": {
-		"groups": { "allow": ["claude", "gpt"] },
-		"providers": { "deny": ["azure"] }
+		"models": {
+			"allow": ["group:claude", "group:gpt"],
+			"deny": ["provider:azure"]
+		}
 	}
 }
 ```
 
-`authors`, `groups`, `models`, `deployments`, `routes` and `providers` each take catalog IDs in
-`allow`, `deny` or both. A candidate passes when every `allow` names it and no `deny` does. A
-[group](/docs/models#groups) names every model in it, and in the groups inside it.
+`routing.models` takes `allow`, `deny` or both. A candidate passes when an entry of `allow` covers it
+and no entry of `deny` does. An entry takes what a request's
+[`model` field](/docs/models#choose-a-model) takes, and covers every deployment under what it names:
 
-- A candidate must pass the lists of every policy. When the organization allows `claude` and a
-  key allows `claude-opus`, the key can use the Claude Opus models. When it allows `gpt` instead, no
-  candidate is left.
-- Lists judge what can serve a request, however its `model` field names it.
-- Lists here and in `sort` name a record by its ID or an [alias](/docs/models#choose-a-model), as a
-  request's `model` field does, and a dot or an underscore matches a hyphen. The list already says
-  the kind, so write `claude` in `groups`, and not `group:claude`. An alias follows the
-  catalog, so name the ID to keep one model. Wildcards do not match, and a name that the current
-  catalog does not list matches nothing and gets a [warning](/docs/policies/editing#warnings) when
-  you save it.
-- `{ "deny": [] }` replaces a [default](/docs/policies/rules#defaults) list of the same kind and
-  removes no candidate.
+| Entry                                | Covers                                                                     |
+| ------------------------------------ | -------------------------------------------------------------------------- |
+| `gpt-5.6-sol`                        | Each deployment of the model                                               |
+| `openai-gpt-5.6-sol`                 | That deployment                                                            |
+| `group:claude`                       | Each deployment of the models in the group, and in the groups inside it    |
+| `author:openai`                      | Each deployment of the author's models, from any provider                  |
+| `provider:azure`                     | Each deployment of the provider                                            |
+| `route:aws-bedrock-runtime-messages` | Each deployment that this API of the provider serves                       |
+| `group:claude provider:aws`          | Each deployment that matches every term, so the Claude models that AWS has |
+
+- Entries add up, and terms within one entry narrow it. To combine several models with several
+  providers, list the models and `filter` the providers:
+
+  ```json title="Claude and GPT models, from AWS and Azure alone"
+  {
+  	"routing": {
+  		"models": { "allow": ["group:claude", "group:gpt"] },
+  		"filter": "provider.id in ['aws', 'azure']"
+  	}
+  }
+  ```
+
+- A candidate must pass the lists of every policy. When the organization allows `group:claude` and a
+  key allows `group:claude-opus`, the key can use the Claude Opus models. When it allows `group:gpt`
+  instead, no candidate is left.
+- The lists judge what would serve a request, however its `model` field names it. When a policy
+  allows only `group:claude-sonnet`, a request for `provider:anthropic` gets a Claude Sonnet model.
+- An alias follows the catalog, so name the ID to keep one model. An entry takes no wildcard: for
+  every model of OpenAI, write `author:openai` and not `openai/*`.
+- A name that the current catalog does not list matches nothing and gets a
+  [warning](/docs/policies/editing#warnings) when you save it.
+- `{ "deny": [] }` replaces a [default](/docs/policies/rules#defaults) list and removes no candidate.
 - A list names the records that you choose. To require a property, such as where data is kept, use a
   `filter` on the [field](/docs/policies/routing-fields) instead, which also admits the deployments
   that the catalog adds later.
+
+A policy never replaces the model that a request names. It refuses the request instead, so an answer
+never comes from a model that the client did not ask for. See
+[Use one model for every request](/docs/policies/examples#use-one-model-for-every-request).
 
 ## Ordering
 
@@ -108,22 +134,21 @@ that the criteria before it leave tied:
 ```json title="Prefer two providers, then the cheapest"
 {
 	"routing": {
-		"sort": [{ "providers": ["openai", "azure"] }, { "by": "blendedPrice(3, 1)" }]
+		"sort": [{ "models": ["provider:openai", "provider:azure"] }, { "by": "blendedPrice(3, 1)" }]
 	}
 }
 ```
 
 A criterion is one of these:
 
-| Criterion                                      | Orders candidates by                                                                                                                                                                                         |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `{ "by": "<expression>", "direction": "asc" }` | The value of an [expression](/docs/policies/expressions). `direction` is `asc` or `desc`, `asc` by default.                                                                                                  |
-| `{ "providers": ["azure", "openai"] }`         | Their place in a list of `authors`, `groups`, `models`, `deployments`, `routes` or `providers`. Candidates that are not listed come last, and a model in several listed groups takes the place of the first. |
+| Criterion                                          | Orders candidates by                                                                                                                                                                         |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{ "by": "<expression>", "direction": "asc" }`     | The value of an [expression](/docs/policies/expressions). `direction` is `asc` or `desc`, `asc` by default.                                                                                  |
+| `{ "models": ["provider:azure", "group:claude"] }` | The first entry that covers them. Entries take the same terms as an [allow or deny list](#allow-and-deny-lists). Candidates that no entry covers come last, and a list takes no `direction`. |
 
-- A policy can have up to four criteria. Each list kind can appear once per policy, and a list takes
-  no `direction`.
-- A list skips IDs that the request cannot use. It never adds a candidate that the request's
-  `model`, filters, allowed lists or credentials exclude.
+- A policy can have up to four criteria, and cannot repeat one.
+- A list never adds a candidate that the request's `model`, filters, allow lists or credentials
+  exclude.
 - The credentials of one deployment stay together, in the order that the key assigns them, unless
   a criterion ranks them apart. A [fallback](#the-candidate-that-a-fallback-calls) follows the same
   order unless the deployment failed.
@@ -165,7 +190,7 @@ request fails before any provider call:
 | Error                  | Tied candidates           | Fix                                                                                                                      |
 | ---------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `model_ambiguous`      | Deployments of two models | Name one model, or add a criterion that orders the models, such as `{ "by": "model.releaseDate", "direction": "desc" }`. |
-| `deployment_ambiguous` | Deployments of one model  | Add a criterion that orders them, such as a `providers` list or `{ "by": "random()" }`.                                  |
+| `deployment_ambiguous` | Deployments of one model  | Add a criterion that orders them, such as `{ "models": ["provider:azure"] }` or `{ "by": "random()" }`.                  |
 
 The error message names up to three of the tied models or deployments. Ties among candidates that
 no [fallback](#the-candidate-that-a-fallback-calls) can reach change nothing, so they do not fail
@@ -216,7 +241,7 @@ When a request names no model, the criteria choose the model:
 ```json title="Cheapest Claude model"
 {
 	"routing": {
-		"groups": { "allow": ["claude"] },
+		"models": { "allow": ["group:claude"] },
 		"sort": [{ "by": "blendedPrice(3, 1)" }]
 	}
 }
@@ -302,13 +327,13 @@ Organization, folder, key and request policies can each set criteria in two plac
 The criteria of every policy apply, in this order:
 
 1. Required criteria, from the organization policy down to the request policy.
-2. The request's [`provider.order`](/docs/models#how-the-gateway-chooses-a-deployment), as a
-   `providers` list.
+2. The request's [`provider.order`](/docs/models#how-the-gateway-chooses-a-deployment), as a list of
+   providers.
 3. Default criteria, from the request policy up to the organization policy.
 
 | Criteria that policies set                                                                    | Combined order                                                                                   |
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Key requires `[{ "providers": ["azure"] }]`. The organization has the default order.          | Azure deployments first, then the others. Within each, the default order.                        |
+| Key requires `[{ "models": ["provider:azure"] }]`. The organization has the default order.    | Azure deployments first, then the others. Within each, the default order.                        |
 | Organization requires zero data retention first. A request sets `provider.order: ["openai"]`. | Zero-retention deployments first. Among each, OpenAI first, then the default order.              |
 | Folder default `[{ "by": "blendedPrice(3, 1)" }]`. The organization has the default order.    | Cheapest first, then newest model, then deployment ID. The repeated price criterion is left out. |
 
@@ -484,10 +509,10 @@ and these candidates in routing order:
 ```json title="Every routing setting of one policy at once"
 {
 	"routing": {
-		"providers": { "deny": ["azure"] },
+		"models": { "deny": ["provider:azure"] },
 		"filter": "deployment.dataHandling.zeroDataRetention == true",
 		"sort": [
-			{ "providers": ["anthropic", "google-cloud"] },
+			{ "models": ["provider:anthropic", "provider:google-cloud"] },
 			{ "by": "credential.kind == 'managed' ? 1 : 0" },
 			{ "by": "blendedPrice(3, 1)" },
 			{ "by": "deployment.id" }

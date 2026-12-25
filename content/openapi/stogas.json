@@ -2420,7 +2420,7 @@
 				"properties": {
 					"id": {
 						"type": "string",
-						"description": "A model ID, alias or deployment ID, or a group in the form `group:claude`."
+						"description": "A model ID, alias or deployment ID, a group in the form `group:claude`, or `auto`."
 					},
 					"object": {
 						"type": "string",
@@ -2428,11 +2428,11 @@
 					},
 					"created": {
 						"type": "integer",
-						"description": "The release date of the model that the ID names, as a Unix time. A group shows its newest model's."
+						"description": "The release date of the model that the ID names, as a Unix time. A group and `auto` show their newest model's."
 					},
 					"owned_by": {
 						"type": "string",
-						"description": "The author of the model that the ID names. A group shows its newest model's.",
+						"description": "The author of the model that the ID names. A group shows its newest model's, and `auto` shows `stogas`.",
 						"example": "openai"
 					}
 				}
@@ -2547,7 +2547,7 @@
 					},
 					"model": {
 						"type": "string",
-						"description": "A model ID, alias or deployment ID, or terms such as `group:gpt-6` or `provider:azure gpt-5.6-sol` that select a group or also choose where the request runs. Omit it to let your [routing policy](/docs/policies/routing) choose. See [Models](/docs/models).",
+						"description": "A model ID, alias or deployment ID, or terms such as `group:gpt-6` or `provider:azure gpt-5.6-sol` that select a group or also choose where the request runs. Send `auto` or omit it to let your [routing policy](/docs/policies/routing) choose. See [Models](/docs/models).",
 						"minLength": 1
 					},
 					"provider": {
@@ -3620,7 +3620,7 @@
 					"model": {
 						"type": "string",
 						"minLength": 1,
-						"description": "A model ID, alias or deployment ID, or terms such as `group:gpt-6` or `provider:azure gpt-5.6-sol` that select a group or also choose where the request runs. Omit it to let your [routing policy](/docs/policies/routing) choose. See [Models](/docs/models)."
+						"description": "A model ID, alias or deployment ID, or terms such as `group:gpt-6` or `provider:azure gpt-5.6-sol` that select a group or also choose where the request runs. Send `auto` or omit it to let your [routing policy](/docs/policies/routing) choose. See [Models](/docs/models)."
 					},
 					"provider": {
 						"$ref": "#/components/schemas/ProviderRoutingPreference",
@@ -10143,66 +10143,6 @@
 					"routing": {
 						"type": "object",
 						"properties": {
-							"authors": {
-								"type": "object",
-								"properties": {
-									"allow": {
-										"minItems": 1,
-										"type": "array",
-										"items": {
-											"type": "string",
-											"minLength": 1,
-											"maxLength": 128,
-											"pattern": "^[a-z0-9][a-z0-9._-]*$"
-										},
-										"uniqueItems": true,
-										"description": "Use only these author IDs. Allow lists of several policies intersect."
-									},
-									"deny": {
-										"type": "array",
-										"items": {
-											"type": "string",
-											"minLength": 1,
-											"maxLength": 128,
-											"pattern": "^[a-z0-9][a-z0-9._-]*$"
-										},
-										"uniqueItems": true,
-										"description": "Never use these author IDs. Deny lists of several policies join."
-									}
-								},
-								"additionalProperties": false,
-								"description": "Limit candidates by author ID. An ID that the catalog in effect does not list matches nothing."
-							},
-							"groups": {
-								"description": "Limit candidates by the groups of their model, such as claude or gpt-6. A group holds the models of its subgroups too. An ID that the catalog in effect does not list matches nothing.",
-								"type": "object",
-								"properties": {
-									"allow": {
-										"minItems": 1,
-										"type": "array",
-										"items": {
-											"type": "string",
-											"minLength": 1,
-											"maxLength": 128,
-											"pattern": "^[a-z0-9][a-z0-9._-]*$"
-										},
-										"uniqueItems": true,
-										"description": "Use only these group IDs. Allow lists of several policies intersect."
-									},
-									"deny": {
-										"type": "array",
-										"items": {
-											"type": "string",
-											"minLength": 1,
-											"maxLength": 128,
-											"pattern": "^[a-z0-9][a-z0-9._-]*$"
-										},
-										"uniqueItems": true,
-										"description": "Never use these group IDs. Deny lists of several policies join."
-									}
-								},
-								"additionalProperties": false
-							},
 							"models": {
 								"type": "object",
 								"properties": {
@@ -10211,117 +10151,25 @@
 										"type": "array",
 										"items": {
 											"type": "string",
-											"minLength": 1,
-											"maxLength": 128,
-											"pattern": "^[a-z0-9][a-z0-9._-]*$"
+											"maxLength": 1024,
+											"pattern": "^\\s*(?:(?:[A-Za-z]+:|[A-Za-z0-9][A-Za-z0-9._-]{0,127}/)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}(?:\\s+|$))+$"
 										},
 										"uniqueItems": true,
-										"description": "Use only these model IDs. Allow lists of several policies intersect."
+										"description": "Use only the deployments that an entry covers. A request must fit the allow list of every policy."
 									},
 									"deny": {
 										"type": "array",
 										"items": {
 											"type": "string",
-											"minLength": 1,
-											"maxLength": 128,
-											"pattern": "^[a-z0-9][a-z0-9._-]*$"
+											"maxLength": 1024,
+											"pattern": "^\\s*(?:(?:[A-Za-z]+:|[A-Za-z0-9][A-Za-z0-9._-]{0,127}/)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}(?:\\s+|$))+$"
 										},
 										"uniqueItems": true,
-										"description": "Never use these model IDs. Deny lists of several policies join."
+										"description": "Never use the deployments that an entry covers, whichever policy lists it."
 									}
 								},
 								"additionalProperties": false,
-								"description": "Limit candidates by model ID. An ID that the catalog in effect does not list matches nothing."
-							},
-							"deployments": {
-								"type": "object",
-								"properties": {
-									"allow": {
-										"minItems": 1,
-										"type": "array",
-										"items": {
-											"type": "string",
-											"minLength": 1,
-											"maxLength": 128,
-											"pattern": "^[a-z0-9][a-z0-9._-]*$"
-										},
-										"uniqueItems": true,
-										"description": "Use only these deployment IDs. Allow lists of several policies intersect."
-									},
-									"deny": {
-										"type": "array",
-										"items": {
-											"type": "string",
-											"minLength": 1,
-											"maxLength": 128,
-											"pattern": "^[a-z0-9][a-z0-9._-]*$"
-										},
-										"uniqueItems": true,
-										"description": "Never use these deployment IDs. Deny lists of several policies join."
-									}
-								},
-								"additionalProperties": false,
-								"description": "Limit candidates by deployment ID. An ID that the catalog in effect does not list matches nothing."
-							},
-							"routes": {
-								"type": "object",
-								"properties": {
-									"allow": {
-										"minItems": 1,
-										"type": "array",
-										"items": {
-											"type": "string",
-											"minLength": 1,
-											"maxLength": 128,
-											"pattern": "^[a-z0-9][a-z0-9._-]*$"
-										},
-										"uniqueItems": true,
-										"description": "Use only these route IDs. Allow lists of several policies intersect."
-									},
-									"deny": {
-										"type": "array",
-										"items": {
-											"type": "string",
-											"minLength": 1,
-											"maxLength": 128,
-											"pattern": "^[a-z0-9][a-z0-9._-]*$"
-										},
-										"uniqueItems": true,
-										"description": "Never use these route IDs. Deny lists of several policies join."
-									}
-								},
-								"additionalProperties": false,
-								"description": "Limit candidates by route ID. An ID that the catalog in effect does not list matches nothing."
-							},
-							"providers": {
-								"type": "object",
-								"properties": {
-									"allow": {
-										"minItems": 1,
-										"type": "array",
-										"items": {
-											"type": "string",
-											"minLength": 1,
-											"maxLength": 128,
-											"pattern": "^[a-z0-9][a-z0-9._-]*$"
-										},
-										"uniqueItems": true,
-										"description": "Use only these provider IDs. Allow lists of several policies intersect."
-									},
-									"deny": {
-										"type": "array",
-										"items": {
-											"type": "string",
-											"minLength": 1,
-											"maxLength": 128,
-											"pattern": "^[a-z0-9][a-z0-9._-]*$"
-										},
-										"uniqueItems": true,
-										"description": "Never use these provider IDs. Deny lists of several policies join."
-									}
-								},
-								"additionalProperties": false,
-								"description": "Limit candidates by provider ID. An ID that the catalog in effect does not list matches nothing."
+								"description": "Limits what requests can use. An entry is written as the model field of a request: the ID of a model or a deployment, such as gpt-5.6-sol, or a kind and an ID, such as group:claude, author:anthropic, provider:azure or route:aws-anthropic-messages. It stands for every deployment under what it names, and terms with spaces between them, such as \"group:claude provider:aws\", for the deployments under all of them. A name that the catalog in effect does not list matches nothing."
 							},
 							"retries": {
 								"type": "integer",
@@ -10393,79 +10241,18 @@
 												"asc",
 												"desc"
 											],
-											"description": "Defaults to asc. Missing values sort last in either direction. Lists take none."
-										},
-										"authors": {
-											"minItems": 1,
-											"type": "array",
-											"items": {
-												"type": "string",
-												"minLength": 1,
-												"maxLength": 128,
-												"pattern": "^[a-z0-9][a-z0-9._-]*$"
-											},
-											"uniqueItems": true,
-											"description": "Author IDs in the order to try. Candidates not listed come last."
-										},
-										"groups": {
-											"description": "Group IDs in the order to try. A model takes the place of the first listed group that holds it. Candidates not listed come last.",
-											"minItems": 1,
-											"type": "array",
-											"items": {
-												"type": "string",
-												"minLength": 1,
-												"maxLength": 128,
-												"pattern": "^[a-z0-9][a-z0-9._-]*$"
-											},
-											"uniqueItems": true
+											"description": "Defaults to asc. Missing values sort last in either direction. A list takes none."
 										},
 										"models": {
 											"minItems": 1,
 											"type": "array",
 											"items": {
 												"type": "string",
-												"minLength": 1,
-												"maxLength": 128,
-												"pattern": "^[a-z0-9][a-z0-9._-]*$"
+												"maxLength": 1024,
+												"pattern": "^\\s*(?:(?:[A-Za-z]+:|[A-Za-z0-9][A-Za-z0-9._-]{0,127}/)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}(?:\\s+|$))+$"
 											},
 											"uniqueItems": true,
-											"description": "Model IDs in the order to try. Candidates not listed come last."
-										},
-										"deployments": {
-											"minItems": 1,
-											"type": "array",
-											"items": {
-												"type": "string",
-												"minLength": 1,
-												"maxLength": 128,
-												"pattern": "^[a-z0-9][a-z0-9._-]*$"
-											},
-											"uniqueItems": true,
-											"description": "Deployment IDs in the order to try. Candidates not listed come last."
-										},
-										"routes": {
-											"minItems": 1,
-											"type": "array",
-											"items": {
-												"type": "string",
-												"minLength": 1,
-												"maxLength": 128,
-												"pattern": "^[a-z0-9][a-z0-9._-]*$"
-											},
-											"uniqueItems": true,
-											"description": "Route IDs in the order to try. Candidates not listed come last."
-										},
-										"providers": {
-											"minItems": 1,
-											"type": "array",
-											"items": {
-												"type": "string",
-												"minLength": 1,
-												"maxLength": 128,
-												"pattern": "^[a-z0-9][a-z0-9._-]*$"
-											},
-											"uniqueItems": true,
-											"description": "Provider IDs in the order to try. Candidates not listed come last."
+											"description": "What to try first, written as in routing.models. A deployment takes the place of the first entry that covers it, and those that no entry covers come last."
 										}
 									},
 									"additionalProperties": false,
@@ -10477,37 +10264,12 @@
 										},
 										{
 											"required": [
-												"authors"
-											]
-										},
-										{
-											"required": [
-												"groups"
-											]
-										},
-										{
-											"required": [
 												"models"
-											]
-										},
-										{
-											"required": [
-												"deployments"
-											]
-										},
-										{
-											"required": [
-												"routes"
-											]
-										},
-										{
-											"required": [
-												"providers"
 											]
 										}
 									]
 								},
-								"description": "Up to four criteria that order the deployments a request can use. Each orders the ties of the one before. A criterion is by, a CEL expression with an optional direction, or one list of author, group, model, deployment, route or provider IDs, which ranks candidates by their position in the list. Required criteria apply from the organization policy down to the request policy, then default criteria from the closest policy out. A request fails, naming the tied models or deployments, when the criteria leave a tie among those it would try."
+								"description": "Up to four criteria that order the deployments a request can use. Each orders the ties of the one before. A criterion is by, a CEL expression with an optional direction, or models, a list of what to try first. Required criteria apply from the organization policy down to the request policy, then default criteria from the closest policy out. A request fails, naming the tied models or deployments, when the criteria leave a tie among those it would try."
 							}
 						},
 						"additionalProperties": false,
@@ -13739,66 +13501,6 @@
 								"routing": {
 									"type": "object",
 									"properties": {
-										"authors": {
-											"type": "object",
-											"properties": {
-												"allow": {
-													"minItems": 1,
-													"type": "array",
-													"items": {
-														"type": "string",
-														"minLength": 1,
-														"maxLength": 128,
-														"pattern": "^[a-z0-9][a-z0-9._-]*$"
-													},
-													"uniqueItems": true,
-													"description": "Use only these author IDs. Allow lists of several policies intersect."
-												},
-												"deny": {
-													"type": "array",
-													"items": {
-														"type": "string",
-														"minLength": 1,
-														"maxLength": 128,
-														"pattern": "^[a-z0-9][a-z0-9._-]*$"
-													},
-													"uniqueItems": true,
-													"description": "Never use these author IDs. Deny lists of several policies join."
-												}
-											},
-											"additionalProperties": false,
-											"description": "Limit candidates by author ID. An ID that the catalog in effect does not list matches nothing."
-										},
-										"groups": {
-											"description": "Limit candidates by the groups of their model, such as claude or gpt-6. A group holds the models of its subgroups too. An ID that the catalog in effect does not list matches nothing.",
-											"type": "object",
-											"properties": {
-												"allow": {
-													"minItems": 1,
-													"type": "array",
-													"items": {
-														"type": "string",
-														"minLength": 1,
-														"maxLength": 128,
-														"pattern": "^[a-z0-9][a-z0-9._-]*$"
-													},
-													"uniqueItems": true,
-													"description": "Use only these group IDs. Allow lists of several policies intersect."
-												},
-												"deny": {
-													"type": "array",
-													"items": {
-														"type": "string",
-														"minLength": 1,
-														"maxLength": 128,
-														"pattern": "^[a-z0-9][a-z0-9._-]*$"
-													},
-													"uniqueItems": true,
-													"description": "Never use these group IDs. Deny lists of several policies join."
-												}
-											},
-											"additionalProperties": false
-										},
 										"models": {
 											"type": "object",
 											"properties": {
@@ -13807,117 +13509,25 @@
 													"type": "array",
 													"items": {
 														"type": "string",
-														"minLength": 1,
-														"maxLength": 128,
-														"pattern": "^[a-z0-9][a-z0-9._-]*$"
+														"maxLength": 1024,
+														"pattern": "^\\s*(?:(?:[A-Za-z]+:|[A-Za-z0-9][A-Za-z0-9._-]{0,127}/)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}(?:\\s+|$))+$"
 													},
 													"uniqueItems": true,
-													"description": "Use only these model IDs. Allow lists of several policies intersect."
+													"description": "Use only the deployments that an entry covers. A request must fit the allow list of every policy."
 												},
 												"deny": {
 													"type": "array",
 													"items": {
 														"type": "string",
-														"minLength": 1,
-														"maxLength": 128,
-														"pattern": "^[a-z0-9][a-z0-9._-]*$"
+														"maxLength": 1024,
+														"pattern": "^\\s*(?:(?:[A-Za-z]+:|[A-Za-z0-9][A-Za-z0-9._-]{0,127}/)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}(?:\\s+|$))+$"
 													},
 													"uniqueItems": true,
-													"description": "Never use these model IDs. Deny lists of several policies join."
+													"description": "Never use the deployments that an entry covers, whichever policy lists it."
 												}
 											},
 											"additionalProperties": false,
-											"description": "Limit candidates by model ID. An ID that the catalog in effect does not list matches nothing."
-										},
-										"deployments": {
-											"type": "object",
-											"properties": {
-												"allow": {
-													"minItems": 1,
-													"type": "array",
-													"items": {
-														"type": "string",
-														"minLength": 1,
-														"maxLength": 128,
-														"pattern": "^[a-z0-9][a-z0-9._-]*$"
-													},
-													"uniqueItems": true,
-													"description": "Use only these deployment IDs. Allow lists of several policies intersect."
-												},
-												"deny": {
-													"type": "array",
-													"items": {
-														"type": "string",
-														"minLength": 1,
-														"maxLength": 128,
-														"pattern": "^[a-z0-9][a-z0-9._-]*$"
-													},
-													"uniqueItems": true,
-													"description": "Never use these deployment IDs. Deny lists of several policies join."
-												}
-											},
-											"additionalProperties": false,
-											"description": "Limit candidates by deployment ID. An ID that the catalog in effect does not list matches nothing."
-										},
-										"routes": {
-											"type": "object",
-											"properties": {
-												"allow": {
-													"minItems": 1,
-													"type": "array",
-													"items": {
-														"type": "string",
-														"minLength": 1,
-														"maxLength": 128,
-														"pattern": "^[a-z0-9][a-z0-9._-]*$"
-													},
-													"uniqueItems": true,
-													"description": "Use only these route IDs. Allow lists of several policies intersect."
-												},
-												"deny": {
-													"type": "array",
-													"items": {
-														"type": "string",
-														"minLength": 1,
-														"maxLength": 128,
-														"pattern": "^[a-z0-9][a-z0-9._-]*$"
-													},
-													"uniqueItems": true,
-													"description": "Never use these route IDs. Deny lists of several policies join."
-												}
-											},
-											"additionalProperties": false,
-											"description": "Limit candidates by route ID. An ID that the catalog in effect does not list matches nothing."
-										},
-										"providers": {
-											"type": "object",
-											"properties": {
-												"allow": {
-													"minItems": 1,
-													"type": "array",
-													"items": {
-														"type": "string",
-														"minLength": 1,
-														"maxLength": 128,
-														"pattern": "^[a-z0-9][a-z0-9._-]*$"
-													},
-													"uniqueItems": true,
-													"description": "Use only these provider IDs. Allow lists of several policies intersect."
-												},
-												"deny": {
-													"type": "array",
-													"items": {
-														"type": "string",
-														"minLength": 1,
-														"maxLength": 128,
-														"pattern": "^[a-z0-9][a-z0-9._-]*$"
-													},
-													"uniqueItems": true,
-													"description": "Never use these provider IDs. Deny lists of several policies join."
-												}
-											},
-											"additionalProperties": false,
-											"description": "Limit candidates by provider ID. An ID that the catalog in effect does not list matches nothing."
+											"description": "Limits what requests can use. An entry is written as the model field of a request: the ID of a model or a deployment, such as gpt-5.6-sol, or a kind and an ID, such as group:claude, author:anthropic, provider:azure or route:aws-anthropic-messages. It stands for every deployment under what it names, and terms with spaces between them, such as \"group:claude provider:aws\", for the deployments under all of them. A name that the catalog in effect does not list matches nothing."
 										},
 										"retries": {
 											"type": "integer",
@@ -13989,79 +13599,18 @@
 															"asc",
 															"desc"
 														],
-														"description": "Defaults to asc. Missing values sort last in either direction. Lists take none."
-													},
-													"authors": {
-														"minItems": 1,
-														"type": "array",
-														"items": {
-															"type": "string",
-															"minLength": 1,
-															"maxLength": 128,
-															"pattern": "^[a-z0-9][a-z0-9._-]*$"
-														},
-														"uniqueItems": true,
-														"description": "Author IDs in the order to try. Candidates not listed come last."
-													},
-													"groups": {
-														"description": "Group IDs in the order to try. A model takes the place of the first listed group that holds it. Candidates not listed come last.",
-														"minItems": 1,
-														"type": "array",
-														"items": {
-															"type": "string",
-															"minLength": 1,
-															"maxLength": 128,
-															"pattern": "^[a-z0-9][a-z0-9._-]*$"
-														},
-														"uniqueItems": true
+														"description": "Defaults to asc. Missing values sort last in either direction. A list takes none."
 													},
 													"models": {
 														"minItems": 1,
 														"type": "array",
 														"items": {
 															"type": "string",
-															"minLength": 1,
-															"maxLength": 128,
-															"pattern": "^[a-z0-9][a-z0-9._-]*$"
+															"maxLength": 1024,
+															"pattern": "^\\s*(?:(?:[A-Za-z]+:|[A-Za-z0-9][A-Za-z0-9._-]{0,127}/)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}(?:\\s+|$))+$"
 														},
 														"uniqueItems": true,
-														"description": "Model IDs in the order to try. Candidates not listed come last."
-													},
-													"deployments": {
-														"minItems": 1,
-														"type": "array",
-														"items": {
-															"type": "string",
-															"minLength": 1,
-															"maxLength": 128,
-															"pattern": "^[a-z0-9][a-z0-9._-]*$"
-														},
-														"uniqueItems": true,
-														"description": "Deployment IDs in the order to try. Candidates not listed come last."
-													},
-													"routes": {
-														"minItems": 1,
-														"type": "array",
-														"items": {
-															"type": "string",
-															"minLength": 1,
-															"maxLength": 128,
-															"pattern": "^[a-z0-9][a-z0-9._-]*$"
-														},
-														"uniqueItems": true,
-														"description": "Route IDs in the order to try. Candidates not listed come last."
-													},
-													"providers": {
-														"minItems": 1,
-														"type": "array",
-														"items": {
-															"type": "string",
-															"minLength": 1,
-															"maxLength": 128,
-															"pattern": "^[a-z0-9][a-z0-9._-]*$"
-														},
-														"uniqueItems": true,
-														"description": "Provider IDs in the order to try. Candidates not listed come last."
+														"description": "What to try first, written as in routing.models. A deployment takes the place of the first entry that covers it, and those that no entry covers come last."
 													}
 												},
 												"additionalProperties": false,
@@ -14073,37 +13622,12 @@
 													},
 													{
 														"required": [
-															"authors"
-														]
-													},
-													{
-														"required": [
-															"groups"
-														]
-													},
-													{
-														"required": [
 															"models"
-														]
-													},
-													{
-														"required": [
-															"deployments"
-														]
-													},
-													{
-														"required": [
-															"routes"
-														]
-													},
-													{
-														"required": [
-															"providers"
 														]
 													}
 												]
 											},
-											"description": "Up to four criteria that order the deployments a request can use. Each orders the ties of the one before. A criterion is by, a CEL expression with an optional direction, or one list of author, group, model, deployment, route or provider IDs, which ranks candidates by their position in the list. Required criteria apply from the organization policy down to the request policy, then default criteria from the closest policy out. A request fails, naming the tied models or deployments, when the criteria leave a tie among those it would try."
+											"description": "Up to four criteria that order the deployments a request can use. Each orders the ties of the one before. A criterion is by, a CEL expression with an optional direction, or models, a list of what to try first. Required criteria apply from the organization policy down to the request policy, then default criteria from the closest policy out. A request fails, naming the tied models or deployments, when the criteria leave a tie among those it would try."
 										}
 									},
 									"additionalProperties": false,
@@ -14146,7 +13670,7 @@
 					"model": {
 						"type": "string",
 						"minLength": 1,
-						"description": "A model ID, alias or deployment ID, or terms that select a group or also choose where the request runs. Only deployments whose [route](/docs/policies/routing-fields#route-and-provider) serves the `messages` interface take the request. Omit it to let your [routing policy](/docs/policies/routing) choose. See [Models](/docs/models)."
+						"description": "A model ID, alias or deployment ID, or terms that select a group or also choose where the request runs. Only deployments whose [route](/docs/policies/routing-fields#route-and-provider) serves the `messages` interface take the request. Send `auto` or omit it to let your [routing policy](/docs/policies/routing) choose. See [Models](/docs/models)."
 					},
 					"messages": {
 						"type": "array",

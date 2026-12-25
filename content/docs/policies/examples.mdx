@@ -140,7 +140,7 @@ request records stay with your account, both in the region that the sign-in page
 ```json title="Organization policy"
 {
 	"routing": {
-		"providers": { "allow": ["openai", "anthropic"] }
+		"models": { "allow": ["provider:openai", "provider:anthropic"] }
 	}
 }
 ```
@@ -158,9 +158,56 @@ its own. On AWS, this uses only Amazon Bedrock, and every other provider as befo
 }
 ```
 
-`route.id` in a [sort](/docs/policies/routing#ordering) prefers a route instead, and `routes` in an
-[allow or deny list](/docs/policies/routing#allow-and-deny-lists) takes whole route IDs. The
-[catalog](https://stogas.ai/catalog) lists the routes of each provider.
+To prefer a route instead, read `route.id` in a [sort](/docs/policies/routing#ordering). An
+[allow or deny list](/docs/policies/routing#allow-and-deny-lists) takes a whole route ID, such as
+`route:aws-bedrock-runtime-messages`. The [catalog](https://stogas.ai/catalog) lists the routes of each
+provider.
+
+## Models
+
+### Allow only some models
+
+A list takes models, groups, authors, providers and deployments together.
+
+```json title="Key policy"
+{
+	"routing": {
+		"models": { "allow": ["group:claude-sonnet", "gpt-5.6-sol", "author:mistral-ai"] }
+	}
+}
+```
+
+### Use one model for every request
+
+Allow one model. A request that sends `auto`, leaves out `model` or names something wider, such as
+`provider:openai`, gets that model. A request for another model gets `model_unavailable`.
+
+```json title="Key policy"
+{
+	"routing": {
+		"models": { "allow": ["gpt-5.6-sol"] }
+	}
+}
+```
+
+### Refuse requests that name a model
+
+`request.model` is empty when a request sends `auto` or leaves out `model`. Every other request gets
+`model_unavailable`, and the message names the rule. The key's
+[sort criteria](/docs/policies/routing#ordering) choose among the allowed models.
+
+```json title="Key policy"
+{
+	"routing": {
+		"models": { "allow": ["group:claude-sonnet"] }
+	},
+	"rules": {
+		"send_auto_as_the_model": {
+			"routing": { "filter": "size(request.model) == 0" }
+		}
+	}
+}
+```
 
 ## Countries, networks and connections
 
@@ -225,7 +272,7 @@ credential.
 ```json title="Key policy"
 {
 	"routing": {
-		"sort": [{ "providers": ["openai", "azure"] }],
+		"sort": [{ "models": ["provider:openai", "provider:azure"] }],
 		"fallbacks": 1
 	}
 }
