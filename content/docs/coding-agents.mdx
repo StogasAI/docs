@@ -164,20 +164,9 @@ client_id = "Codex"
 }
 ```
 
-The agent opens your browser. You sign in there as you do for the dashboard, also through
-[single sign-on](/docs/single-sign-on), and approve the API key that the agent then sends with its
-requests:
-
-- **New key** creates a [member key](/docs/api-keys#member-keys) in a
-  [folder where you can create one](/docs/folders#let-members-create-their-own-keys). It has the
-  agent's name, which you can change, and you can set its expiration and policy. If you can use and
-  manage every API key, you can also leave it out of folders, which creates a
-  [service key](/docs/api-keys#service-keys).
-- **Existing key** offers your member keys and every service key that you hold **Use** on, such as
-  one that several people share. When you sign in to the same agent again, also on another
-  computer, its last key is selected as long as the key's name starts with the agent's.
-
-The organization ID in the settings above is in the address of every dashboard page.
+The agent opens your browser, where you choose one of the [API keys](/docs/api-keys) that you can
+use, or create one. The agent then sends that key with its requests. The organization ID in the
+settings above is in the address of every dashboard page.
 
 | Agent       | Your settings          | Settings for everyone on a computer                                                                                 | To sign in                                             |
 | ----------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
@@ -185,56 +174,14 @@ The organization ID in the settings above is in the address of every dashboard p
 | OpenCode    | `opencode.jsonc`       | [`opencode.json`](https://opencode.ai/docs/config) in its system folder                                             | `/connect` or `opencode auth login stogas`             |
 | Claude Code | Not possible           | [`managed-settings.json`](https://code.claude.com/docs/en/llm-gateway-rollout#set-up-sign-in-with-company-accounts) | `/login` or `claude auth login --organization-gateway` |
 
-- The sign-in lasts until the key expires, and 90 days at most. Unless you set another expiration, a
-  new key expires after 90 days, or after your organization's key and token lifetime if that is
-  shorter. The agent then asks you to sign in again, and an expired key that you manage gets a new
-  secret.
-- After the key is rotated or deleted, the agent's requests fail with `401`. Sign out in the agent,
-  then sign in again.
+- When the key expires, the agent asks you to sign in again. Claude Code also asks every 30 days.
+- After the key is rotated or deleted, the agent's requests fail with `401`. Sign in again to choose
+  another key. Codex 0.180 keeps the old one until you delete `~/.codex/secrets/gateway_oauth.age`.
+- When the agent runs on another machine, the last page of the sign-in doesn't load. Paste its
+  address into OpenCode or Claude Code. For Codex, add `redirect_port = 43127` below `client_id`
+  and connect with `ssh -L 43127:127.0.0.1:43127 <host>`.
 - Codex and OpenCode also take the base URL that [`stogas serve`](/docs/cli#serve) prints. Claude
   Code signs in only to an `https` address.
-
-### Set up everyone in a company
-
-1. Connect your [identity provider](/docs/single-sign-on), and let people at your domains
-   [join without an invite](/docs/single-sign-on#who-can-join).
-2. Create a [folder](/docs/folders) for the keys of coding agents, and let each member create one key
-   in it for each agent that they use.
-3. Give your default role **Use** on the folder. Everyone who joins without an invite has that role.
-4. Install the agents' settings for everyone on each computer.
-
-At the first sign-in to an agent, a developer joins your organization and approves a new key in the
-folder. Each [request record](/docs/request-records) names the developer.
-
-One folder is enough for everyone. [Roles](/docs/members#roles) and more folders divide it as your
-company needs:
-
-| To                                                   | Use                                                                                                                                              |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Cap what each developer spends                       | A [limit for each member](/docs/policies/limits#a-limit-for-each-folder-member-or-key) in the folder's policy                                    |
-| Limit some developers to certain models or a budget  | A role with its own [policy](/docs/policies/scopes), which applies to all member keys of the people who have it                                  |
-| Give a project its own budget, models or managers    | Another folder, with **Use** for the roles or members who work on it. Someone who can create keys in several folders chooses one at each sign-in |
-| Let your identity provider decide who has which role | [Roles from groups](/docs/single-sign-on#roles-from-groups)                                                                                      |
-| See the usage of a role, a folder or one person      | [Analytics](/docs/analytics)                                                                                                                     |
-
-A member who loses their last **Use** on a folder
-[loses their keys in it](/docs/folders#let-members-create-their-own-keys), and removing a member
-deletes all of their keys. What changes at your identity provider arrives at once through
-[SCIM](/docs/single-sign-on#provisioning). Without SCIM it arrives at the person's next sign-in
-through your provider, so the key of someone who never signs in again works until it expires or you
-remove the member.
-
-### Sign in on a remote machine
-
-After you approve the agent, your browser opens an address of the computer that the browser runs
-on. When the agent runs on another machine, that page doesn't load.
-
-- **OpenCode and Claude Code.** Copy the address of that page and paste it where the agent waits. In
-  Claude Code, use `/login`.
-- **Codex.** Add `redirect_port = 43127` below `client_id`, and connect with
-  `ssh -L 43127:127.0.0.1:43127 <host>`. Codex keeps its sign-in in the credential store of the
-  operating system. On a machine without one, such as many Linux servers, use an API key.
-- **CI jobs.** Use a [workload identity](/docs/workload-identity) or an API key.
 
 ### Connect another agent
 
@@ -243,7 +190,7 @@ on. When the agent runs on another machine, that page doesn't load.
 | Issuer            | `https://app.stogas.ai/<organization-id>`                                    |
 | Authorization URL | `https://app.stogas.ai/<organization-id>/authorize`                          |
 | Token URL         | `https://app.stogas.ai/api/auth/token`                                       |
-| Client ID         | The agent's name, up to 50 characters. A new key starts with this name.      |
+| Client ID         | The agent's name, up to 50 characters                                        |
 | Client secret     | None                                                                         |
 | Scope             | `inference`                                                                  |
 | Flow              | Authorization code with an `S256` code challenge                             |
