@@ -5,6 +5,7 @@ import { codeUsages } from '@/lib/openapi-code-usage';
 import { createOpenAPIPageBase } from 'fumadocs-openapi/ui/base';
 import type { OpenAPIPageProps_Spec } from 'fumadocs-openapi/ui';
 import { openapiHighlighter } from '@/lib/api-highlight';
+import { withoutRepeatedValue } from '@/lib/schema-tags';
 import { OpenAPIRequestBody } from './openapi-request-body';
 import { OpenAPICodeBlock } from './openapi-code-block';
 import { useStogasOrigin } from './stogas-link';
@@ -33,6 +34,7 @@ const options = {
 	codeUsages,
 	generateTypeScriptDefinitions: false,
 	components: { CodeBlock: OpenAPICodeBlock, SchemaUI: Schema },
+	schemaUI: { transform: withoutRepeatedValue },
 	content: {
 		renderOperationLayout: (slots) => (
 			<div className="stogas-api-operation-layout">

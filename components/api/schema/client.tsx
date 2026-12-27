@@ -46,7 +46,7 @@ const TypeContext = createContext<{
 const typeClassName = 'font-mono text-xs text-fd-muted-foreground';
 
 const crumbClassName =
-	'truncate rounded-md px-1.5 py-1 text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fd-ring data-popup-open:bg-fd-accent';
+	'truncate rounded-md px-1.5 py-1 text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fd-ring data-popup-open:bg-fd-accent';
 
 const chevronClassName = 'size-3.5 shrink-0 text-fd-muted-foreground/60';
 
@@ -267,7 +267,7 @@ function SchemaCard({
 									onChange={(e) => setFilter({ key: filterKey, value: e.target.value })}
 									aria-label={t('Filter Properties')}
 									placeholder={t('Filter Properties')}
-									className="text-fd-foreground placeholder:text-fd-muted-foreground min-w-0 flex-1 bg-transparent text-[0.8125rem] outline-none"
+									className="text-fd-foreground placeholder:text-fd-muted-foreground min-w-0 flex-1 bg-transparent text-[0.8125rem] outline-hidden"
 								/>
 							</label>
 						)}
@@ -344,7 +344,7 @@ function Breadcrumbs({
 				<Menu.Item
 					key={i}
 					onClick={() => onBack(i)}
-					className="data-highlighted:bg-fd-accent data-highlighted:text-fd-accent-foreground truncate rounded-md px-2 py-1.5 outline-none"
+					className="data-highlighted:bg-fd-accent data-highlighted:text-fd-accent-foreground truncate rounded-md px-2 py-1.5 outline-hidden"
 				>
 					{name}
 				</Menu.Item>
@@ -369,7 +369,7 @@ function Breadcrumbs({
 					<span
 						aria-current="page"
 						tabIndex={-1}
-						className="focus-visible:ring-fd-ring truncate rounded-md px-1.5 py-1 font-medium focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+						className="focus-visible:ring-fd-ring truncate rounded-md px-1.5 py-1 font-medium focus-visible:ring-2 focus-visible:outline-hidden focus-visible:ring-inset"
 					>
 						{name}
 					</span>
@@ -393,7 +393,7 @@ function Breadcrumbs({
 					</Menu.Trigger>
 					<Menu.Portal>
 						<Menu.Positioner align="start" sideOffset={4} className="z-50">
-							<Menu.Popup className="bg-fd-popover text-fd-popover-foreground flex max-h-(--available-height) max-w-72 min-w-40 origin-(--transform-origin) flex-col overflow-y-auto rounded-xl border p-1 font-mono text-[0.8125rem] shadow-lg transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none">
+							<Menu.Popup className="bg-fd-popover text-fd-popover-foreground flex max-h-(--available-height) max-w-72 min-w-40 origin-(--transform-origin) flex-col overflow-y-auto rounded-xl border p-1 font-mono text-[0.8125rem] shadow-lg outline-hidden transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none">
 								{menuItems}
 							</Menu.Popup>
 						</Menu.Positioner>
@@ -533,7 +533,9 @@ function ObjectProperty({
 					)}
 				</code>
 				{schema.type === 'primitive' ? (
-					<span className={typeClassName}>{schema.aliasName}</span>
+					<span className={typeClassName} data-type={schema.primitive}>
+						{schema.aliasName}
+					</span>
 				) : (
 					<TypeInfo name={name} $ref={$type}>
 						{schema.aliasName}
@@ -574,12 +576,19 @@ function TypeInfo({ name, $ref, children }: { name: string; $ref: string; childr
 	const schema = refs[$ref];
 
 	if (schema.type === 'primitive' && !schema.description && !schema.infoTags?.length) {
-		return <span className={typeClassName}>{children}</span>;
+		return (
+			<span className={typeClassName} data-type={schema.primitive}>
+				{children}
+			</span>
+		);
 	}
 
 	if (schema.type === 'and' || schema.type === 'or') {
 		return (
-			<span className={cn(typeClassName, 'flex flex-wrap items-center gap-1.5')}>
+			<span
+				className={cn(typeClassName, 'flex flex-wrap items-center gap-1.5')}
+				data-type={schema.type}
+			>
 				{schema.items.map((item, i) => (
 					<Fragment key={item.$type}>
 						{i > 0 && (schema.type === 'and' ? '&' : '|')}
@@ -594,7 +603,7 @@ function TypeInfo({ name, $ref, children }: { name: string; $ref: string; childr
 
 	if (schema.type === 'array') {
 		return (
-			<span className={cn(typeClassName, 'flex flex-wrap items-center')}>
+			<span className={cn(typeClassName, 'flex flex-wrap items-center')} data-type="array">
 				{'array<'}
 				<TypeInfo name={`${name}[]`} $ref={schema.item.$type}>
 					{refs[schema.item.$type].aliasName}
@@ -609,6 +618,7 @@ function TypeInfo({ name, $ref, children }: { name: string; $ref: string; childr
 			type="button"
 			aria-expanded={isExpanded?.(name, $ref)}
 			onClick={() => open(name, $ref)}
+			data-type={schema.type === 'primitive' ? schema.primitive : schema.type}
 			className={cn(
 				typeClassName,
 				'hover:text-fd-accent-foreground aria-expanded:text-fd-accent-foreground text-start underline decoration-dotted underline-offset-4 transition-colors aria-expanded:decoration-solid'
@@ -616,67 +626,6 @@ function TypeInfo({ name, $ref, children }: { name: string; $ref: string; childr
 		>
 			{children}
 		</button>
-	);
-}
-
-/** a tag that opens a referenced schema, as the type of a property named `name` does */
-function OpenTag({ label, value, open: { name, $ref } }: Extract<InfoTag, { open: unknown }>) {
-	const { open, isExpanded } = use(TypeContext)!;
-
-	return (
-		<button
-			type="button"
-			aria-expanded={isExpanded?.(name, $ref)}
-			onClick={() => open(name, $ref)}
-			className={cn(
-				tagClassName,
-				'group/open hover:bg-fd-accent hover:text-fd-accent-foreground focus-visible:ring-fd-ring aria-expanded:bg-fd-accent inline-flex max-w-full items-center gap-1.5 text-start transition-colors focus-visible:ring-2 focus-visible:outline-none motion-reduce:transition-none'
-			)}
-		>
-			<span className="not-prose text-fd-muted-foreground shrink-0">{label}</span>
-			{value && <code className="not-prose min-w-0 truncate">{value}</code>}
-			<ChevronRightIcon className="text-fd-muted-foreground size-3 shrink-0 transition-transform duration-200 group-hover/open:translate-x-0.5 motion-reduce:transition-none" />
-		</button>
-	);
-}
-
-/** a longer list shows its first items, hiding at least 5 */
-const listLimit = 12;
-const listPreview = 8;
-
-function ListTag({ label, list }: Extract<InfoTag, { list: unknown }>) {
-	const t = useTranslations({ note: 'schema UI' });
-	const [expanded, setExpanded] = useState(false);
-	const collapsible = list.length > listLimit;
-
-	return (
-		<div className="not-prose flex w-full flex-wrap items-center gap-1.5 text-xs">
-			{label}
-			{(collapsible && !expanded ? list.slice(0, listPreview) : list).map((item, i) => (
-				<code key={i} className={tagClassName}>
-					{item}
-				</code>
-			))}
-			{collapsible && (
-				<button
-					type="button"
-					aria-expanded={expanded}
-					onClick={() => setExpanded(!expanded)}
-					className="text-fd-muted-foreground hover:bg-fd-accent hover:text-fd-accent-foreground focus-visible:ring-fd-ring inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 py-0.5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-				>
-					{expanded
-						? t('Show less')
-						: t('Show {count} more', { variables: { count: String(list.length - listPreview) } })}
-					<ChevronDownIcon
-						aria-hidden
-						className={cn(
-							'size-3 transition-transform duration-200 motion-reduce:transition-none',
-							expanded && 'rotate-180'
-						)}
-					/>
-				</button>
-			)}
-		</div>
 	);
 }
 
@@ -690,7 +639,7 @@ function SchemaDescription({
 	if (!description && infoTags.length === 0) return null;
 
 	return (
-		<div className={cn('text-fd-muted-foreground flex flex-col gap-2', className)}>
+		<div className={cn('text-fd-muted-foreground flex flex-col gap-2 wrap-break-word', className)}>
 			{description && <div className="prose-no-margin">{description}</div>}
 			{infoTags.length > 0 && (
 				<div className="flex flex-wrap gap-1.5">
@@ -716,9 +665,9 @@ function SchemaDescription({
 							>
 								<span className="not-prose text-fd-muted-foreground shrink-0">{tag.label}</span>
 								{tag.prose ? (
-									<div className="prose-sm prose-no-margin min-w-0 flex-1">{tag.value}</div>
+									<div className="prose-xs prose-no-margin min-w-0 flex-1">{tag.value}</div>
 								) : (
-									<code className="not-prose min-w-0 wrap-break-word">{tag.value}</code>
+									<code className="not-prose min-w-0">{tag.value}</code>
 								)}
 							</div>
 						);
@@ -726,5 +675,98 @@ function SchemaDescription({
 				</div>
 			)}
 		</div>
+	);
+}
+
+/** a longer list shows its first items, hiding at least 5 */
+const listLimit = 12;
+const listPreview = 8;
+
+/** values as chips, or beside their descriptions when any has one */
+function ListTag({ label, list }: Extract<InfoTag, { list: unknown }>) {
+	const t = useTranslations({ note: 'schema UI' });
+	const [expanded, setExpanded] = useState(false);
+	const collapsible = list.length > listLimit;
+	const items = collapsible && !expanded ? list.slice(0, listPreview) : list;
+	const toggle = collapsible && (
+		<button
+			type="button"
+			aria-expanded={expanded}
+			onClick={() => setExpanded(!expanded)}
+			className="text-fd-muted-foreground hover:bg-fd-accent hover:text-fd-accent-foreground focus-visible:ring-fd-ring inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 py-0.5 transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
+		>
+			{expanded
+				? t('Show less')
+				: t('Show {count} more', { variables: { count: String(list.length - listPreview) } })}
+			<ChevronDownIcon
+				aria-hidden
+				className={cn(
+					'size-3 transition-transform duration-200 motion-reduce:transition-none',
+					expanded && 'rotate-180'
+				)}
+			/>
+		</button>
+	);
+
+	if (list.every((item) => typeof item === 'string'))
+		return (
+			<div className="not-prose flex w-full flex-wrap items-center gap-1.5 text-xs">
+				{label}
+				{items.map((item, i) => (
+					<code key={i} className={tagClassName}>
+						{typeof item === 'string' ? item : item.value}
+					</code>
+				))}
+				{toggle}
+			</div>
+		);
+
+	return (
+		<div className="flex w-full flex-col items-start gap-1.5 text-xs">
+			<span className="not-prose">{label}</span>
+			<div className="grid w-full grid-cols-[fit-content(40%)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2">
+				{items.map((item, i) => {
+					const { value, description } = typeof item === 'string' ? { value: item } : item;
+					return (
+						<Fragment key={i}>
+							<code className={cn(tagClassName, 'not-prose justify-self-start wrap-anywhere')}>
+								{value}
+							</code>
+							<div className="prose-xs prose-no-margin min-w-0">{description}</div>
+						</Fragment>
+					);
+				})}
+			</div>
+			{toggle && <div className="not-prose">{toggle}</div>}
+		</div>
+	);
+}
+
+/** a tag opening a schema, like the type of a property */
+function OpenTag({
+	label,
+	value,
+	open: { name, $ref }
+}: {
+	label: ReactNode;
+	value?: ReactNode;
+	open: { name: string; $ref: string };
+}) {
+	const { open, isExpanded } = use(TypeContext)!;
+
+	return (
+		<button
+			type="button"
+			aria-expanded={isExpanded?.(name, $ref)}
+			onClick={() => open(name, $ref)}
+			className={cn(
+				tagClassName,
+				'group/open hover:bg-fd-accent hover:text-fd-accent-foreground focus-visible:ring-fd-ring aria-expanded:bg-fd-accent inline-flex max-w-full items-center gap-1.5 text-start transition-colors focus-visible:ring-2 focus-visible:outline-hidden'
+			)}
+		>
+			<span className="not-prose text-fd-muted-foreground shrink-0">{label}</span>
+			{value && <code className="not-prose min-w-0 truncate">{value}</code>}
+			<ChevronRightIcon className="text-fd-muted-foreground size-3 shrink-0 transition-transform duration-200 group-hover/open:translate-x-0.5 motion-reduce:transition-none" />
+		</button>
 	);
 }
