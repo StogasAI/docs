@@ -365,16 +365,16 @@ Anthropic's [MCP connector](https://platform.claude.com/docs/en/agents-and-tools
 calls the server on the deployments whose catalog entry lists the `mcp` hosted tool.
 
 - `require_approval` must be `"never"`, and `allowed_tools` must be a list of tool names.
-- `connector_id`, `tunnel_id`, `headers`, `server_description`, `allowed_callers`,
-  `defer_loading` and `max_tool_calls` return a 400 error, and so does a `tool_choice` that selects
-  a server.
+- `connector_id`, `tunnel_id`, `headers`, `server_description`, `allowed_callers` and
+  `max_tool_calls` return a 400 error, and so does a `tool_choice` that selects a server.
+- With `defer_loading`, Claude loads the server's tools through a [tool search](#tool-search).
 - A deployment whose `mcp` entry in the catalog lists the version `mcp-client-2026-09-15` starts
   each response with an `mcp_list_tools` item for each server. Send it back, and the
   [hold](/docs/model-tools#holds-for-mcp) reserves nothing for that server's tool list.
 - On the Messages API, send `mcp_servers` with one `mcp_toolset` in `tools` for each server, and
   the `anthropic-beta` value `mcp-client-2025-11-20`. The value `mcp-client-2026-09-15` adds the
   `mcp_tool_listing` block and a toolset's `tools`, and runs only on deployments whose `mcp` entry
-  lists that version. A toolset that sets `defer_loading` returns a 400 error.
+  lists that version.
 
 ### Calls that run in the next response
 
@@ -410,7 +410,7 @@ response opens with its result as a `web_search_call` with the same `id`.
   is in `error.code` for a search and in `web_fetch_error_code` for a fetch.
 - On the Messages API, the blocks are Anthropic's own.
 
-### Bash and text editor
+### Client tools
 
 ```jsonc title="Responses"
 {
@@ -418,21 +418,58 @@ response opens with its result as a `web_search_call` with the same `id`.
 	"input": "Fix the failing test.",
 	"tools": [
 		{ "type": "bash_20250124", "name": "bash" },
-		{ "type": "text_editor_20250728", "name": "str_replace_based_edit_tool" }
+		{ "type": "text_editor_20250728", "name": "str_replace_based_edit_tool" },
+		{ "type": "memory_20250818", "name": "memory" }
 	]
 }
 ```
 
-Claude calls both as functions. The call is a `function_call` item named `bash` or
-`str_replace_based_edit_tool` with Anthropic's arguments, such as `{"command": "go test ./..."}`.
-Run it in your application and send the result as a `function_call_output` item. Anthropic's
-[bash](https://platform.claude.com/docs/en/agents-and-tools/tool-use/bash-tool) and
-[text editor](https://platform.claude.com/docs/en/agents-and-tools/tool-use/text-editor-tool)
-guides list the arguments and results.
+Claude calls these tools as functions. The call is a `function_call` item with the tool's name and
+Anthropic's arguments, such as `{"command": "go test ./..."}`. Run it in your application and send
+the result as a `function_call_output` item. Anthropic's
+[bash](https://platform.claude.com/docs/en/agents-and-tools/tool-use/bash-tool),
+[text editor](https://platform.claude.com/docs/en/agents-and-tools/tool-use/text-editor-tool) and
+[memory](https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool) guides list the
+arguments and results.
 
-- Both tools work on Responses and the Messages API, with these versions and names only. The text
-  editor also takes `max_characters`, and both take `cache_control`.
-- Computer use, the memory tool and tool search are not available.
+- They work on Responses and the Messages API, with these versions and names only. The text editor
+  also takes `max_characters`, and all three take `cache_control` and `defer_loading`.
+- On the Messages API, Claude also takes its
+  [computer](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool) and
+  [browser](https://platform.claude.com/docs/en/agents-and-tools/tool-use/browser-use-tool) toolsets,
+  `computer_toolset_20260801` and `browser_toolset_20260801`. Older computer tools return a 400 error.
+
+### Tool search
+
+```json title="Messages"
+{
+	"model": "provider:anthropic",
+	"max_tokens": 1024,
+	"messages": [{ "role": "user", "content": "Find customer 42." }],
+	"tools": [
+		{ "type": "tool_search_tool_bm25_20251119", "name": "tool_search_tool_bm25" },
+		{
+			"name": "find_customer",
+			"description": "Returns a customer by ID.",
+			"input_schema": {
+				"type": "object",
+				"properties": { "id": { "type": "string" } },
+				"required": ["id"]
+			},
+			"defer_loading": true
+		}
+	]
+}
+```
+
+Claude searches the tools that set `defer_loading` and loads those that it needs. Responses takes
+the same tools, and OpenAI's [`tool_search`](/docs/model-tools#tool-search), which runs as Claude's
+`tool_search_tool_bm25`.
+
+- On Responses, a search is one `tool_search_call` item, which names the loaded tools in
+  `tool_references`. Send it back unchanged.
+- When Claude calls one of your functions beside a search, the search
+  [runs in the next response](#calls-that-run-in-the-next-response).
 
 ### Review tool calls before they run
 

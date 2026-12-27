@@ -8,7 +8,7 @@ A request can give the model three kinds of tools:
 
 - **Your tools** run in your application. `function` tools work on both endpoints and every
   provider. [`custom` tools](#take-free-form-input) take text that a grammar can limit. Some models
-  also know a shell tool, a file editing tool and a computer tool of their provider[^provider-tools].
+  also know a shell, a file editing, a memory and a computer tool of their provider[^provider-tools].
   You pay only for tokens.
 - **Hosted tools**, such as web search, run at the provider during the request. They can have a
   price per call.
@@ -311,13 +311,15 @@ With `"execution": "client"`, your app runs the search. Give the tool a `descrip
 ]
 ```
 
-- Deferred tools need a `tool_search` tool. When a request without one defers a top-level tool, the
-  gateway adds it.
 - A `tool_search_output` loads `function`, `custom` and `namespace` tools, which the model then
   calls as tools of the request. Your app's search can load tools that `tools` does not declare.
-- A search costs only its tokens.
-- A [remote MCP server](#remote-mcp-servers) takes `defer_loading` too. A search loads its tools as
-  a namespace named `mcp_` and the server's `server_label`.
+- When a conversation moves to a model without tool search, the tools that your app's searches loaded
+  become tools of the request, and the searches stay out.
+- When a request defers a top-level tool without a `tool_search` tool, the gateway adds one for
+  models that need it.[^deferred]
+- A search costs only its tokens, and the [hold](/docs/usage#how-a-request-is-charged) counts every
+  deferred tool as loaded.
+- A [remote MCP server](#remote-mcp-servers) takes `defer_loading` too.[^deferred-server]
 
 ## Hosted tools
 
@@ -670,8 +672,8 @@ This one lets only one server run calls without your application's approval:
   server's name in each tool's name, such as `mcp__github__create_issue`, so
   `request.clientTools.all(tool, !tool.startsWith('mcp__') || tool.startsWith('mcp__github__'))`
   allows only that server's MCP tools.
-- A provider's shell, file editing or computer tool[^provider-tools] counts under its name:
-  `shell`, `apply_patch`, `computer`, `bash` or `str_replace_based_edit_tool`.
+- A provider's shell, file editing, memory or computer tool[^provider-tools] counts under its name:
+  `shell`, `apply_patch`, `computer`, `browser`, `bash`, `memory` or `str_replace_based_edit_tool`.
 - Your application names its tools, so a filter on `request.clientTools` cannot stop an
   application that gives a tool another name. The filter reads the tools that a request declares, and
   a model can still [call another one](#run-the-call), which your application must not run.
@@ -690,7 +692,7 @@ These tools return `400` before the gateway calls a provider:
   and [Gemini's `code_interpreter`](/docs/providers/google-cloud#geminis-own-tools)
 - Image generation other than [OpenAI's `image_generation`](/docs/providers/openai#image-generation)
 - Computer tools[^computer]
-- Provider memory
+- Memory that the provider keeps
 
 [^grammar]:
     [OpenAI's guide](https://developers.openai.com/api/docs/guides/function-calling) lists the Lark
@@ -699,11 +701,12 @@ These tools return `400` before the gateway calls a provider:
 [^provider-tools]:
     [OpenAI's `shell` and `apply_patch`](/docs/providers/openai#shell-and-apply_patch) and
     [`computer`](/docs/providers/openai#computer-use), and
-    [Anthropic's bash and text editor](/docs/providers/anthropic#bash-and-text-editor).
+    [Anthropic's bash, text editor, memory and computer tools](/docs/providers/anthropic#client-tools).
 
 [^computer]:
     Except [OpenAI's `computer` tool](/docs/providers/openai#computer-use) on OpenAI,
-    [Azure](/docs/providers/azure#tools) and [AWS](/docs/providers/aws#openai-models).
+    [Azure](/docs/providers/azure#tools) and [AWS](/docs/providers/aws#openai-models), and
+    [Claude's toolsets](/docs/providers/anthropic#client-tools) on the Messages API.
 
 [^allowed-tools]:
     [OpenAI's models](/docs/providers/openai#tools) still read every declared tool, so a new list keeps
@@ -728,12 +731,20 @@ These tools return `400` before the gateway calls a provider:
 [^lists]: [Anthropic](/docs/providers/anthropic#tools) returns `400` for both lists in one tool.
 
 [^tool-search]:
-    OpenAI's models on [OpenAI](/docs/providers/openai#tools) and
-    [Azure](/docs/providers/azure#tools). On [AWS](/docs/providers/aws#openai-models) and
-    [Google Cloud](/docs/providers/google-cloud#openai-models) they take only a search that your app
-    runs, whose tools `tools` doesn't declare. A `tool_search` tool returns `400` on other models.
-    They get a deferred tool at once, except Claude, which sees it only after
-    [a message offers it](/docs/providers/anthropic#change-a-conversation-as-it-runs).
+    The [catalog](https://stogas.ai/catalog) shows which models take one, and a policy reads it as
+    [`deployment.capabilities.toolSearch`](/docs/policies/routing-fields#capabilities). Other models
+    return `400` for a `tool_search` tool. OpenAI's models on
+    [AWS](/docs/providers/aws#openai-models) and
+    [Google Cloud](/docs/providers/google-cloud#openai-models) take only a search that your app runs.
+    Leave the tools that it can load out of `tools` there, because the model gets a deferred tool at
+    once.
+
+[^deferred]:
+    OpenAI's models on OpenAI and Azure. Claude sees such a tool only after
+    [a message offers it](/docs/providers/anthropic#change-a-conversation-as-it-runs), and other
+    models get it at once.
+
+[^deferred-server]: OpenAI's models load its tools as a namespace named `mcp_` and the server's `server_label`.
 
 [^replay]:
     [Claude](/docs/providers/anthropic#tools) reads a search again only with the encrypted content
