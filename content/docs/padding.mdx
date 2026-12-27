@@ -1,5 +1,5 @@
 ---
-title: Padding
+title: Padding and pacing
 description: Hide the length and the timing of tokens, answers and prompts from an observer of the network.
 icon: RulerDimensionLine
 ---
@@ -8,97 +8,81 @@ An encrypted connection hides the text of a request and of a reply, but not thei
 time of each write. A streamed reply sends each token in its own event, so the sizes and the
 timing of the encrypted events can show which words the model wrote.
 
-The size of every reply is rounded up, over ordinary HTTPS and both
-[verified connection modes](/docs/connection-modes). A policy can also round up the size of
-provider requests and hide the timing of streams:
+- **Padding** hides the sizes. It is always on, in every [connection mode](/docs/connection-modes)
+  and on the way to the provider.
+- **Pacing** hides when each token of a stream arrived. It delays tokens, so a policy turns it on.
 
-```json title="policy.json"
-{
-	"plugins": {
-		"padding": { "providerRequest": true, "intervalMilliseconds": 200 }
-	}
-}
-```
-
-| Setting                | What it does                                                                |
-| ---------------------- | --------------------------------------------------------------------------- |
-| `providerRequest`      | Rounds up the size of the body of each provider request                     |
-| `intervalMilliseconds` | Sends the events of a stream together once in each interval, 50 to 2,000 ms |
-
-## How sizes are rounded
+## Padding
 
 | What is sent                                                  | Rounded up to a multiple of |
 | ------------------------------------------------------------- | --------------------------- |
 | A reply, each write of a streamed reply, and the whole stream | 512 bytes                   |
 | The body of a request from the SDK, the CLI or the Playground | 4,096 bytes                 |
-| The body of a provider request, with `providerRequest`        | 4,096 bytes                 |
+| The body of a request to a provider                           | 4,096 bytes                 |
 
 Longer content is rounded up in larger steps, by at most a sixteenth of its size.
 
 An event with one token is shorter than 512 bytes, so the events of an answer have the same size
 whatever the tokens are. Every request with a body of up to 4,096 bytes has the same size too.
 
-## What padding is made of
+Padding consists of:
 
-- **After a JSON reply:** spaces.
+- **After a JSON reply or the JSON body of a provider request:** spaces.
 - **Before the events of each write of a stream:** comment lines of spaces. A stream still ends with
   its last event.
-- **After the JSON body of a provider request:** spaces. They are outside the prompt, so they add
-  no tokens.
 - **In an [E2EE session](/docs/connection-modes#e2ee-over-https):** bytes inside the encrypted
   records, which the SDK removes.
 
 OpenAI clients, SSE parsers and JSON parsers skip the padding. If you
 [parse SSE directly](/docs/streaming#parse-sse-directly), ignore lines that start with `:`.
 
-Padding changes no event and no JSON value. Token counts, prices, [receipts](/docs/receipts) and
-exports are those of the same request without padding.
+Padding changes no event and no JSON value, and it adds no tokens and no charge.
+[Receipts](/docs/receipts), exports and the sizes in a [request record](/docs/request-records) are
+those of the content without padding.
 
-## Pad requests over ordinary HTTPS
+### Pad requests over ordinary HTTPS
 
 Only your client can pad a request that it sends over ordinary HTTPS. Add spaces after the JSON
-body until its size is a multiple of 4,096 bytes. They add no tokens, and no provider gets them.
+body until its size is a multiple of 4,096 bytes. They add no tokens.
 
 The SDK pads every request by itself, except a compressed body over attested TLS.
 
-## What an observer still sees
+## Pacing
 
-- The rounded sizes.
-- Without an interval, the number of events in a stream and the time between them.
-- With an interval, which intervals held events, and so about how long the answer took.
-- The sizes of what a provider sends to the gateway, which only the provider can pad.
-
-## What padding costs
-
-Padding adds no tokens and no charge. Each write of a stream takes at least 512 bytes on the
-network, and an interval delays each event by up to its length.
-
-The [request record](/docs/request-records#plugin-metrics) states the bytes that `providerRequest`
-added, and how long an interval held the first token of a stream:
-
-```json title="Request record"
+```json title="policy.json"
 {
 	"plugins": {
-		"padding": {
-			"provider_request_bytes": 1311,
-			"first_token_delay_us": 143000
-		}
+		"pacing": { "intervalMilliseconds": 200 }
 	}
 }
 ```
 
-Your client received the first token `first_token_delay_us` later than `ttft_ms`. Without an
-interval, the record has no `first_token_delay_us`.
+A paced stream sends one write at the end of each interval, from 50 to 2,000 ms. All writes have
+the same size, and together they send about 40 KB a second. If no token arrived in an interval, the
+write holds only padding. A model that writes more than about 130 tokens a second needs larger
+writes.
 
-The other sizes in a record are those of the content without padding. The analytics filter
-`padding_bytes>0` finds the requests whose provider request was padded.
+Each token waits for the end of its interval. The request record states how long the first token
+waited after `ttft_ms`:
 
-## How policies combine
+```json title="Request record"
+{
+	"plugins": {
+		"pacing": { "first_token_delay_us": 143000 }
+	}
+}
+```
 
-Each setting that any policy turns on applies, and the longest interval wins. A policy that sets
-`false` removes nothing, so a key cannot turn off the padding that its organization requires.
-
-- A permitted [request policy](/docs/policies/request-policies) can turn padding on for one
-  request. The permission is `plugins.padding`.
+- The longest interval of all policies applies, so a key cannot turn off the pacing that its
+  organization requires.
+- A permitted [request policy](/docs/policies/request-policies) can pace one request. The permission
+  is `plugins.pacing`.
 - One reply answers the whole request. Credential policies, and rules whose condition reads more
-  than `request` fields, cannot set padding.
+  than `request` fields, cannot set pacing.
+
+## What an observer still sees
+
+- The rounded sizes, and when a request and its reply start and end.
+- Without pacing, the number of events in a stream and the time between them.
+- With pacing, when a model writes more than about 130 tokens a second.
+- The sizes and the timing of what a provider sends to the gateway, which only the provider can hide.
