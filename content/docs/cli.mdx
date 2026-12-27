@@ -272,10 +272,10 @@ inference route. It succeeds when the gateway rejects the credential after its r
 admission checks, so no API key or provider is involved. It does not measure provider health or
 the success rate of your requests.
 
-| Option         | Default                         | Effect                                            |
-| -------------- | ------------------------------- | ------------------------------------------------- |
-| `--timeout-ms` | `8000`, or `32000` with a proxy | The deadline for evidence, setup and the response |
-| `--upstream`   |                                 | As for `serve`                                    |
+| Option       | Default                     | Effect                                                                           |
+| ------------ | --------------------------- | -------------------------------------------------------------------------------- |
+| `--timeout`  | `8s`, or `32s` with a proxy | The deadline for evidence, setup and the response, such as `500ms`, `8s` or `1m` |
+| `--upstream` |                             | As for `serve`                                                                   |
 
 It prints a `stogas.probe.v1` JSON report with `security`, `ready`, the verified `node_id` when
 available, `http_status` and a fixed [`error_code`](/docs/sdk-overview#errors), and exits with
@@ -288,14 +288,14 @@ stogas verify receipt response.json --request request.json
 stogas verify record <request-id>
 ```
 
-| Command                                                 | Effect                                                                                                                                                                            |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stogas verify receipt <response>`                      | Checks a saved response against its [receipt](/docs/receipts#check-a-receipt-later). A stream that you saved as it arrived works too, and so does the `stogas` object on its own. |
-| `stogas verify record <request-id>`                     | Checks the [record of a request](/docs/receipts#prove-a-request-record), which needs you signed in. Give a file with the record's proof instead, and it needs no account.         |
-| `stogas verify evidence <file>`                         | Checks saved evidence, or `-` for standard input, without network access. See [Gateway verification](/docs/verification).                                                         |
-| `stogas verify release <dir>`                           | Checks a [downloaded SDK release](/docs/reproducible-builds#verify-an-sdk-download). It downloads current evidence, unless `--evidence <file>` names a saved copy.                |
-| `stogas download-evidence --boot <hash> --output <dir>` | Saves the boot record and evidence that a receipt names, to check it [without network access](/docs/receipts#check-without-network-access)                                        |
-| `stogas proof-key create --output <file>`               | Creates a [proof key](/docs/receipts#prove-a-request-without-its-receipt) in a new file that only you can read, or pipes it to a program with `-`                                 |
+| Command                                          | Effect                                                                                                                                                                            |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stogas verify receipt <response>`               | Checks a saved response against its [receipt](/docs/receipts#check-a-receipt-later). A stream that you saved as it arrived works too, and so does the `stogas` object on its own. |
+| `stogas verify record <request-id>`              | Checks the [record of a request](/docs/receipts#prove-a-request-record), which needs you signed in. Give a file with the record's proof instead, and it needs no account.         |
+| `stogas verify evidence <file>`                  | Checks saved evidence, or `-` for standard input, without network access. See [Gateway verification](/docs/verification).                                                         |
+| `stogas verify release <dir>`                    | Checks a [downloaded SDK release](/docs/reproducible-builds#verify-an-sdk-download). It downloads current evidence, unless `--evidence <file>` names a saved copy.                |
+| `stogas download-evidence <file> --output <dir>` | Saves the boot record and evidence that the receipt or the record's proof in the file names, to check it [without network access](/docs/receipts#check-without-network-access)    |
+| `stogas proof-key create --output <file>`        | Creates a [proof key](/docs/receipts#prove-a-request-without-its-receipt) in a new file that only you can read, or pipes it to a program with `-`                                 |
 
 `verify receipt` and `verify record` download the evidence that they need. They take these options:
 
@@ -360,6 +360,7 @@ result, or writes it to the new file that `--output` names.
 ```console
 stogas register
 stogas login
+stogas whoami
 stogas organizations
 stogas login --organization 019a0000-0000-7000-8000-000000000002
 stogas logout
@@ -383,6 +384,17 @@ it. Where there is no keychain, as on most servers, the CLI prints the token for
 | `--device-code`       | You approve the sign-in on any device with a code that the CLI prints                        |
 
 You can also change when the token expires on the **Account** page. Its secret stays the same.
+
+`whoami` shows the account, the token and the organization that commands use:
+
+```text title="stogas whoami"
+Account: Ada Lovelace (019a0000-0000-7000-8000-00000000000a)
+Access token: Stogas CLI on thinkpad, read and write, expires 2027-03-27 04:09 UTC
+Organization: Acme (019a0000-0000-7000-8000-000000000001)
+```
+
+With `--json` it prints them as JSON, with the token's permissions. It exits with status 1 when you
+are not signed in, so a script can check that first.
 
 `--web` prints a code too where no browser opens, such as over SSH, through Tor, without a display,
 or in GitHub Codespaces, Google Cloud Shell, Gitpod or a VS Code dev container. Approve only a code
@@ -556,11 +568,13 @@ the only place that can open the credential, and the gateway saves the result.
 ### Call the dashboard API
 
 ```console
-stogas api /api/account
+stogas api {org}/funding/state
 stogas api {org}/keys --paginate --slurp
-stogas api POST {org}/keys --input key.json
+stogas api POST {org}/keys -f name=ci | jq -r .key
 stogas api GET {org}/analytics -f filter='outcome:failed' -F limit=20
 ```
+
+These print your balance, every API key, a new API key, and your last failed requests.
 
 The path is under `/api/`, which you can leave out. `{org}` in the path or in a `-F` value becomes
 the ID of the organization that `--organization` or `STOGAS_ORG` names, or of the first
@@ -606,7 +620,7 @@ stogas completion fish > ~/.config/fish/completions/stogas.fish
 stogas completion powershell >> $PROFILE
 ```
 
-`stogas completion elvish` prints the script for Elvish.
+`stogas completion elvish` prints the script for Elvish. Homebrew sets up Bash, Zsh and Fish itself.
 
 ## Exit status
 
