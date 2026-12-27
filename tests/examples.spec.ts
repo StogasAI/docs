@@ -57,6 +57,12 @@ function readExample(code: string): Json | undefined {
 	}
 }
 
+const requestSchemas: Record<string, Schema> = {
+	'Chat Completions': schemas.components.schemas.ChatCompletionRequest,
+	Messages: schemas.components.schemas.MessagesRequest,
+	Responses: schemas.components.schemas.ResponsesRequest
+};
+
 test('every request on a page is one that the API reference allows', () => {
 	let requests = 0;
 	for (const name of readdirSync(join(content, 'docs'), { recursive: true, encoding: 'utf8' })) {
@@ -67,24 +73,21 @@ test('every request on a page is one that the API reference allows', () => {
 		)) {
 			const value = readExample(code);
 			if (!value) continue;
-			const named = /="(Chat Completions|Responses)\b(?! usage)/.exec(title)?.[1];
+			const named = /="(Chat Completions|Responses|Messages)\b(?! usage)/.exec(title)?.[1];
 			const input = 'input' in value && ('model' in value || Array.isArray(value.input));
 			if (!named && !input && !('messages' in value)) continue;
 			// An excerpt can be a message or an input item too, and leaves the rest out.
-			const chat = named ? named === 'Chat Completions' : !input;
+			const format = named ?? (input ? 'Responses' : 'Chat Completions');
 			const request = {
 				model: 'provider:anthropic',
-				...(chat ? { messages: [{ role: 'user', content: 'Hello' }] } : { input: 'Hello' }),
+				...(format === 'Messages' && { max_tokens: 1024 }),
+				...(format === 'Responses'
+					? { input: 'Hello' }
+					: { messages: [{ role: 'user', content: 'Hello' }] }),
 				...('role' in value ? { messages: [value] } : 'type' in value ? { input: [value] } : value)
 			};
 			requests++;
-			expect(
-				problems(
-					request,
-					schemas.components.schemas[chat ? 'ChatCompletionRequest' : 'ResponsesRequest']
-				),
-				`${name}:${title}\n${code}`
-			).toEqual([]);
+			expect(problems(request, requestSchemas[format]!), `${name}:${title}\n${code}`).toEqual([]);
 		}
 	}
 	expect(requests).toBeGreaterThan(60);

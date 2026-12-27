@@ -58,8 +58,7 @@ in your application, and send the error as the result of a call that fails.
 
 A model can call a tool that your request does not declare, most often one that it called earlier in
 the conversation. Run only the tools that you declared, and answer any other call with an error, such
-as `There is no tool send_note.` The model then goes on without it. To have the gateway refuse such a
-reply, [list the tools that the model may call](#allow-some-of-the-declared-tools).
+as `There is no tool send_note.` The model then goes on without it.
 
 A model does not always write valid JSON in `arguments`. Answer such a call with an error too. Where
 a provider takes only a JSON object, the gateway sends the text inside one, under the key
@@ -103,14 +102,14 @@ Request records link each call to the request that sends its result by the
 [call ID](/docs/request-records#tool-calls), so analytics shows how long your app took.
 
 `tool_choice` accepts `auto`, `none`, `required` or a named function or custom tool, which the
-model calls exactly once. Some models cannot be forced to call a tool[^forced], and a request with
+model must then call. Some models cannot be forced to call a tool[^forced], and a request with
 `required` or a named tool leaves their deployments out. On some deployments the model can still
 call a tool under `none`, or write a call into its text, most often after an earlier call. A
-request with tools and `none` goes only to deployments whose `capabilities.toolChoiceNone` is true.
+request with tools and `none` goes to the deployments whose `capabilities.toolChoiceNone` is true
+when your key can use one.
 
-`parallel_tool_calls: false` returns at most one tool call per turn on every deployment. Some
-models write several calls anyway, and you then get the first call and pay for the tokens of all of
-them.
+`parallel_tool_calls: false` asks for at most one tool call per turn. Some models write several
+anyway, and you get every call.
 
 On Responses, an `additional_tools` input item can also declare tools, as Codex does for some
 models. Its `tools` count as tools of the request on every provider, and a later declaration of a
@@ -141,8 +140,7 @@ tool replaces the earlier one.
 ```
 
 An `allowed_tools` choice lets the model call only the tools that it lists, on every
-model[^allowed-tools]. A reply that calls any other tool fails with `upstream_response_invalid`. With
-the mode `required`, the model must call one of the tools.
+model[^allowed-tools]. With the mode `required`, the model must call one of them.
 
 ### Ask for a JSON answer
 
@@ -204,8 +202,9 @@ message, as for a function. On Responses, the tool holds `name`, `description` a
 itself, with `syntax` and `definition` in `format`. The call is a `custom_tool_call` item, which you
 answer with a `custom_tool_call_output` item.
 
-A request with custom tools, or with a custom tool call in its conversation, goes only to
-deployments whose `capabilities.customTools` is true. Their models keep the text to the grammar.
+A request with custom tools goes only to deployments whose `capabilities.customTools` is true. Their
+models keep the text to the grammar. A model without custom tools
+reads the custom calls of earlier turns as function calls that hold the text under `input`.
 
 ## Group tools in namespaces
 
@@ -239,14 +238,11 @@ On Responses, a `namespace` tool groups your tools under one name:
 The call is a `function_call` item with `"namespace": "crm"` and `"name": "find_customer"`. Send it
 back with both. Models without namespaces[^namespaces] get each tool as a function with a name such
 as `crm__find_customer` and the namespace's description before its own. The gateway returns their
-calls with your namespace and name, and a call in `input` must name a tool that `tools` declares in
-its namespace.
+calls with your namespace and name.
 
-- A namespace holds `function` and `custom` tools, with names of up to 128 letters, digits,
-  underscores or hyphens. Tools in one namespace need different names, and so do namespaces.
+- A namespace holds `function` and `custom` tools. The provider decides which names it takes.
 - The tools of a namespace named `functions` are top-level tools, so their names must differ from
   the names of the other top-level tools.
-- `tool_choice` can name only top-level tools.
 - [Policies](#restrict-tools-with-a-policy) read a tool in a namespace by its own name.
 - [Request records](/docs/request-records#tool-calls) keep the namespace of each call, and the
   analytics filter `tool_name:crm/find_customer` finds the requests that called the tool.
@@ -315,7 +311,8 @@ With `"execution": "client"`, your app runs the search. Give the tool a `descrip
 ]
 ```
 
-- A request takes one `tool_search` tool, and a deferred tool needs it.
+- Deferred tools need a `tool_search` tool. When a request without one defers a top-level tool, the
+  gateway adds it.
 - A `tool_search_output` loads `function`, `custom` and `namespace` tools, which the model then
   calls as tools of the request. Your app's search can load tools that `tools` does not declare.
 - A search costs only its tokens.
@@ -392,12 +389,9 @@ request that sends one back goes only to
 }
 ```
 
-- Each entry is a bare domain, such as `go.dev`, and also covers its subdomains. A scheme, path or
-  wildcard returns `400`.
+- Each entry is a bare domain, such as `go.dev`, and also covers its subdomains.
 - Some providers take only one of the lists in a tool[^lists]. `web_search_preview` takes no
   filters.
-- The gateway checks every source, citation and fetched page in the response against the filters,
-  and returns `502` instead of a response that breaks them.
 - A block list covers only the domains it names. Copies of a site on other domains can still appear.
 
 ### Data handling of hosted tools
@@ -524,9 +518,8 @@ Send the request again with the response's output items after your input, and an
 ```
 
 Keep the `mcp` tool in `tools`, with its `authorization`, because the provider keeps no copy of it.
-The approved call runs, and the response has its `mcp_call` item. An approval whose call has not run
-must answer an `mcp_approval_request` in the same input, for a tool that a server in `tools` lets
-the model call, or the request gets `400`.
+The approved call runs, and the response has its `mcp_call` item. An approval returns `400` when its
+request names a server that `tools` leaves out, or a tool that `allowed_tools` leaves out.
 
 </Step>
 </Steps>
@@ -540,8 +533,8 @@ approval only for some tools, name them:
 "require_approval": { "never": { "tool_names": ["list_pull_requests"] } }
 ```
 
-A filter's `tool_names` must name at least one tool. `tool_choice` can select a server, as in
-`{ "type": "mcp", "server_label": "tracker" }`, and an `allowed_tools` choice can list servers.
+`tool_choice` can select a server, as in `{ "type": "mcp", "server_label": "tracker" }`, and an
+`allowed_tools` choice can list servers.
 
 ### Holds for MCP
 
@@ -581,9 +574,6 @@ charges what the provider reports, even when it is more than the hold.
   scheme, host and port of `server_url`, because a URL can carry a token too.
 - With redaction on, the arguments of an `mcp_approval_request` that you send back are redacted
   too, so the approved call runs with the redacted arguments.
-- The gateway returns `502` instead of a response with an item from a server that the request did
-  not declare, with a call of a tool that `allowed_tools` leaves out, or with a call from a server
-  that `tool_choice` leaves out.
 
 ## Restrict tools with a policy
 
@@ -713,8 +703,8 @@ These tools return `400` before the gateway calls a provider:
     [Anthropic's bash and text editor](/docs/providers/anthropic#bash-and-text-editor).
 
 [^computer]:
-    Except [OpenAI's `computer` tool](/docs/providers/openai#computer-use) on OpenAI and
-    [AWS](/docs/providers/aws#openai-models).
+    Except [OpenAI's `computer` tool](/docs/providers/openai#computer-use) on OpenAI,
+    [Azure](/docs/providers/azure#tools) and [AWS](/docs/providers/aws#openai-models).
 
 [^allowed-tools]:
     [OpenAI's models](/docs/providers/openai#tools) still read every declared tool, so a new list keeps
@@ -742,7 +732,9 @@ These tools return `400` before the gateway calls a provider:
     OpenAI's models on [OpenAI](/docs/providers/openai#tools) and
     [Azure](/docs/providers/azure#tools). On [AWS](/docs/providers/aws#openai-models) and
     [Google Cloud](/docs/providers/google-cloud#openai-models) they take only a search that your app
-    runs, whose tools `tools` doesn't declare. Other models return `400` for deferred tools.
+    runs, whose tools `tools` doesn't declare. A `tool_search` tool returns `400` on other models.
+    They get a deferred tool at once, except Claude, which sees it only after
+    [a message offers it](/docs/providers/anthropic#change-a-conversation-as-it-runs).
 
 [^replay]:
     [Claude](/docs/providers/anthropic#tools) reads a search again only with the encrypted content

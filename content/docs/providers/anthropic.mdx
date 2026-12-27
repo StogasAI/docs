@@ -115,9 +115,27 @@ Add a top-level `cache_control` to cache the longest reusable prefix:
 }
 ```
 
-- To choose the cache boundaries yourself, put the same object on text, image or file blocks, or on
-  tools outside a namespace.
+- To choose the cache boundaries yourself, put the same object on text, image or file blocks, on a
+  whole message, an earlier call or a tool result, or on tools outside a namespace.
 - To fill the cache without generating output, send an output limit of `0`.
+
+To learn why a request missed the cache, name the earlier reply whose cache you expected it to read,
+on the Messages API:
+
+```json title="Messages"
+{
+	"model": "provider:anthropic",
+	"max_tokens": 1024,
+	"cache_control": { "type": "ephemeral" },
+	"diagnostics": { "previous_message_id": "msg_123" },
+	"messages": [{ "role": "user", "content": "<long shared context>" }]
+}
+```
+
+`diagnostics` in the reply then gives
+[Anthropic's reason](https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics), such as
+`system_changed`. Only Anthropic's own API answers, and Claude on another provider runs the request
+without the field.
 
 ## Anthropic request fields
 
@@ -151,7 +169,7 @@ not Claude returns `400` for `context_management`.
 - `task_budget` guides the model and does not lower the
   [hold](/docs/usage#how-a-request-is-charged).
 - `context_management.edits` accepts `clear_thinking_20251015`, `clear_tool_uses_20250919` and, on
-  Responses and the Messages API, `compact_20260112`, each once.
+  Responses and the Messages API, `compact_20260112`.
 
 ## Compaction
 
@@ -203,7 +221,41 @@ On Responses, Claude returns each thinking block as its own reasoning item, whos
 - Newer Claude models read the added message as a system message when it follows a user message or
   tool results, and is the last message or comes right before Claude's reply. At any other place, and
   on older models, Claude gets it at the same place as a user message inside `<system-reminder>`
-  tags, which has less weight. The Messages API returns a 400 error instead.
+  tags, which has less weight.
+
+### Change a conversation as it runs
+
+```json title="Messages"
+{
+	"model": "provider:anthropic",
+	"max_tokens": 1024,
+	"tools": [
+		{ "name": "run_tests", "input_schema": { "type": "object" } },
+		{ "name": "deploy", "input_schema": { "type": "object" }, "defer_loading": true }
+	],
+	"messages": [
+		{ "role": "user", "content": "The tests pass. Ship it." },
+		{
+			"role": "system",
+			"content": [
+				{ "type": "tool_addition", "tool": { "type": "tool_reference", "name": "deploy" } }
+			],
+			"output_config": { "effort": "high" }
+		}
+	]
+}
+```
+
+On the Messages API, a `system` message inside the conversation can change what Claude works with
+from its place on, and the prompt cache before it stays valid:
+
+- A `tool_addition` block offers a tool that `tools` defers, or one that the block defines itself. A
+  `tool_removal` block withdraws a tool.
+- `output_config.effort` sets the effort.
+- `"clear_at": "next_user_message"` lets the message count only for the current turn.
+
+[Anthropic's guide](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages)
+says which models read such a message.
 
 ### Progress updates
 
@@ -378,9 +430,25 @@ Run it in your application and send the result as a `function_call_output` item.
 [text editor](https://platform.claude.com/docs/en/agents-and-tools/tool-use/text-editor-tool)
 guides list the arguments and results.
 
-- Both tools work on Responses, with these versions and names only. The text editor also takes
-  `max_characters`, and both take `cache_control`.
+- Both tools work on Responses and the Messages API, with these versions and names only. The text
+  editor also takes `max_characters`, and both take `cache_control`.
 - Computer use, the memory tool and tool search are not available.
+
+### Review tool calls before they run
+
+```json title="Messages"
+{
+	"model": "provider:anthropic",
+	"max_tokens": 1024,
+	"messages": [{ "role": "user", "content": "Delete the build folder." }],
+	"tools": [{ "type": "bash_20250124", "name": "bash" }],
+	"safeguards": [{ "type": "dangerous_tool_use" }]
+}
+```
+
+On the Messages API, `safeguards` asks the provider to review each tool call of the reply.
+`safeguard_results` then says for each call whether the review flagged it. Claude Code sends the field
+in its [auto mode](https://code.claude.com/docs/en/permission-modes).
 
 ## Files
 
