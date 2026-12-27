@@ -11,7 +11,7 @@ access by itself:
 {
 	"delegation": {
 		"resources": { "deny": ["plugins.export", "plugins.screening"] },
-		"keys": ["limits", "routing"]
+		"keys": { "allow": ["limits", "routing"] }
 	}
 }
 ```
@@ -19,12 +19,13 @@ access by itself:
 With this policy, no policy below the organization can add export destinations or screening
 services, and key managers can save only limits and routing settings.
 
-| Value                                          | Managers can save                                                         |
-| ---------------------------------------------- | ------------------------------------------------------------------------- |
-| Not set, or `true`                             | Every section                                                             |
-| `false`                                        | No section                                                                |
-| A list, such as `["limits", "routing.filter"]` | The listed sections. A group, such as `routing`, allows every field in it |
-| A deny list, such as `{"deny": ["limits"]}`    | Every section except the listed ones, including sections added later      |
+| Value                                                | Managers can save                                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------- |
+| Not set, or `true`                                   | Every section                                                             |
+| `false`                                              | No section                                                                |
+| `{ "allow": ["limits", "routing.filter"] }`          | The listed sections. A group, such as `routing`, allows every field in it |
+| `{ "deny": ["limits"] }`                             | Every section except the listed ones, including sections added later      |
+| `{ "allow": ["routing"], "deny": ["routing.sort"] }` | The allowed sections except the denied ones                               |
 
 A new organization's policy starts with this `resources` entry, so only the organization policy can
 send requests to [export destinations](/docs/export) and [screening services](/docs/screening).
@@ -57,35 +58,29 @@ A folder's keys include the keys of the folders inside it. Every saved policy ca
 - Delegation never lets a scope use a field that the scope does not support. See
   [Scope differences](/docs/policies/scopes#scope-differences).
 
-## Exceptions by ID
+## One resource
 
-Give specific resources other permissions:
+Give a resource permissions of its own:
 
 ```json title="Organization policy"
 {
 	"delegation": {
 		"resources": { "deny": ["plugins.export", "plugins.screening"] },
-		"keys": {
-			"default": ["routing"],
-			"exceptions": {
-				"0195ef30-7b1a-7000-8000-000000000001": true
-			}
-		}
+		"keys": { "allow": ["routing"] },
+		"key:0195ef30-7b1a-7000-8000-000000000001": true
 	}
 }
 ```
 
-Other keys can save routing settings, and the key with this ID can save every section, export
-destinations and screening services included.
+The key with this ID can save every section, export destinations and screening services included.
+Every other key can save routing settings.
 
-- An exception is the whole permission of its resource in this policy, in place of `resources` and
-  `default`.
-- `default` applies to the kind's other resources, beside `resources`. Without `default`, they get
-  what `resources` allows.
-- Each ID must be a resource of that kind inside the parent's scope.
-- Each parent decides for itself. An exception cannot override another parent's denial.
-- To allow a new resource under `"default": false`, create it, add its exception, then save its
-  policy.
+- The entry is `folder:<ID>`, `role:<ID>`, `member:<ID>`, `credential:<ID>` or `key:<ID>`, for a
+  resource inside the policy's scope.
+- It is the resource's whole permission in this policy, in place of `resources` and the entry for its
+  kind.
+- Each parent decides for itself. An entry for one resource cannot override another parent's denial.
+- To allow a new resource under `"keys": false`, create it, add its entry, then save its policy.
 
 ## Sections saved before a change
 

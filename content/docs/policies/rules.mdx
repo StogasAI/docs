@@ -7,13 +7,13 @@ icon: Split
 Settings at the top level of a policy apply to every request. Put settings in a named rule under
 `rules` to change that:
 
-| Rule           | Field                  | Settings apply                                          |
-| -------------- | ---------------------- | ------------------------------------------------------- |
-| Conditional    | `when`                 | Only to requests and deployments that match a condition |
-| For some keys  | `include`              | Only to the keys that the rule names                    |
-| For other keys | `exclude`              | To every key except the ones that the rule names        |
-| Default        | `"mode": "default"`    | Only when no policy requires the same kind of setting   |
-| Report-only    | `"mode": "reportOnly"` | Never. The request record names the rule instead        |
+| Rule           | Field                   | Settings apply                                          |
+| -------------- | ----------------------- | ------------------------------------------------------- |
+| Conditional    | `when`                  | Only to requests and deployments that match a condition |
+| For some keys  | `include`               | Only to the keys that the rule names                    |
+| For other keys | `exclude`               | To every key except the ones that the rule names        |
+| Default        | `"mode": "default"`     | Only when no policy requires the same kind of setting   |
+| Report-only    | `"mode": "report_only"` | Never. The request record names the rule instead        |
 
 ```json title="Organization policy"
 {
@@ -80,12 +80,12 @@ gateway tries the others.
 {
 	"rules": {
 		"research_providers": {
-			"include": { "folders": ["0195ef30-7b1a-7000-8000-000000000002"] },
-			"exclude": { "keys": ["0195ef30-7b1a-7000-8000-000000000001"] },
-			"routing": { "models": { "allow": ["provider:openai", "provider:anthropic"] } }
+			"include": ["folder:0195ef30-7b1a-7000-8000-000000000002"],
+			"exclude": ["key:0195ef30-7b1a-7000-8000-000000000001"],
+			"routing": { "deployments": { "allow": ["provider:openai", "provider:anthropic"] } }
 		},
 		"service_keys_in_office": {
-			"include": { "keys": ["service"] },
+			"include": ["key:service"],
 			"access": { "networks": { "allow": ["198.51.100.0/24"] } }
 		}
 	}
@@ -98,15 +98,15 @@ service key works only from one network.
 - `include` applies the rule only to the keys that it names.
 - `exclude` skips the rule for the keys that it names, also when `include` names them too.
 
-Both hold lists of IDs. `keys` also takes `"service"` and `"member"`, which name every key of that
-kind:
+Each entry of a list is a kind and an ID:
 
-| List      | Keys that it names                                        | Policies that can use it                    |
-| --------- | --------------------------------------------------------- | ------------------------------------------- |
-| `folders` | Every key in the folder and in the folders inside it      | Organization, and each folder above it      |
-| `roles`   | The member keys of every member who has the role          | Organization and folder, in `include` only  |
-| `members` | The member keys that the member owns                      | Organization and folder                     |
-| `keys`    | The key, or every [service or member key](/docs/api-keys) | Organization, and each of the key's folders |
+| Entry                       | Keys that it names                                   | Policies that can use it                    |
+| --------------------------- | ---------------------------------------------------- | ------------------------------------------- |
+| `folder:<ID>`               | Every key in the folder and in the folders inside it | Organization, and each folder above it      |
+| `role:<ID>`                 | The member keys of every member who has the role     | Organization and folder, in `include` only  |
+| `member:<ID>`               | The member keys that the member owns                 | Organization and folder                     |
+| `key:<ID>`                  | The key                                              | Organization, and each of the key's folders |
+| `key:service`, `key:member` | Every [service or member key](/docs/api-keys)        | Organization and folder                     |
 
 - `include` sets a rule for one team from above. A team's managers can edit their folder's own
   policy and remove what it holds, but not a rule in a policy above it.
@@ -118,14 +118,15 @@ kind:
   rule.
 - A rule that includes a role applies to a member while the member has the role, so everyone who
   can take the role from a member can end the rule for that member. `exclude` lists no roles.
-- A service key has no owner, so a list of roles or members never names it.
+- A service key has no owner, so no role or member names it.
 - An ID that you add must name an existing resource under the policy. A list keeps the ID of a
   resource that is deleted later, and that ID matches nothing. A resource can be in one list only.
 - A rule can have `when`, `include` and `exclude` together.
 - A key's `effectiveConfig` leaves out both lists, and every rule and limit whose `include` names
-  none of the key's resources. A rule or a limit that `exclude` skips for the key has `skipped`,
-  which names the listed resource. The `effectiveConfig` of a folder or a member has no key, so it
-  leaves out what `include` keeps to some of their keys.
+  none of the key's resources. A rule or a limit that `exclude` skips for the key has `skipped`, the
+  entry that names the key, such as `folder:0195ef30-7b1a-7000-8000-000000000002`. The
+  `effectiveConfig` of a folder or a member has no key, so it leaves out what `include` keeps to some
+  of their keys.
 
 ## Defaults
 
@@ -201,7 +202,7 @@ another policy:
 | Padding                 | `"padding": {}`                                   |
 | Each timeout            | `3600`                                            |
 | Routing filter          | `"filter": "true"`                                |
-| Allow and deny lists    | `"models": { "deny": [] }`                        |
+| Allow and deny lists    | `"deployments": { "deny": [] }`                   |
 | Retries                 | `"retries": 3`                                    |
 | Fallbacks               | `"fallbacks": 2`                                  |
 | Missing encryption keys | `"missingEncryptionKeys": "skip"`                 |
@@ -218,14 +219,14 @@ another policy:
 {
 	"rules": {
 		"eu_only": {
-			"mode": "reportOnly",
+			"mode": "report_only",
 			"access": { "countries": { "allow": ["DE", "FR", "NL"] } }
 		}
 	}
 }
 ```
 
-A rule with `"mode": "reportOnly"` changes no request. When its settings would have refused a request,
+A rule with `"mode": "report_only"` changes no request. When its settings would have refused a request,
 the [request record](/docs/request-records) lists the rule in `report_only_refusals`, with the code of
 the error that its settings would have caused:
 
@@ -246,8 +247,8 @@ Filter [Analytics](/docs/analytics#filters) by `report_only:eu_only` to see the 
 would refuse, or group by report-only rule to compare rules. When the rule refuses only the requests that
 you expect, remove `mode` to require it.
 
-- A report-only rule can set only `access`, `routing.models` and `routing.filter`. Other settings
-  change how a request runs rather than whether it runs.
+- A report-only rule can set only `access`, `routing.deployments` and `routing.filter`. Other
+  settings change how a request runs rather than whether it runs.
 - A record lists the rule only when the rule alone would have removed every deployment and
   credential that could serve the request. A rule that would only move the request to another
   deployment is not listed.
@@ -268,8 +269,8 @@ you expect, remove `mode` to require it.
   [Keep conversations together](/docs/policies/routing#keep-conversations-together).
 - At most one rule of a policy can set `routing.sort`. The same holds for `routing.affinity` and for
   `routing.fallbackOrder`, because nothing says which of two rules comes first.
-- A rule with `"mode": "reportOnly"` can set only `access`, `routing.models` and `routing.filter`. See
-  [Report-only rules](#report-only-rules).
+- A rule with `"mode": "report_only"` can set only `access`, `routing.deployments` and
+  `routing.filter`. See [Report-only rules](#report-only-rules).
 - A rule that sets `routing.fallbacks`, `routing.fallbackOrder`, `timeouts.totalSeconds` or
   `plugins.padding` can read only `request` fields other than `request.store`, because one fallback
   count and order, one total wait and one reply apply to the whole request.

@@ -18,7 +18,7 @@ curl https://api.stogas.ai/v1/models
 
 | Endpoint                                                               | Returns                                                                                                                                      |
 | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`/v1/models`](/docs/reference/catalog/listModels)                     | Every model ID, alias and deployment ID that you can send, each group in the form `group:claude`, and `auto`                                 |
+| [`/v1/models`](/docs/reference/catalog/listModels)                     | Every model ID and alias that you can send, each deployment as `deployment:<ID>`, each group as `group:<ID>`, and `auto`                     |
 | [`/v1/catalog`](/docs/reference/catalog/getCatalog)                    | The catalog's root: authors, groups and providers, a summary of every model, route and deployment, current or retired, and scheduled changes |
 | [`/v1/catalog/parts/{sha512}`](/docs/reference/catalog/getCatalogPart) | A part that the root names. The parts hold models, routes and deployments in full, with their prices                                         |
 
@@ -54,9 +54,9 @@ the request runs as well, add terms, separated by spaces:
 | ------------------- | ------------------------------- | ----------------------------------------------- |
 | Model ID            | `gpt-5.6-sol`                   | Any eligible deployment of the model            |
 | Alias               | `gpt-5.5`                       | Any eligible deployment of `gpt-5.5-2026-04-23` |
-| Group               | `group:gpt-6`                   | Any eligible deployment of the group's models   |
-| Deployment ID       | `openai-gpt-5.6-sol`            | Exactly that deployment                         |
 | Author and model    | `openai/gpt-5.6-sol`            | Any eligible deployment of the model            |
+| Group               | `group:gpt-6`                   | Any eligible deployment of the group's models   |
+| Deployment          | `deployment:openai-gpt-5.6-sol` | Exactly that deployment                         |
 | Provider            | `provider:anthropic`            | Any eligible deployment of the provider         |
 | Provider and model  | `provider:azure gpt-5.6-sol`    | That provider's deployments of the model        |
 | Author and provider | `author:anthropic provider:aws` | AWS's deployments of Anthropic's models         |
@@ -65,19 +65,25 @@ the request runs as well, add terms, separated by spaces:
 When several models remain, the [sort criteria](/docs/policies/routing#ordering) of your policies
 choose one. Each term is one of these:
 
-- An ID alone. It names a model, by its ID or an alias, or a deployment. No two of them share an
-  ID.
+- An ID or an alias alone. It always names a model.
 - `author/ID`, the form that OpenRouter uses. The gateway checks that the author made the model.
-- A kind and an ID: `author:`, `provider:`, `route:`, `model:`, `group:` or `deployment:`. A group
-  needs `group:`.
+- A kind and an ID: `author:`, `provider:`, `route:`, `group:`, `deployment:` or `model:`. Only a
+  model can leave out its kind.
 
 Each kind can appear once, and the field can name one model, group or deployment. Kinds and IDs
-ignore case, and a dot or an underscore matches a hyphen, so `GPT-5_6-Sol` names `gpt-5.6-sol`. A
-group ID alone, such as `gpt-6`, returns `invalid_request` with a message that suggests
-`group:gpt-6`. The text before a slash is always an author: `azure/gpt-5.6-sol` returns
-`invalid_request` with a message that suggests `provider:azure gpt-5.6-sol`. The
+ignore case, and a dot or an underscore matches a hyphen, so `GPT-5_6-Sol` names `gpt-5.6-sol`. The
 [lists of a policy](/docs/policies/routing#allow-and-deny-lists) and the
 [model access of a credential](/docs/byok#model-access) take the same terms.
+
+When no model has the name but another record does, the request returns `invalid_request`, and the
+message says what to write:
+
+| `model`              | Message                                                                                  |
+| -------------------- | ---------------------------------------------------------------------------------------- |
+| `gpt-6`              | gpt-6 is a group, not a model. Write group:gpt-6.                                        |
+| `openai-gpt-5.6-sol` | openai-gpt-5.6-sol is a deployment, not a model. Write deployment:openai-gpt-5.6-sol.    |
+| `openai`             | openai is an author and a provider, not a model. Write author:openai or provider:openai. |
+| `azure/gpt-5.6-sol`  | azure is a provider, not an author. Write provider:azure gpt-5.6-sol.                    |
 
 An alias is another name for one model:
 
@@ -89,7 +95,7 @@ No alias only respells an ID with dots, underscores or capitals, because every I
 those spellings. When the author points a name at a newer model, a catalog update moves the alias.
 To stay on one model, send its model ID.
 
-A request that names a deployment ID stays on that deployment: the gateway never moves it to
+A request that names a deployment stays on that deployment: the gateway never moves it to
 another tier, region or provider.
 
 The response's `model` field names the model that served the request by its model ID, such as
@@ -159,7 +165,7 @@ To limit a key to one group, allow only that group in the key's
 ```json title="Key policy"
 {
 	"routing": {
-		"models": { "allow": ["group:claude-opus"] }
+		"deployments": { "allow": ["group:claude-opus"] }
 	}
 }
 ```
@@ -221,7 +227,7 @@ location, as in `google-cloud-claude-opus-5-5-anthropic-hosted-fast-us`.
 
 To select one:
 
-- Send its deployment ID.
+- Name the deployment, such as `deployment:openai-gpt-5.6-sol-flex`.
 - Set `service_tier` to choose a [service tier](/docs/service-tiers) of a model ID.
 - Set `reasoning.mode` to choose [Pro mode](/docs/reasoning#select-pro-mode) of a model ID.
 - Filter on `deployment.upstream` or `deployment.dataHandling.processingLocation` in a

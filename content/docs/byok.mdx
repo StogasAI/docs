@@ -93,7 +93,7 @@ With customer encryption, we store only ciphertext, and each request sends the k
 A request that doesn't send the credential's key uses the API key's
 [other credentials](/docs/policies/routing#missing-encryption-keys), and fails with
 `encryption_key_required` when it has none or a policy sets `routing.missingEncryptionKeys` to
-`fail`.
+`refuse`.
 
 ### Require customer encryption
 
@@ -177,19 +177,25 @@ request records then state its data handling as fact.
 ```
 
 A provider account can lack a model that its provider offers, for example because nobody turned
-the model on in the account. We cannot read that from the provider, so set the credential's model
-access to what the account can call. Routing and the Playground then pass over the credential for
-every other model, and the key's other credentials still serve it.
+the model on in the account. We cannot read that from the provider, so state in the credential's
+model access what the account can call. Routing and the Playground then pass over the credential for
+every other model.
 
-| `modelAccess` | The credential serves                   |
-| ------------- | --------------------------------------- |
-| `null`        | Every model                             |
-| `allow`       | Only what an entry covers               |
-| `deny`        | Every model except what an entry covers |
-| Both          | What `allow` covers and `deny` does not |
+Model access keeps no request from a model, because the key's other credentials still serve it. To
+decide which models requests may use, set
+[`routing.deployments`](/docs/policies/routing#allow-and-deny-lists) in a policy.
+
+| `modelAccess` | In the dashboard | The account can call                    |
+| ------------- | ---------------- | --------------------------------------- |
+| `null`        | Neither list     | Every model                             |
+| `allow`       | **Can call**     | Only what an entry covers               |
+| `deny`        | **Cannot call**  | Every model except what an entry covers |
+| Both          | Both lists       | What `allow` covers and `deny` does not |
 
 - The entries are those of a policy's [allow and deny lists](/docs/policies/routing#allow-and-deny-lists),
   such as `gpt-5.6-sol` or `group:claude`. Both lists together hold up to 1,000.
+- An Azure credential lists its [deployments](/docs/providers/azure#deployments), so the dashboard
+  asks for its model access only with an Instant project, which serves models without a deployment.
 - A name that the catalog does not list matches nothing.
 - With `allow`, the credential serves a model that the catalog adds later only when an entry covers
   it, such as its group. With `deny`, it serves that model at once unless an entry covers it.
