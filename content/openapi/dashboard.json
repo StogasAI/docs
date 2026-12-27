@@ -19332,6 +19332,189 @@
 				}
 			}
 		},
+		"/api/{orgId}/byok/reach": {
+			"post": {
+				"operationId": "listByokReach",
+				"tags": [
+					"BYOK"
+				],
+				"summary": "List the deployments that a BYOK credential reaches",
+				"description": "Describe a credential, and the answer lists every deployment of its provider that Stogas serves with a BYOK credential. Each deployment that the described credential does not reach says why. The answer reads no saved credential, so you can ask before you save one. An Azure credential reaches the deployments that it lists. 503 means that no gateway answered, so try again.",
+				"security": [
+					{
+						"accessToken": []
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"accountOptions": {
+										"type": "object",
+										"propertyNames": {
+											"type": "string",
+											"pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+										},
+										"additionalProperties": {
+											"type": "boolean"
+										}
+									},
+									"modelAccess": {
+										"anyOf": [
+											{
+												"type": "object",
+												"properties": {
+													"allow": {
+														"minItems": 1,
+														"type": "array",
+														"items": {
+															"type": "string",
+															"maxLength": 1024,
+															"pattern": "^\\s*(?:(?:[A-Za-z]+:|[A-Za-z0-9][A-Za-z0-9._-]{0,127}/)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}(?:\\s+|$))+$"
+														},
+														"uniqueItems": true,
+														"description": "The account can call only the deployments that an entry covers."
+													},
+													"deny": {
+														"minItems": 1,
+														"type": "array",
+														"items": {
+															"type": "string",
+															"maxLength": 1024,
+															"pattern": "^\\s*(?:(?:[A-Za-z]+:|[A-Za-z0-9][A-Za-z0-9._-]{0,127}/)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}(?:\\s+|$))+$"
+														},
+														"uniqueItems": true,
+														"description": "The account cannot call the deployments that an entry covers."
+													}
+												},
+												"additionalProperties": false
+											},
+											{
+												"type": "null"
+											}
+										]
+									},
+									"provider": {
+										"type": "string",
+										"enum": [
+											"anthropic",
+											"aws",
+											"chutes",
+											"google-ai-studio",
+											"google-cloud",
+											"openai"
+										]
+									},
+									"target": {
+										"type": "object",
+										"properties": {
+											"hosting": {
+												"minItems": 1,
+												"maxItems": 2,
+												"type": "array",
+												"items": {
+													"type": "string",
+													"enum": [
+														"amazon",
+														"anthropic",
+														"google"
+													]
+												}
+											},
+											"region": {
+												"type": "string",
+												"pattern": "^(af|ap|ca|eu|il|me|mx|sa|us)-(central|east|west|north|south|northeast|northwest|southeast|southwest)-[1-9][0-9]?$"
+											}
+										},
+										"required": [
+											"hosting"
+										],
+										"additionalProperties": false
+									}
+								},
+								"required": [
+									"provider"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"deployments": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "string",
+														"minLength": 1
+													},
+													"reason": {
+														"type": "string",
+														"enum": [
+															"hosting",
+															"region",
+															"model_access",
+															"account_option"
+														],
+														"description": "What keeps the credential from the deployment. Absent when nothing does."
+													},
+													"hosting": {
+														"type": "string",
+														"minLength": 1,
+														"description": "For hosting, the company that runs the deployment and that the credential's target leaves out."
+													},
+													"accountOptions": {
+														"minItems": 1,
+														"type": "array",
+														"items": {
+															"type": "string",
+															"minLength": 1
+														},
+														"description": "For account_option, the options of which the account needs one."
+													}
+												},
+												"required": [
+													"id"
+												],
+												"additionalProperties": false
+											},
+											"description": "Every deployment of the provider that Stogas serves with a BYOK credential, by ID."
+										}
+									},
+									"required": [
+										"deployments"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			}
+		},
 		"/api/{orgId}/byok/bulk": {
 			"patch": {
 				"operationId": "setByokCredentialsEnabled",
