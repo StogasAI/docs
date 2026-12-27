@@ -210,6 +210,63 @@ Allow one model. A request that sends `auto`, leaves out `model` or names someth
 }
 ```
 
+## Settings of a request
+
+### Cap the output and the reasoning of one request
+
+No reply can cost more than 8,192 output tokens, and no model reasons above `medium`. Both rules
+judge what would run, so they also refuse a request without an output limit whose model could write
+more. The error names the rule.
+
+```json title="Key policy"
+{
+	"rules": {
+		"at_most_8192_output_tokens": {
+			"routing": { "filter": "request.maxOutputTokens <= 8192" }
+		},
+		"at_most_medium_effort": {
+			"routing": {
+				"filter": "request.reasoningEffort in ['none', 'minimal', 'low', 'medium']"
+			}
+		}
+	}
+}
+```
+
+A model that only turns reasoning on or off reads `enabled`. Add `'enabled'` to the list to accept it.
+
+### Use only deployments that apply every setting
+
+A deployment runs a request without the
+[settings that it lacks](/docs/reference/provider-behavior#settings-that-a-deployment-lacks), such as
+`seed`. This refuses it instead:
+
+```json title="Request policy"
+{
+	"routing": {
+		"filter": "size(request.droppedSettings) == 0"
+	}
+}
+```
+
+To require one setting, write `!('seed' in request.droppedSettings)`. To keep every deployment and
+try the ones that drop the least first, sort by `size(request.droppedSettings)`.
+
+### Refuse a setting
+
+```json title="Key policy"
+{
+	"rules": {
+		"no_log_probabilities": {
+			"routing": { "filter": "!('logprobs' in request.settings)" }
+		}
+	}
+}
+```
+
+[The settings of a request](/docs/policies/routing-fields#the-settings-of-a-request) lists the name of
+each setting.
+
 ## Countries, networks and connections
 
 ### Refuse requests from some countries

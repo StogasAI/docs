@@ -51,17 +51,18 @@ without `when` always applies.
 
 What the condition reads decides where the rule applies:
 
-| Condition reads                                                               | Example                       | Rule applies to          |
-| ----------------------------------------------------------------------------- | ----------------------------- | ------------------------ |
-| Only `request` fields                                                         | `request.bodyBytes > 1000000` | The whole request        |
-| An `author`, `model`, `deployment`, `route`, `provider` or `credential` field | `provider.id == 'openai'`     | Each matching deployment |
+| Condition reads                      | Example                       | Rule applies to          |
+| ------------------------------------ | ----------------------------- | ------------------------ |
+| Only what every deployment shares    | `request.bodyBytes > 1000000` | The whole request        |
+| Something that differs by deployment | `provider.id == 'openai'`     | Each matching deployment |
 
-`request.store` counts as a deployment field, because it can differ by deployment: providers differ in
-whether the container of a hosted tool keeps its content.
+What differs by deployment is every `author`, `model`, `deployment`, `route`, `provider` and
+`credential` field, and four `request` fields that say what the deployment would do with the request:
+`request.droppedSettings`, `request.maxOutputTokens`, `request.reasoningEffort` and `request.store`.
 
-When a condition reads deployment fields, the rule's settings apply only while a matching deployment
-serves the request. A weekly period in such a rule removes only the matching deployments, and the
-gateway tries the others.
+When a condition reads something that differs by deployment, the rule's settings apply only while a
+matching deployment serves the request. A weekly period in such a rule removes only the matching
+deployments, and the gateway tries the others.
 
 - Conditions read the same [request facts](/docs/policies/expressions#request-facts) as routing
   filters, before redaction. They cannot read usage, balances or provider responses.
@@ -272,7 +273,7 @@ you expect, remove `mode` to require it.
 - A rule with `"mode": "report_only"` can set only `access`, `routing.deployments` and
   `routing.filter`. See [Report-only rules](#report-only-rules).
 - A rule that sets `routing.fallbacks`, `routing.fallbackOrder`, `timeouts.totalSeconds` or
-  `plugins.pacing` can read only `request` fields other than `request.store`, because one fallback
+  `plugins.pacing` cannot read what [differs by deployment](#conditional-rules), because one fallback
   count and order, one total wait and one reply apply to the whole request.
 - Rules have no order. Names use 1–48 lowercase letters, digits, `_` or `-`, and start with a letter.
   The name `constructor` is not available.

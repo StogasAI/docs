@@ -55,24 +55,30 @@ of settings works for every model and a fallback never fails over one of them.
 | Left out where a deployment lacks it                                                                   | Returns `400` where a deployment lacks it  |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
 | `temperature`, `top_p`, `top_k`, `frequency_penalty`, `presence_penalty`, `repetition_penalty`, `seed` | `logit_bias`, `logprobs`, `top_logprobs`   |
-| `verbosity`, `prediction`, `task_budget`, `truncation`                                                 | `response_format`, `tools`, `tool_choice`  |
-| `cache_control`, `prompt_cache_retention`, `prompt_cache_options`, `prompt_cache_breakpoint`           | `web_search_options`, `context_management` |
-| A message's `name`, the `detail` of a file on Responses, most `include` values                         | Images, files, audio and videos            |
+| `verbosity`, `prediction`, `task_budget`, `truncation`, `parallel_tool_calls`                          | `response_format`, `tools`, `tool_choice`  |
+| `cache_control` and every `prompt_cache` setting                                                       | `web_search_options`, `context_management` |
+| `user`, `safety_identifier`, `labels`                                                                  | Images, files, audio and videos            |
+| A message's `name`, the `detail` of a file on Responses, most `include` values                         |                                            |
 
-- A [reasoning](/docs/reasoning) control becomes the nearest setting of each deployment.
+- A [reasoning](/docs/reasoning) control becomes the nearest setting of each deployment, and a
+  [service tier](/docs/service-tiers) of `fast` or `ultrafast` the best tier that it has.
 - A value in the wrong form returns `400` on every deployment, so a request never depends on
   which deployment runs it.
-- The [request record](/docs/request-records) shows the settings that the provider received.
-- The catalog says which deployments take a setting. To use only those, filter on the field in a
-  [routing policy](/docs/policies/routing):
+- `dropped_settings` names what a call ran without, in the
+  [request record](/docs/request-records#dropped-settings), in the reply's
+  [`stogas` object](/docs/receipts) and in a [dry run](#see-what-the-provider-receives).
+- A [routing policy](/docs/policies/routing) can refuse a deployment that lacks a setting, for every
+  request or for one that [sends it](/docs/policies/request-policies):
 
-```json title="Only deployments that take a seed"
+```json title="Only deployments that apply every setting of the request"
 {
 	"routing": {
-		"filter": "deployment.sampling.seed"
+		"filter": "size(request.droppedSettings) == 0"
 	}
 }
 ```
+
+To require one setting, write `!('seed' in request.droppedSettings)`.
 
 ## Fields that the gateway changes
 
@@ -101,8 +107,9 @@ of settings works for every model and a fallback never fails over one of them.
 - `max_tokens` is another name for `max_completion_tokens` on Chat Completions.
 - Streamed Chat Completions always include usage.
 - Sampling values, such as `temperature`, reach the provider unchanged, and the provider decides
-  which values its model accepts. For Claude, the gateway
-  [leaves out the ones that Claude refuses](/docs/providers/anthropic#sampling).
+  which values its model accepts. GPT models take no `temperature` and no `top_p` while they reason,
+  and Claude takes no [`top_p` beside a `temperature`](/docs/providers/anthropic#sampling), so these
+  stay out.
 - `stop_sequences` is another name for `stop` on Chat Completions.
 
 ## See what the provider receives
@@ -126,6 +133,7 @@ curl https://api.stogas.ai/v1/chat/completions \
 			"deployment": "openai-gpt-5.6-sol",
 			"provider": "openai",
 			"byok": "019a3a6b-8c1d-7e2f-9a3b-4c5d6e7f8a9b",
+			"dropped_settings": [],
 			"body": {
 				"model": "gpt-5.6-sol",
 				"service_tier": "default",
@@ -142,6 +150,7 @@ curl https://api.stogas.ai/v1/chat/completions \
   body is what the provider would receive after your policies, redaction and the conversion to the
   provider's format. A deployment that the gateway would skip has an `error` instead.
 - `byok` names your credential, and is `null` for a Stogas-managed one.
+- `dropped_settings` names the settings that the deployment [lacks](#settings-that-a-deployment-lacks).
 - `headers` lists the headers that the request itself adds, such as `anthropic-beta`. The headers
   that sign in to the provider and the provider's address depend on your credential and are never
   shown.
