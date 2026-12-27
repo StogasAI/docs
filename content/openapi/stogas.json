@@ -909,7 +909,7 @@
 						"schema": {
 							"type": "string"
 						},
-						"description": "Beta values, separated by commas. The gateway takes `advanced-tool-use-2025-11-20`, `cache-diagnosis-2026-04-07`, `claude-code-20250219`, `compact-2026-01-12`, `context-management-2025-06-27`, `dangerous-tool-use-2026-09-03`, `effort-2025-11-24`, `extended-cache-ttl-2025-04-11`, `fast-mode-2026-02-01`, `files-api-2025-04-14`, `fine-grained-tool-streaming-2025-05-14`, `inline-tools-2026-09-15`, `interleaved-thinking-2025-05-14`, `mcp-client-2025-11-20`, `mcp-client-2026-09-15`, `mid-conversation-output-config-2026-07-01`, `mid-conversation-system-2026-04-07`, `mid-conversation-system-clear-at-2026-08-21`, `mid-conversation-tool-changes-2026-07-01`, `per-turn-control-2026-07-01`, `structured-outputs-2025-11-13`, `structured-outputs-2025-12-15`, `task-budgets-2026-03-13`, `thinking-display-titles-2026-12-01`, `thinking-display-updates-2026-08-18`, `thinking-token-count-2026-05-13` and `tool-search-tool-2025-10-19`, and sends each hosting the values that the fields of your request need. Any other value returns `400` with the message `capability_rejected: beta_header:<value>`."
+						"description": "Beta values, separated by commas. The gateway takes `advanced-tool-use-2025-11-20`, `cache-diagnosis-2026-04-07`, `claude-code-20250219`, `compact-2026-01-12`, `context-management-2025-06-27`, `dangerous-tool-use-2026-09-03`, `effort-2025-11-24`, `extended-cache-ttl-2025-04-11`, `fast-mode-2026-02-01`, `files-api-2025-04-14`, `fine-grained-tool-streaming-2025-05-14`, `inline-tools-2026-09-15`, `interleaved-thinking-2025-05-14`, `mcp-client-2025-11-20`, `mcp-client-2026-09-15`, `mid-conversation-output-config-2026-07-01`, `mid-conversation-system-2026-04-07`, `mid-conversation-system-clear-at-2026-08-21`, `mid-conversation-tool-changes-2026-07-01`, `per-turn-control-2026-07-01`, `structured-outputs-2025-11-13`, `structured-outputs-2025-12-15`, `task-budgets-2026-03-13`, `thinking-display-titles-2026-12-01`, `thinking-display-updates-2026-08-18`, `thinking-token-count-2026-05-13` and `tool-search-tool-2025-10-19`, and sends each hosting the values that the fields of your request need. The request runs without any other value, and [`unknown_fields`](/docs/reference/provider-behavior#unknown-fields) names it."
 					},
 					{
 						"name": "anthropic-version",
@@ -977,7 +977,7 @@
 						}
 					},
 					"400": {
-						"description": "The request is invalid, or the selected deployment cannot accept it. A field that the format lacks gets Anthropic's words, and an `anthropic-beta` value that the gateway does not take gets `capability_rejected: beta_header:<value>`. See [400 errors](/docs/reference/errors#400-bad-request).",
+						"description": "The request is invalid, or the selected deployment cannot accept it. See [400 errors](/docs/reference/errors#400-bad-request).",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -987,8 +987,8 @@
 									"type": "error",
 									"error": {
 										"type": "invalid_request_error",
-										"message": "capability_rejected: beta_header:context-1m-2025-08-07",
-										"code": "unsupported_request"
+										"message": "output_format is not supported; use output_config.format",
+										"code": "invalid_request"
 									},
 									"request_id": "0192f217-35b0-7e2c-9be7-f4cc24f2a4b0"
 								}
@@ -2536,7 +2536,7 @@
 			},
 			"ChatCompletionRequest": {
 				"type": "object",
-				"description": "Request body. An unknown field returns `400` with its path in `param`, at any depth; `null` counts as omitted. See [Compatibility notes](/docs/reference/provider-behavior).",
+				"description": "Request body. The request runs without a [field that the gateway doesn't know](/docs/reference/provider-behavior#unknown-fields), and `null` counts as omitted. See [Compatibility notes](/docs/reference/provider-behavior).",
 				"additionalProperties": false,
 				"required": [
 					"messages"
@@ -3620,7 +3620,7 @@
 			},
 			"ResponsesRequest": {
 				"type": "object",
-				"description": "Request body. An unknown field returns `400` with its path in `param`, at any depth; `null` counts as omitted. See [Compatibility notes](/docs/reference/provider-behavior).",
+				"description": "Request body. The request runs without a [field that the gateway doesn't know](/docs/reference/provider-behavior#unknown-fields), and `null` counts as omitted. See [Compatibility notes](/docs/reference/provider-behavior).",
 				"additionalProperties": false,
 				"required": [
 					"input"
@@ -6058,6 +6058,16 @@
 						"type": "string",
 						"pattern": "^[0-9a-f]{128}$"
 					},
+					"unknown_fields": {
+						"description": "The fields of the request that the gateway [doesn't know](/docs/reference/provider-behavior#unknown-fields), by their paths, such as `messages.priority`. No provider got them. Missing when the gateway knew every field.",
+						"minItems": 1,
+						"maxItems": 16,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"pattern": "^[\\w.-]{1,80}$"
+						}
+					},
 					"provider_attempts": {
 						"minItems": 1,
 						"type": "array",
@@ -6158,6 +6168,20 @@
 										"null"
 									]
 								},
+								"provider_location": {
+									"description": "The place where the provider reported that it ran the call, such as `us`. `null` when the provider did not say.",
+									"type": [
+										"string",
+										"null"
+									]
+								},
+								"provider_mismatch": {
+									"description": "What the provider reported that differs from the deployment: `model` when `provider_model` is another model, and `location` when `provider_location` is outside the deployment's processing location. You still received the reply, at the deployment's price. Empty when nothing differs.",
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
 								"provider_attestation": {
 									"anyOf": [
 										{
@@ -6170,7 +6194,7 @@
 											"additionalProperties": {
 												"type": "string",
 												"minLength": 1,
-												"maxLength": 64
+												"maxLength": 128
 											}
 										},
 										{
@@ -6192,6 +6216,13 @@
 										"type": "string"
 									},
 									"description": "The settings of the request that [the deployment lacks](/docs/reference/provider-behavior#settings-that-a-deployment-lacks), such as `seed`. The call ran without them. Empty when it used every setting."
+								},
+								"dropped_history": {
+									"description": "What the deployment got the conversation without, because [another model or account wrote it](/docs/reference/provider-behavior#conversations-that-change-the-model): `reasoning`, or a hosted tool, such as `web_search`, whose earlier calls and results it does not take back. Empty when it got everything.",
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
 								},
 								"data_handling": {
 									"description": "Where the call sent and kept content, as the catalog states [data handling](/docs/policies/routing-fields#data-handling): the deployment's facts with the credential's account options, what the provider stored and the [hosted tools](/docs/model-tools#hosted-tools) that the request's content reached. For a whole reply to a Responses request, only the hosted tools that the reply called count. `null` for a call without a deployment.",
@@ -6287,9 +6318,12 @@
 								"provider_request_id",
 								"provider_response_id",
 								"provider_model",
+								"provider_location",
+								"provider_mismatch",
 								"provider_attestation",
 								"finish_reason",
 								"dropped_settings",
+								"dropped_history",
 								"data_handling"
 							]
 						},
@@ -6403,7 +6437,7 @@
 					"receipt",
 					"salts"
 				],
-				"description": "Added to the response when the request sends `Stogas-Metadata: v1`. Every field except `policy_versions_sha512`, `receipt` and `salts` is the [request record](/docs/request-records)'s field of that name. The receipt signs a commitment to the request, a commitment to the response and the rest of this object without its `salts`. See [Receipts](/docs/receipts)."
+				"description": "Added to the response when the request sends `Stogas-Metadata: v1`. Every field except `policy_versions_sha512`, `unknown_fields`, `receipt` and `salts` is the [request record](/docs/request-records)'s field of that name. The receipt signs a commitment to the request, a commitment to the response and the rest of this object without its `salts`. See [Receipts](/docs/receipts)."
 			},
 			"ChatInputMessageContent": {
 				"description": "Text, or a list of content blocks. See [Images and files](/docs/input-files).",
@@ -13810,7 +13844,7 @@
 			},
 			"MessagesRequest": {
 				"type": "object",
-				"description": "A request in the format of Anthropic's [Messages API](https://platform.claude.com/docs/en/api/messages/create). At every depth the gateway takes only the names that this format gives the fields below, and answers any other name with Anthropic's words, such as `betas: Extra inputs are not permitted`.",
+				"description": "A request in the format of Anthropic's [Messages API](https://platform.claude.com/docs/en/api/messages/create). The request runs without a [field that the gateway doesn't know](/docs/reference/provider-behavior#unknown-fields).",
 				"properties": {
 					"model": {
 						"type": "string",

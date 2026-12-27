@@ -79,9 +79,12 @@ OpenAI rate limited the first call, so the gateway called Azure:
 			"provider_request_id": "req_4b1d9e07c2a64f3b8e5a90d1c7f26a38",
 			"provider_response_id": null,
 			"provider_model": null,
+			"provider_location": null,
+			"provider_mismatch": [],
 			"provider_attestation": null,
 			"finish_reason": null,
 			"dropped_settings": [],
+			"dropped_history": [],
 			"byok": "019e2a41-7c3d-7f02-a6b1-5d8e9c0f4b27",
 			"reserved_capacity": false,
 			"account_options": [],
@@ -113,9 +116,12 @@ OpenAI rate limited the first call, so the gateway called Azure:
 			"provider_request_id": "9f2c41d6-0b7e-4a85-b3c9-6e1f08d5a274",
 			"provider_response_id": "chatcmpl-tyyIcevsCWs7aUIgZsZtT3hSjXf7W",
 			"provider_model": "gpt-5.6-sol-2026-07-09",
+			"provider_location": null,
+			"provider_mismatch": [],
 			"provider_attestation": null,
 			"finish_reason": "stop",
 			"dropped_settings": [],
+			"dropped_history": [],
 			"byok": "019e2a43-1f6b-7c88-9d24-3a7e5b1c0d96",
 			"reserved_capacity": false,
 			"account_options": [],
@@ -348,6 +354,32 @@ them, in whole or in part. A policy reads the same
 [names](/docs/policies/routing-fields#the-settings-of-a-request) in `request.droppedSettings`, so it can
 refuse such a deployment before the call.
 
+### Dropped history
+
+```json title="A call that continued the conversation of another model"
+{ "dropped_history": ["reasoning", "web_search"] }
+```
+
+`dropped_history` names what the deployment got the conversation without, because
+[another model or credential wrote it](/docs/reference/provider-behavior#conversations-that-change-the-model):
+`reasoning`, or a hosted tool whose earlier calls the deployment doesn't read.
+
+### Another model or place
+
+```json title="A call that ran outside its deployment's region"
+{
+	"deployment": "anthropic-claude-sonnet-5-6-us",
+	"provider_model": "claude-sonnet-5-6",
+	"provider_location": "global",
+	"provider_mismatch": ["location"]
+}
+```
+
+`provider_model` and `provider_location` are what the provider reported about the call. When one of
+them differs from the deployment, `provider_mismatch` names it: `model` or `location`. You still get
+the reply, at the deployment's price, because the provider has already received the prompt. The
+reply's own `model` field then names the model that ran.
+
 ### Account options
 
 ```json title="An attempt through a credential with one option"
@@ -434,16 +466,17 @@ keeps only its type:
 }
 ```
 
-| Group            | Names                                                                                                     |
-| ---------------- | --------------------------------------------------------------------------------------------------------- |
-| Length           | `max_output_tokens`, `task_budget_tokens`, `verbosity`                                                    |
-| Reasoning        | `reasoning_enabled`, `reasoning_effort`, `reasoning_max_tokens`, `reasoning_summary`, `reasoning_display` |
-| Sampling         | `temperature`, `top_p`, `top_k`, `frequency_penalty`, `presence_penalty`, `repetition_penalty`, `seed`    |
-| Response content | `response_format`, `include`, `logprobs`, `top_logprobs`                                                  |
-| Tools            | `tools`, `tool_count`, `tool_choice`, `parallel_tool_calls`, `max_tool_calls`, `hosted_tools`             |
-| Context          | `truncation`, `provider_state`                                                                            |
-| Service tier     | `service_tier`, the tier that the request asked for                                                       |
-| Access programs  | `cyber_access_program`, the OpenAI program that the request chose                                         |
+| Group            | Names                                                                                                                                   |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Length           | `max_output_tokens`, `task_budget_tokens`, `verbosity`                                                                                  |
+| Reasoning        | `reasoning_enabled`, `reasoning_effort`, `reasoning_max_tokens`, `reasoning_summary`, `reasoning_display`                               |
+| Sampling         | `temperature`, `top_p`, `top_k`, `frequency_penalty`, `presence_penalty`, `repetition_penalty`, `seed`                                  |
+| Response content | `response_format`, `include`, `logprobs`, `top_logprobs`                                                                                |
+| Tools            | `tools`, `tool_count`, `tool_choice`, `parallel_tool_calls`, `max_tool_calls`, `hosted_tools`                                           |
+| Context          | `truncation`, `provider_state`                                                                                                          |
+| Service tier     | `service_tier`, the tier that the request asked for                                                                                     |
+| Access programs  | `cyber_access_program`, the OpenAI program that the request chose                                                                       |
+| Unknown fields   | `unknown_fields`, the [fields that the gateway doesn't know](/docs/reference/provider-behavior#unknown-fields) and that no provider got |
 
 Other fields record the remaining settings:
 
