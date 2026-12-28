@@ -65,6 +65,37 @@ project. Google gets `safety_identifier`, or `user` without it, as the label `sa
 - Google also gets the request's [`labels`](/docs/providers/google-cloud#labels). A
   `safety_identifier` among them replaces the one from the field.
 
+## File search
+
+```jsonc title="Responses"
+{
+	"model": "provider:google-ai-studio",
+	"input": "What does the travel policy say about hotels?",
+	"tools": [
+		{
+			"type": "file_search",
+			"vector_store_ids": ["fileSearchStores/handbook-1a2b"], // The name of your store at Google.
+			"max_num_results": 5,
+			"filters": { "type": "eq", "key": "department", "value": "sales" }
+		}
+	]
+}
+```
+
+Gemini searches the [file search stores](https://aistudio.google.com/docs/file-search) of your
+project. The files reach Gemini without passing through the gateway, so the rules for
+[content in your provider account](/docs/providers/google-cloud#content-in-your-provider-account)
+apply, and the request log lists `vector_store_ids` in `provider_state`.
+
+- **Charges:** what a search finds counts as input tokens.
+- **Results:** the first `file_search_call` lists in `results` the parts of files that the answer
+  rests on, with the page of a PDF as `page_number` in `attributes`. Google names them last, so in a
+  stream only `response.completed` has them. Google does not name the queries.
+- **Citations:** a `file_citation` names the file in `filename` and marks the cited text with
+  `start_index` and `end_index`. It has no `file_id`.
+- **Limits:** Gemini runs one `file_search`, so list every store in the same tool. A second one
+  returns `400`, and so do `ranking_options`.
+
 ## Differences from Google Cloud
 
 Use [Google Cloud](/docs/providers/google-cloud) when you need a region, an audited service or
@@ -76,7 +107,8 @@ offer.
   returns `400`.
 - **Tool results:** only some models read a URL in a tool result. Send the file inline to reach all of
   them. A `detail` applies in tool results too.
-- **Hosted tools:** `enterprise_web_search` and `vertex_ai_search` are not available.
+- **Hosted tools:** [`file_search`](#file-search) runs only here, and `enterprise_web_search` and
+  `vertex_ai_search` only on Google Cloud.
 - **Project logs:** each request asks Google to keep it out of the
   [logs of your project](https://aistudio.google.com/docs/logs-datasets). `store: true` returns
   `400`.

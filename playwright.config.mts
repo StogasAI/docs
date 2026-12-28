@@ -1,20 +1,24 @@
 import { defineConfig } from '@playwright/test';
+import { randomInt } from 'node:crypto';
 import { createServer } from 'node:net';
 
-if (!process.env.DOCS_BROWSER_ORIGIN) {
-	const probe = createServer();
-	await new Promise<void>((resolve, reject) => {
-		probe.once('error', reject);
-		probe.listen(0, '127.0.0.1', resolve);
-	});
-	const address = probe.address();
-	if (!address || typeof address === 'string') throw new Error('No Docs test port available');
-	const port = address.port;
-	await new Promise<void>((resolve, reject) =>
-		probe.close((error) => (error ? reject(error) : resolve()))
-	);
-	process.env.DOCS_BROWSER_ORIGIN = `http://127.0.0.1:${port}`;
+/**
+ * A free port for the server, which opens it a moment later. It lies below the ports that Linux and
+ * macOS give to outgoing connections, from 32768 up, because one of those could take it first.
+ */
+async function freePort(): Promise<number> {
+	for (;;) {
+		const port = randomInt(16_384, 32_768);
+		const free = await new Promise<boolean>((resolve) => {
+			const probe = createServer();
+			probe.once('error', () => resolve(false));
+			probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)));
+		});
+		if (free) return port;
+	}
 }
+
+process.env.DOCS_BROWSER_ORIGIN ??= `http://127.0.0.1:${await freePort()}`;
 const origin = process.env.DOCS_BROWSER_ORIGIN;
 const port = new URL(origin).port;
 

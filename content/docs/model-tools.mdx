@@ -321,6 +321,62 @@ With `"execution": "client"`, your app runs the search. Give the tool a `descrip
   deferred tool as loaded.
 - A [remote MCP server](#remote-mcp-servers) takes `defer_loading` too.[^deferred-server]
 
+## Programs
+
+On some models[^programs], a `programmatic_tool_calling` tool lets the model write a JavaScript
+program that calls your tools. The model then reads only what the program returns, not every result:
+
+```jsonc title="Responses"
+{
+	"model": "provider:openai",
+	"input": "Which of A1, B2 and C3 has the most units in stock?",
+	"tools": [
+		{
+			"type": "function",
+			"name": "get_stock",
+			"parameters": {
+				"type": "object",
+				"properties": { "sku": { "type": "string" } },
+				"required": ["sku"]
+			},
+			// What your app returns
+			"output_schema": {
+				"type": "object",
+				"properties": { "units": { "type": "integer" } }
+			},
+			// Add "direct" to let the model call the function without a program too
+			"allowed_callers": ["programmatic"]
+		},
+		{ "type": "programmatic_tool_calling" }
+	]
+}
+```
+
+The provider runs the program, and your app runs its calls. The reply holds the `program` and a
+`function_call` for each call that the program waits for. Send them back in `input` with a result for
+each call, which repeats the call's `caller`:
+
+```json
+{
+	"type": "function_call_output",
+	"call_id": "call_2",
+	"caller": { "type": "program", "caller_id": "call_1" },
+	"output": "{\"units\": 7}"
+}
+```
+
+Continue until the reply holds a `program_output` and the model's message.
+
+- A reply that holds only the program's next calls uses no tokens and costs nothing, because no model
+  ran.
+- A tool that lists only `programmatic` rules out models without programs. With `direct` in the list,
+  or without a list, the tool works on every model.
+- Only the provider account that ran a program can go on with it.
+  [Another model](/docs/reference/provider-behavior#conversations-that-change-the-model) gets the
+  program and its output as text.
+- A program costs only the tokens that the model reads and writes. The model reads everything that
+  the program returns, so have it return a short result.
+
 ## Hosted tools
 
 | Tool                    | Endpoint                             |
@@ -365,7 +421,8 @@ On Responses, a reply returns each hosted call as a `web_search_call`, `web_fetc
 Each deployment gets the calls that it can read: calls of a tool that its route runs, in the form
 that its provider returns them[^replay]. A
 [conversation that changes the model](/docs/reference/provider-behavior#conversations-that-change-the-model)
-keeps a finished code run and a finished MCP call as text, and goes on without the other calls.
+keeps a finished run of code or commands and a finished MCP call as text, and goes on without the
+other calls.
 
 An `image_generation_call` reaches only OpenAI, which reads its image from a
 [stored response](/docs/providers/openai#image-generation).
@@ -686,7 +743,8 @@ This one lets only one server run calls without your application's approval:
 These tools return `400` before the gateway calls a provider:
 
 - Remote MCP servers on routes that do not run the `mcp` hosted tool
-- Hosted retrieval other than [OpenAI's `file_search`](/docs/providers/openai#file-search) and
+- Hosted retrieval other than `file_search` on [OpenAI](/docs/providers/openai#file-search) and
+  [Google AI Studio](/docs/providers/google-ai-studio#file-search), and
   [Gemini's `vertex_ai_search`](/docs/providers/google-cloud#grounding-with-your-own-documents)
 - Code execution other than [OpenAI's code interpreter and hosted shells](/docs/providers/openai#code-interpreter-and-hosted-shells)
   and [Gemini's `code_interpreter`](/docs/providers/google-cloud#geminis-own-tools)
@@ -739,6 +797,11 @@ These tools return `400` before the gateway calls a provider:
     Leave the tools that it can load out of `tools` there, because the model gets a deferred tool at
     once.
 
+[^programs]:
+    The [catalog](https://stogas.ai/catalog) shows which models run programs, and a policy reads it as
+    [`deployment.capabilities.programmaticToolCalling`](/docs/policies/routing-fields#capabilities).
+    Other models return `400` for a `programmatic_tool_calling` tool.
+
 [^deferred]:
     OpenAI's models on OpenAI and Azure. Claude sees such a tool only after
     [a message offers it](/docs/providers/anthropic#change-a-conversation-as-it-runs), and other
@@ -753,7 +816,8 @@ These tools return `400` before the gateway calls a provider:
 
 [^file-search]:
     [OpenAI](/docs/providers/openai#file-search) searches the vector stores of your own OpenAI
-    account.
+    account, and [Gemini on Google AI Studio](/docs/providers/google-ai-studio#file-search) the file
+    search stores of your own project.
 
 [^containers]:
     [OpenAI](/docs/providers/openai#code-interpreter-and-hosted-shells) runs them in containers of
@@ -764,7 +828,7 @@ These tools return `400` before the gateway calls a provider:
 
 [^google-tools]:
     [Gemini](/docs/providers/google-cloud#geminis-own-tools) runs them, and only `google_maps` on
-    [Google AI Studio](/docs/providers/google-ai-studio).
+    [Google AI Studio](/docs/providers/google-ai-studio#differences-from-google-cloud).
 
 [^max-tool-calls]:
     [OpenAI](/docs/providers/openai#code-interpreter-and-hosted-shells) doesn't count a hosted
