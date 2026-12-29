@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { generateSchemaUI } from '@fumadocs/json-schema/react';
 import type { JsonSchema } from '@fumadocs/json-schema';
-import { withoutRepeatedValue } from '../lib/schema-tags';
+import { schemaTransform } from '../lib/schema-tags';
 
 function render(root: JsonSchema) {
 	const generated = generateSchemaUI({
 		root,
 		renderMarkdown: (text) => text,
 		renderCodeblock: ({ code }) => code,
-		transform: withoutRepeatedValue
+		transform: schemaTransform
 	});
 	return generated.refs[generated.$root];
 }
@@ -25,4 +25,48 @@ test('a type that names its only value does not list that value again', () => {
 	]);
 	// A type names no object, so its only value stays in the list.
 	expect(render({ enum: [{ a: 1 }] }).infoTags).toMatchObject([{ id: 'enum' }]);
+});
+
+test('the forms of a choice are told apart by the field or the values that only they have', () => {
+	const form = (properties: Record<string, JsonSchema>, required = Object.keys(properties)) =>
+		({ type: 'object', properties, required }) satisfies JsonSchema;
+	const names = (root: JsonSchema) => {
+		const choice = render(root);
+		return choice.type === 'or' ? choice.items.map(({ name }) => name) : undefined;
+	};
+	const name = { type: 'string' } as const;
+	const key = form({ kind: { const: 'key' }, name, provider: { enum: ['a', 'b'] } });
+	const app = form({ kind: { const: 'key' }, name, provider: { const: 'c' } });
+	const sealed = form({ kind: { const: 'sealed' }, name });
+
+	expect(names({ oneOf: [key, sealed] })).toEqual(['kind: "key"', 'kind: "sealed"']);
+	expect(names({ oneOf: [key, app] })).toEqual(['provider: "a" | "b"', 'provider: "c"']);
+	const many = form({ kind: { const: 'key' }, provider: { enum: ['a', 'b', 'd'] } });
+	expect(names({ oneOf: [many, app] })).toEqual(['provider: "a" | …', 'provider: "c"']);
+	// A form can be a choice itself, whose forms share the value.
+	expect(names({ oneOf: [{ oneOf: [key, app] }, { oneOf: [sealed, sealed] }] })).toEqual([
+		'kind: "key"',
+		'kind: "sealed"'
+	]);
+	expect(
+		names({ anyOf: [form({ view: { const: true } }), form({ view: { const: false } })] })
+	).toEqual(['view: true', 'view: false']);
+	// No field has other values in each: what a form requires and the others do not take.
+	const plain = { type: 'string' } as const;
+	expect(
+		names({
+			anyOf: [
+				form({ apiKey: plain }),
+				form({ id: plain, secret: plain, tenant: plain }, ['id', 'tenant'])
+			]
+		})
+	).toEqual(['{ apiKey }', '{ id, tenant }']);
+	expect(names({ anyOf: [form({ a: plain }, []), form({ encrypted: plain })] })).toEqual([
+		'object',
+		'{ encrypted }'
+	]);
+	// A choice whose forms already read differently stays as it is.
+	expect(names({ anyOf: [key, { type: 'null' }] })).toEqual(['object', 'null']);
+	expect(names({ anyOf: [{ ...key, title: 'Key' }, sealed] })).toEqual(['Key', 'object']);
+	expect(names({ oneOf: [form({ a: plain }), form({ a: plain })] })).toEqual(['object', 'object']);
 });
