@@ -9564,7 +9564,7 @@
 															},
 															"sections": {
 																"minItems": 1,
-																"maxItems": 37,
+																"maxItems": 41,
 																"type": "array",
 																"items": {
 																	"type": "string",
@@ -9580,6 +9580,9 @@
 																		"input",
 																		"input.asciiOnly",
 																		"input.mediaTypes",
+																		"output",
+																		"output.maxTokens",
+																		"output.maxReasoningEffort",
 																		"limits",
 																		"timeouts",
 																		"timeouts.totalSeconds",
@@ -9591,6 +9594,7 @@
 																		"plugins.textExtraction.office",
 																		"plugins.textExtraction.pdf",
 																		"plugins.export",
+																		"plugins.instructions",
 																		"plugins.promptCaching",
 																		"plugins.classification",
 																		"plugins.pacing",
@@ -9667,7 +9671,7 @@
 																		},
 																		"sections": {
 																			"minItems": 1,
-																			"maxItems": 37,
+																			"maxItems": 41,
 																			"type": "array",
 																			"items": {
 																				"type": "string",
@@ -9683,6 +9687,9 @@
 																					"input",
 																					"input.asciiOnly",
 																					"input.mediaTypes",
+																					"output",
+																					"output.maxTokens",
+																					"output.maxReasoningEffort",
 																					"limits",
 																					"timeouts",
 																					"timeouts.totalSeconds",
@@ -9694,6 +9701,7 @@
 																					"plugins.textExtraction.office",
 																					"plugins.textExtraction.pdf",
 																					"plugins.export",
+																					"plugins.instructions",
 																					"plugins.promptCaching",
 																					"plugins.classification",
 																					"plugins.pacing",
@@ -9758,7 +9766,7 @@
 															},
 															"sections": {
 																"minItems": 1,
-																"maxItems": 37,
+																"maxItems": 41,
 																"type": "array",
 																"items": {
 																	"type": "string",
@@ -9774,6 +9782,9 @@
 																		"input",
 																		"input.asciiOnly",
 																		"input.mediaTypes",
+																		"output",
+																		"output.maxTokens",
+																		"output.maxReasoningEffort",
 																		"limits",
 																		"timeouts",
 																		"timeouts.totalSeconds",
@@ -9785,6 +9796,7 @@
 																		"plugins.textExtraction.office",
 																		"plugins.textExtraction.pdf",
 																		"plugins.export",
+																		"plugins.instructions",
 																		"plugins.promptCaching",
 																		"plugins.classification",
 																		"plugins.pacing",
@@ -9853,7 +9865,7 @@
 															},
 															"sections": {
 																"minItems": 1,
-																"maxItems": 37,
+																"maxItems": 41,
 																"type": "array",
 																"items": {
 																	"type": "string",
@@ -9869,6 +9881,9 @@
 																		"input",
 																		"input.asciiOnly",
 																		"input.mediaTypes",
+																		"output",
+																		"output.maxTokens",
+																		"output.maxReasoningEffort",
 																		"limits",
 																		"timeouts",
 																		"timeouts.totalSeconds",
@@ -9880,6 +9895,7 @@
 																		"plugins.textExtraction.office",
 																		"plugins.textExtraction.pdf",
 																		"plugins.export",
+																		"plugins.instructions",
 																		"plugins.promptCaching",
 																		"plugins.classification",
 																		"plugins.pacing",
@@ -24851,6 +24867,14 @@
 																	},
 																	"description": "What the provider got the request without: [parameters that the deployment lacks](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks), such as `seed`, fields that the gateway [doesn't know](/docs/reference/provider-behavior#unknown-fields), such as `messages.priority`, and [parts of the conversation that another model wrote](/docs/reference/provider-behavior#conversations-that-change-the-model), such as `history.reasoning`. Empty when it got everything."
 																},
+																"capped_params": {
+																	"type": "array",
+																	"items": {
+																		"type": "string",
+																		"pattern": "^[\\w.-]+$"
+																	},
+																	"description": "The parameters that an [output cap](/docs/policies/output) of your policies lowered for the call: `max_output_tokens`, `reasoning_effort` or `reasoning_max_tokens`. Empty when none did."
+																},
 																"byok": {
 																	"anyOf": [
 																		{
@@ -24974,6 +24998,7 @@
 																"provider_attestation",
 																"finish_reason",
 																"dropped_params",
+																"capped_params",
 																"byok",
 																"reserved_capacity",
 																"account_options",
@@ -25482,6 +25507,22 @@
 																},
 																"required": [
 																	"duration_us"
+																],
+																"additionalProperties": false
+															},
+															"instructions": {
+																"description": "Present when a policy of the request adds [instructions](/docs/instructions) to its system prompt.",
+																"type": "object",
+																"properties": {
+																	"bytes": {
+																		"type": "integer",
+																		"minimum": 0,
+																		"maximum": 4294967295,
+																		"description": "Length of the text that the policies added, in UTF-8 bytes."
+																	}
+																},
+																"required": [
+																	"bytes"
 																],
 																"additionalProperties": false
 															},
@@ -40727,6 +40768,32 @@
 						"additionalProperties": false,
 						"description": "Checks on request input before redaction."
 					},
+					"output": {
+						"type": "object",
+						"properties": {
+							"maxTokens": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 9007199254740991,
+								"description": "The most output tokens, with reasoning, that a call asks its provider for. A request without a limit gets this one. A reasoning budget keeps its share of the limit. The smallest required cap applies."
+							},
+							"maxReasoningEffort": {
+								"type": "string",
+								"enum": [
+									"minimal",
+									"low",
+									"medium",
+									"high",
+									"xhigh",
+									"max"
+								],
+								"description": "The highest reasoning effort that a call asks for. A deployment without an effort this low runs at its lowest, one with token budgets gets at most the effort's share of the output limit, and one that can only switch reasoning on or off keeps the request's choice. The lowest required cap applies, and `max` caps nothing."
+							}
+						},
+						"additionalProperties": false,
+						"minProperties": 1,
+						"description": "Caps that lower what a request asks for instead of refusing it. The request record names what a cap lowered in `capped_params`."
+					},
 					"timeouts": {
 						"type": "object",
 						"properties": {
@@ -41744,6 +41811,32 @@
 											"additionalProperties": false,
 											"description": "Checks on request input before redaction."
 										},
+										"output": {
+											"type": "object",
+											"properties": {
+												"maxTokens": {
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 9007199254740991,
+													"description": "The most output tokens, with reasoning, that a call asks its provider for. A request without a limit gets this one. A reasoning budget keeps its share of the limit. The smallest required cap applies."
+												},
+												"maxReasoningEffort": {
+													"type": "string",
+													"enum": [
+														"minimal",
+														"low",
+														"medium",
+														"high",
+														"xhigh",
+														"max"
+													],
+													"description": "The highest reasoning effort that a call asks for. A deployment without an effort this low runs at its lowest, one with token budgets gets at most the effort's share of the output limit, and one that can only switch reasoning on or off keeps the request's choice. The lowest required cap applies, and `max` caps nothing."
+												}
+											},
+											"additionalProperties": false,
+											"minProperties": 1,
+											"description": "Caps that lower what a request asks for instead of refusing it. The request record names what a cap lowered in `capped_params`."
+										},
 										"plugins": {
 											"type": "object",
 											"properties": {
@@ -42557,6 +42650,116 @@
 														}
 													]
 												},
+												"instructions": {
+													"anyOf": [
+														{
+															"type": "object",
+															"properties": {
+																"text": {
+																	"anyOf": [
+																		{
+																			"type": "string",
+																			"minLength": 1,
+																			"description": "Text that the model gets in front of the request's own system prompt. Redaction, input checks and classifiers do not read it, and it counts as input. The texts of all policies apply with an empty line between them, the broadest policy's first, and a text that several share stands once."
+																		},
+																		{
+																			"type": "object",
+																			"properties": {
+																				"encrypted": {
+																					"type": "object",
+																					"properties": {
+																						"version": {
+																							"type": "number",
+																							"const": 1
+																						},
+																						"keyId": {
+																							"type": "string",
+																							"pattern": "^[0-9a-f]{128}$"
+																						},
+																						"salt": {
+																							"type": "string",
+																							"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																						},
+																						"nonce": {
+																							"type": "string",
+																							"pattern": "^[A-Za-z0-9_-]{16}$"
+																						},
+																						"blob": {
+																							"type": "string",
+																							"minLength": 22,
+																							"maxLength": 349547,
+																							"pattern": "^[A-Za-z0-9_-]+$"
+																						}
+																					},
+																					"required": [
+																						"version",
+																						"keyId",
+																						"salt",
+																						"nonce",
+																						"blob"
+																					],
+																					"additionalProperties": false
+																				}
+																			},
+																			"required": [
+																				"encrypted"
+																			],
+																			"additionalProperties": false,
+																			"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																		}
+																	]
+																}
+															},
+															"additionalProperties": false,
+															"description": "Add your own instructions to the system prompt of each request. A reply does not repeat them, but a user can ask the model for them, so put no secret in them. An empty object adds none, which replaces a default."
+														},
+														{
+															"type": "object",
+															"properties": {
+																"encrypted": {
+																	"type": "object",
+																	"properties": {
+																		"version": {
+																			"type": "number",
+																			"const": 1
+																		},
+																		"keyId": {
+																			"type": "string",
+																			"pattern": "^[0-9a-f]{128}$"
+																		},
+																		"salt": {
+																			"type": "string",
+																			"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																		},
+																		"nonce": {
+																			"type": "string",
+																			"pattern": "^[A-Za-z0-9_-]{16}$"
+																		},
+																		"blob": {
+																			"type": "string",
+																			"minLength": 22,
+																			"maxLength": 349547,
+																			"pattern": "^[A-Za-z0-9_-]+$"
+																		}
+																	},
+																	"required": [
+																		"version",
+																		"keyId",
+																		"salt",
+																		"nonce",
+																		"blob"
+																	],
+																	"additionalProperties": false
+																}
+															},
+															"required": [
+																"encrypted"
+															],
+															"additionalProperties": false,
+															"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+														}
+													]
+												},
 												"pacing": {
 													"type": "object",
 													"properties": {
@@ -42584,7 +42787,7 @@
 													"type": "object",
 													"properties": {
 														"text": {
-															"description": "UTF-8 text files, such as source code, CSV, JSON and Markdown.",
+															"description": "Text files, such as source code, CSV, JSON and Markdown.",
 															"type": "string",
 															"enum": [
 																"off",
@@ -43991,7 +44194,7 @@
 											},
 											"additionalProperties": false,
 											"minProperties": 1,
-											"description": "Work on the content of each request and reply, such as text extraction, redaction, screening and export. Encrypt the `export`, `redaction` or `screening` plugin, or any value inside one, to keep it private."
+											"description": "Work on the content of each request and reply, such as text extraction, redaction, screening and export. Encrypt the `export`, `instructions`, `redaction` or `screening` plugin, or any value inside one, to keep it private."
 										},
 										"routing": {
 											"type": "object",
@@ -44175,7 +44378,7 @@
 								},
 								"replaced": {
 									"minItems": 1,
-									"maxItems": 37,
+									"maxItems": 41,
 									"type": "array",
 									"items": {
 										"type": "object",
@@ -44194,6 +44397,9 @@
 													"input",
 													"input.asciiOnly",
 													"input.mediaTypes",
+													"output",
+													"output.maxTokens",
+													"output.maxReasoningEffort",
 													"limits",
 													"timeouts",
 													"timeouts.totalSeconds",
@@ -44205,6 +44411,7 @@
 													"plugins.textExtraction.office",
 													"plugins.textExtraction.pdf",
 													"plugins.export",
+													"plugins.instructions",
 													"plugins.promptCaching",
 													"plugins.classification",
 													"plugins.pacing",
@@ -44282,7 +44489,7 @@
 						}
 					},
 					"uncheckedPlugins": {
-						"maxItems": 114,
+						"maxItems": 152,
 						"type": "array",
 						"items": {
 							"type": "object",
@@ -44316,6 +44523,7 @@
 									"type": "string",
 									"enum": [
 										"export",
+										"instructions",
 										"redaction",
 										"screening"
 									]
@@ -45071,6 +45279,116 @@
 														"destinations"
 													],
 													"additionalProperties": false
+												},
+												{
+													"type": "object",
+													"properties": {
+														"encrypted": {
+															"type": "object",
+															"properties": {
+																"version": {
+																	"type": "number",
+																	"const": 1
+																},
+																"keyId": {
+																	"type": "string",
+																	"pattern": "^[0-9a-f]{128}$"
+																},
+																"salt": {
+																	"type": "string",
+																	"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																},
+																"nonce": {
+																	"type": "string",
+																	"pattern": "^[A-Za-z0-9_-]{16}$"
+																},
+																"blob": {
+																	"type": "string",
+																	"minLength": 22,
+																	"maxLength": 349547,
+																	"pattern": "^[A-Za-z0-9_-]+$"
+																}
+															},
+															"required": [
+																"version",
+																"keyId",
+																"salt",
+																"nonce",
+																"blob"
+															],
+															"additionalProperties": false
+														}
+													},
+													"required": [
+														"encrypted"
+													],
+													"additionalProperties": false,
+													"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+												}
+											]
+										},
+										{
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"text": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"minLength": 1,
+																	"description": "Text that the model gets in front of the request's own system prompt. Redaction, input checks and classifiers do not read it, and it counts as input. The texts of all policies apply with an empty line between them, the broadest policy's first, and a text that several share stands once."
+																},
+																{
+																	"type": "object",
+																	"properties": {
+																		"encrypted": {
+																			"type": "object",
+																			"properties": {
+																				"version": {
+																					"type": "number",
+																					"const": 1
+																				},
+																				"keyId": {
+																					"type": "string",
+																					"pattern": "^[0-9a-f]{128}$"
+																				},
+																				"salt": {
+																					"type": "string",
+																					"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																				},
+																				"nonce": {
+																					"type": "string",
+																					"pattern": "^[A-Za-z0-9_-]{16}$"
+																				},
+																				"blob": {
+																					"type": "string",
+																					"minLength": 22,
+																					"maxLength": 349547,
+																					"pattern": "^[A-Za-z0-9_-]+$"
+																				}
+																			},
+																			"required": [
+																				"version",
+																				"keyId",
+																				"salt",
+																				"nonce",
+																				"blob"
+																			],
+																			"additionalProperties": false
+																		}
+																	},
+																	"required": [
+																		"encrypted"
+																	],
+																	"additionalProperties": false,
+																	"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																}
+															]
+														}
+													},
+													"additionalProperties": false,
+													"description": "Add your own instructions to the system prompt of each request. A reply does not repeat them, but a user can ask the model for them, so put no secret in them. An empty object adds none, which replaces a default."
 												},
 												{
 													"type": "object",
@@ -46380,11 +46698,11 @@
 							],
 							"additionalProperties": false
 						},
-						"description": "Each policy's plugins that hold encrypted values, as saved, in policy order and export first. Only the gateway reads them."
+						"description": "Each policy's plugins that hold encrypted values, as saved, in the order of the policies and of the plugins' names. Only the gateway reads them."
 					},
 					"setBy": {
 						"minItems": 1,
-						"maxItems": 1406,
+						"maxItems": 1558,
 						"type": "array",
 						"items": {
 							"type": "object",
@@ -46403,6 +46721,9 @@
 										"input",
 										"input.asciiOnly",
 										"input.mediaTypes",
+										"output",
+										"output.maxTokens",
+										"output.maxReasoningEffort",
 										"limits",
 										"timeouts",
 										"timeouts.totalSeconds",
@@ -46414,6 +46735,7 @@
 										"plugins.textExtraction.office",
 										"plugins.textExtraction.pdf",
 										"plugins.export",
+										"plugins.instructions",
 										"plugins.promptCaching",
 										"plugins.classification",
 										"plugins.pacing",
@@ -46478,7 +46800,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -46494,6 +46816,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -46505,6 +46830,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -46526,7 +46852,7 @@
 												"description": "Only these sections are allowed. Use `false` to allow none."
 											},
 											"deny": {
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -46542,6 +46868,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -46553,6 +46882,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -46590,7 +46920,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -46606,6 +46936,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -46617,6 +46950,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -46638,7 +46972,7 @@
 												"description": "Only these sections are allowed. Use `false` to allow none."
 											},
 											"deny": {
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -46654,6 +46988,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -46665,6 +47002,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -46702,7 +47040,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -46718,6 +47056,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -46729,6 +47070,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -46750,7 +47092,7 @@
 												"description": "Only these sections are allowed. Use `false` to allow none."
 											},
 											"deny": {
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -46766,6 +47108,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -46777,6 +47122,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -46814,7 +47160,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -46830,6 +47176,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -46841,6 +47190,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -46862,7 +47212,7 @@
 												"description": "Only these sections are allowed. Use `false` to allow none."
 											},
 											"deny": {
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -46878,6 +47228,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -46889,6 +47242,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -46926,7 +47280,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -46942,6 +47296,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -46953,6 +47310,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -46974,7 +47332,7 @@
 												"description": "Only these sections are allowed. Use `false` to allow none."
 											},
 											"deny": {
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -46990,6 +47348,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -47001,6 +47362,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -47038,7 +47400,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -47054,6 +47416,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -47065,6 +47430,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -47086,7 +47452,7 @@
 												"description": "Only these sections are allowed. Use `false` to allow none."
 											},
 											"deny": {
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -47102,6 +47468,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -47113,6 +47482,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -47150,7 +47520,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -47166,6 +47536,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"timeouts",
 														"timeouts.totalSeconds",
 														"timeouts.outputIdleSeconds",
@@ -47176,6 +47549,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -47196,7 +47570,7 @@
 												"description": "Only these sections are allowed. Use `false` to allow none."
 											},
 											"deny": {
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -47212,6 +47586,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -47223,6 +47600,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -47478,6 +47856,17 @@
 								],
 								"additionalProperties": false
 							},
+							"instructions": {
+								"type": "object",
+								"properties": {
+									"text": {
+										"type": "string",
+										"minLength": 1,
+										"description": "Text that the model gets in front of the request's own system prompt. Redaction, input checks and classifiers do not read it, and it counts as input. The texts of all policies apply with an empty line between them, the broadest policy's first, and a text that several share stands once."
+									}
+								},
+								"additionalProperties": false
+							},
 							"pacing": {
 								"type": "object",
 								"properties": {
@@ -47579,7 +47968,7 @@
 								"type": "object",
 								"properties": {
 									"text": {
-										"description": "UTF-8 text files, such as source code, CSV, JSON and Markdown.",
+										"description": "Text files, such as source code, CSV, JSON and Markdown.",
 										"type": "string",
 										"enum": [
 											"off",
@@ -49400,7 +49789,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -49416,6 +49805,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -49427,6 +49819,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -49448,7 +49841,7 @@
 												"description": "Only these sections are allowed. Use `false` to allow none."
 											},
 											"deny": {
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -49464,6 +49857,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -49475,6 +49871,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -49512,7 +49909,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -49528,6 +49925,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -49539,6 +49939,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -49560,7 +49961,7 @@
 												"description": "Only these sections are allowed. Use `false` to allow none."
 											},
 											"deny": {
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -49576,6 +49977,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -49587,6 +49991,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -49624,7 +50029,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -49640,6 +50045,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -49651,6 +50059,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -49672,7 +50081,7 @@
 												"description": "Only these sections are allowed. Use `false` to allow none."
 											},
 											"deny": {
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -49688,6 +50097,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -49699,6 +50111,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -49736,7 +50149,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -49752,6 +50165,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -49763,6 +50179,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -49784,7 +50201,7 @@
 												"description": "Only these sections are allowed. Use `false` to allow none."
 											},
 											"deny": {
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -49800,6 +50217,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -49811,6 +50231,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -49848,7 +50269,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -49864,6 +50285,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -49875,6 +50299,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -49896,7 +50321,7 @@
 												"description": "Only these sections are allowed. Use `false` to allow none."
 											},
 											"deny": {
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -49912,6 +50337,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -49923,6 +50351,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -49960,7 +50389,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -49976,6 +50405,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -49987,6 +50419,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -50008,7 +50441,7 @@
 												"description": "Only these sections are allowed. Use `false` to allow none."
 											},
 											"deny": {
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -50024,6 +50457,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -50035,6 +50471,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -50072,7 +50509,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -50088,6 +50525,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"timeouts",
 														"timeouts.totalSeconds",
 														"timeouts.outputIdleSeconds",
@@ -50098,6 +50538,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -50118,7 +50559,7 @@
 												"description": "Only these sections are allowed. Use `false` to allow none."
 											},
 											"deny": {
-												"maxItems": 37,
+												"maxItems": 41,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -50134,6 +50575,9 @@
 														"input",
 														"input.asciiOnly",
 														"input.mediaTypes",
+														"output",
+														"output.maxTokens",
+														"output.maxReasoningEffort",
 														"limits",
 														"timeouts",
 														"timeouts.totalSeconds",
@@ -50145,6 +50589,7 @@
 														"plugins.textExtraction.office",
 														"plugins.textExtraction.pdf",
 														"plugins.export",
+														"plugins.instructions",
 														"plugins.promptCaching",
 														"plugins.classification",
 														"plugins.pacing",
@@ -50183,7 +50628,7 @@
 									"properties": {
 										"allow": {
 											"minItems": 1,
-											"maxItems": 37,
+											"maxItems": 41,
 											"type": "array",
 											"items": {
 												"type": "string",
@@ -50199,6 +50644,9 @@
 													"input",
 													"input.asciiOnly",
 													"input.mediaTypes",
+													"output",
+													"output.maxTokens",
+													"output.maxReasoningEffort",
 													"limits",
 													"timeouts",
 													"timeouts.totalSeconds",
@@ -50210,6 +50658,7 @@
 													"plugins.textExtraction.office",
 													"plugins.textExtraction.pdf",
 													"plugins.export",
+													"plugins.instructions",
 													"plugins.promptCaching",
 													"plugins.classification",
 													"plugins.pacing",
@@ -50231,7 +50680,7 @@
 											"description": "Only these sections are allowed. Use `false` to allow none."
 										},
 										"deny": {
-											"maxItems": 37,
+											"maxItems": 41,
 											"type": "array",
 											"items": {
 												"type": "string",
@@ -50247,6 +50696,9 @@
 													"input",
 													"input.asciiOnly",
 													"input.mediaTypes",
+													"output",
+													"output.maxTokens",
+													"output.maxReasoningEffort",
 													"limits",
 													"timeouts",
 													"timeouts.totalSeconds",
@@ -50258,6 +50710,7 @@
 													"plugins.textExtraction.office",
 													"plugins.textExtraction.pdf",
 													"plugins.export",
+													"plugins.instructions",
 													"plugins.promptCaching",
 													"plugins.classification",
 													"plugins.pacing",
@@ -51254,6 +51707,32 @@
 						},
 						"additionalProperties": false,
 						"description": "Checks on request input before redaction."
+					},
+					"output": {
+						"type": "object",
+						"properties": {
+							"maxTokens": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 9007199254740991,
+								"description": "The most output tokens, with reasoning, that a call asks its provider for. A request without a limit gets this one. A reasoning budget keeps its share of the limit. The smallest required cap applies."
+							},
+							"maxReasoningEffort": {
+								"type": "string",
+								"enum": [
+									"minimal",
+									"low",
+									"medium",
+									"high",
+									"xhigh",
+									"max"
+								],
+								"description": "The highest reasoning effort that a call asks for. A deployment without an effort this low runs at its lowest, one with token budgets gets at most the effort's share of the output limit, and one that can only switch reasoning on or off keeps the request's choice. The lowest required cap applies, and `max` caps nothing."
+							}
+						},
+						"additionalProperties": false,
+						"minProperties": 1,
+						"description": "Caps that lower what a request asks for instead of refusing it. The request record names what a cap lowered in `capped_params`."
 					},
 					"limits": {
 						"minProperties": 1,
@@ -52299,6 +52778,116 @@
 									}
 								]
 							},
+							"instructions": {
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"text": {
+												"anyOf": [
+													{
+														"type": "string",
+														"minLength": 1,
+														"description": "Text that the model gets in front of the request's own system prompt. Redaction, input checks and classifiers do not read it, and it counts as input. The texts of all policies apply with an empty line between them, the broadest policy's first, and a text that several share stands once."
+													},
+													{
+														"type": "object",
+														"properties": {
+															"encrypted": {
+																"type": "object",
+																"properties": {
+																	"version": {
+																		"type": "number",
+																		"const": 1
+																	},
+																	"keyId": {
+																		"type": "string",
+																		"pattern": "^[0-9a-f]{128}$"
+																	},
+																	"salt": {
+																		"type": "string",
+																		"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																	},
+																	"nonce": {
+																		"type": "string",
+																		"pattern": "^[A-Za-z0-9_-]{16}$"
+																	},
+																	"blob": {
+																		"type": "string",
+																		"minLength": 22,
+																		"maxLength": 349547,
+																		"pattern": "^[A-Za-z0-9_-]+$"
+																	}
+																},
+																"required": [
+																	"version",
+																	"keyId",
+																	"salt",
+																	"nonce",
+																	"blob"
+																],
+																"additionalProperties": false
+															}
+														},
+														"required": [
+															"encrypted"
+														],
+														"additionalProperties": false,
+														"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+													}
+												]
+											}
+										},
+										"additionalProperties": false,
+										"description": "Add your own instructions to the system prompt of each request. A reply does not repeat them, but a user can ask the model for them, so put no secret in them. An empty object adds none, which replaces a default."
+									},
+									{
+										"type": "object",
+										"properties": {
+											"encrypted": {
+												"type": "object",
+												"properties": {
+													"version": {
+														"type": "number",
+														"const": 1
+													},
+													"keyId": {
+														"type": "string",
+														"pattern": "^[0-9a-f]{128}$"
+													},
+													"salt": {
+														"type": "string",
+														"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+													},
+													"nonce": {
+														"type": "string",
+														"pattern": "^[A-Za-z0-9_-]{16}$"
+													},
+													"blob": {
+														"type": "string",
+														"minLength": 22,
+														"maxLength": 349547,
+														"pattern": "^[A-Za-z0-9_-]+$"
+													}
+												},
+												"required": [
+													"version",
+													"keyId",
+													"salt",
+													"nonce",
+													"blob"
+												],
+												"additionalProperties": false
+											}
+										},
+										"required": [
+											"encrypted"
+										],
+										"additionalProperties": false,
+										"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+									}
+								]
+							},
 							"pacing": {
 								"type": "object",
 								"properties": {
@@ -52326,7 +52915,7 @@
 								"type": "object",
 								"properties": {
 									"text": {
-										"description": "UTF-8 text files, such as source code, CSV, JSON and Markdown.",
+										"description": "Text files, such as source code, CSV, JSON and Markdown.",
 										"type": "string",
 										"enum": [
 											"off",
@@ -53733,7 +54322,7 @@
 						},
 						"additionalProperties": false,
 						"minProperties": 1,
-						"description": "Work on the content of each request and reply, such as text extraction, redaction, screening and export. Encrypt the `export`, `redaction` or `screening` plugin, or any value inside one, to keep it private."
+						"description": "Work on the content of each request and reply, such as text extraction, redaction, screening and export. Encrypt the `export`, `instructions`, `redaction` or `screening` plugin, or any value inside one, to keep it private."
 					},
 					"routing": {
 						"type": "object",
@@ -54853,6 +55442,32 @@
 									"additionalProperties": false,
 									"description": "Checks on request input before redaction."
 								},
+								"output": {
+									"type": "object",
+									"properties": {
+										"maxTokens": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 9007199254740991,
+											"description": "The most output tokens, with reasoning, that a call asks its provider for. A request without a limit gets this one. A reasoning budget keeps its share of the limit. The smallest required cap applies."
+										},
+										"maxReasoningEffort": {
+											"type": "string",
+											"enum": [
+												"minimal",
+												"low",
+												"medium",
+												"high",
+												"xhigh",
+												"max"
+											],
+											"description": "The highest reasoning effort that a call asks for. A deployment without an effort this low runs at its lowest, one with token budgets gets at most the effort's share of the output limit, and one that can only switch reasoning on or off keeps the request's choice. The lowest required cap applies, and `max` caps nothing."
+										}
+									},
+									"additionalProperties": false,
+									"minProperties": 1,
+									"description": "Caps that lower what a request asks for instead of refusing it. The request record names what a cap lowered in `capped_params`."
+								},
 								"plugins": {
 									"type": "object",
 									"properties": {
@@ -55666,6 +56281,116 @@
 												}
 											]
 										},
+										"instructions": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"text": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"minLength": 1,
+																	"description": "Text that the model gets in front of the request's own system prompt. Redaction, input checks and classifiers do not read it, and it counts as input. The texts of all policies apply with an empty line between them, the broadest policy's first, and a text that several share stands once."
+																},
+																{
+																	"type": "object",
+																	"properties": {
+																		"encrypted": {
+																			"type": "object",
+																			"properties": {
+																				"version": {
+																					"type": "number",
+																					"const": 1
+																				},
+																				"keyId": {
+																					"type": "string",
+																					"pattern": "^[0-9a-f]{128}$"
+																				},
+																				"salt": {
+																					"type": "string",
+																					"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																				},
+																				"nonce": {
+																					"type": "string",
+																					"pattern": "^[A-Za-z0-9_-]{16}$"
+																				},
+																				"blob": {
+																					"type": "string",
+																					"minLength": 22,
+																					"maxLength": 349547,
+																					"pattern": "^[A-Za-z0-9_-]+$"
+																				}
+																			},
+																			"required": [
+																				"version",
+																				"keyId",
+																				"salt",
+																				"nonce",
+																				"blob"
+																			],
+																			"additionalProperties": false
+																		}
+																	},
+																	"required": [
+																		"encrypted"
+																	],
+																	"additionalProperties": false,
+																	"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+																}
+															]
+														}
+													},
+													"additionalProperties": false,
+													"description": "Add your own instructions to the system prompt of each request. A reply does not repeat them, but a user can ask the model for them, so put no secret in them. An empty object adds none, which replaces a default."
+												},
+												{
+													"type": "object",
+													"properties": {
+														"encrypted": {
+															"type": "object",
+															"properties": {
+																"version": {
+																	"type": "number",
+																	"const": 1
+																},
+																"keyId": {
+																	"type": "string",
+																	"pattern": "^[0-9a-f]{128}$"
+																},
+																"salt": {
+																	"type": "string",
+																	"pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+																},
+																"nonce": {
+																	"type": "string",
+																	"pattern": "^[A-Za-z0-9_-]{16}$"
+																},
+																"blob": {
+																	"type": "string",
+																	"minLength": 22,
+																	"maxLength": 349547,
+																	"pattern": "^[A-Za-z0-9_-]+$"
+																}
+															},
+															"required": [
+																"version",
+																"keyId",
+																"salt",
+																"nonce",
+																"blob"
+															],
+															"additionalProperties": false
+														}
+													},
+													"required": [
+														"encrypted"
+													],
+													"additionalProperties": false,
+													"description": "This value, encrypted with `stogas encrypt`. The gateway reads it only with the encryption key a request sends."
+												}
+											]
+										},
 										"pacing": {
 											"type": "object",
 											"properties": {
@@ -55693,7 +56418,7 @@
 											"type": "object",
 											"properties": {
 												"text": {
-													"description": "UTF-8 text files, such as source code, CSV, JSON and Markdown.",
+													"description": "Text files, such as source code, CSV, JSON and Markdown.",
 													"type": "string",
 													"enum": [
 														"off",
@@ -57100,7 +57825,7 @@
 									},
 									"additionalProperties": false,
 									"minProperties": 1,
-									"description": "Work on the content of each request and reply, such as text extraction, redaction, screening and export. Encrypt the `export`, `redaction` or `screening` plugin, or any value inside one, to keep it private."
+									"description": "Work on the content of each request and reply, such as text extraction, redaction, screening and export. Encrypt the `export`, `instructions`, `redaction` or `screening` plugin, or any value inside one, to keep it private."
 								},
 								"routing": {
 									"type": "object",
