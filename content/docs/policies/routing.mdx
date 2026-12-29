@@ -16,7 +16,7 @@ A **candidate** is one deployment with one of your provider credentials. For eac
 ```jsonc title="policy.json"
 {
 	"routing": {
-		"deployments": { "allow": ["provider:openai", "provider:anthropic"] },
+		"nodes": { "allow": ["provider:openai", "provider:anthropic"] },
 		"filter": "deployment.dataHandling.trainingUse == false", // Providers that do not train on prompts.
 		"sort": [{ "by": "deployment.pricing.output_tokens.per_mill_tokens", "direction": "asc" }]
 	}
@@ -71,7 +71,7 @@ did:
 ```json title="Claude and GPT models, from any provider but Azure"
 {
 	"routing": {
-		"deployments": {
+		"nodes": {
 			"allow": ["group:claude", "group:gpt"],
 			"deny": ["provider:azure"]
 		}
@@ -79,9 +79,9 @@ did:
 }
 ```
 
-`routing.deployments` takes `allow`, `deny` or both. A candidate passes when an entry of `allow`
-covers it and no entry of `deny` does. An entry takes what a request's
-[`model` field](/docs/models#choose-a-model) takes, and covers every deployment under what it names:
+`routing.nodes` takes `allow`, `deny` or both. A candidate passes when an entry of `allow` covers it
+and no entry of `deny` does. An entry names a node of the catalog, as a request's
+[`model` field](/docs/models#choose-a-model) does, and covers every deployment under that node:
 
 | Entry                                | Covers                                                                     |
 | ------------------------------------ | -------------------------------------------------------------------------- |
@@ -93,8 +93,8 @@ covers it and no entry of `deny` does. An entry takes what a request's
 | `deployment:openai-gpt-5.6-sol`      | That deployment                                                            |
 | `group:claude provider:aws`          | Each deployment that matches every term, so the Claude models that AWS has |
 
-- An entry without a kind is a model. A save refuses one that names only a provider, a group or
-  another record, and says what to write, such as `group:claude` for `claude`.
+- An entry without a kind is a model. A save refuses one that names only another kind of node, and
+  says what to write, such as `group:claude` for `claude`.
 
 - Entries add up, and terms within one entry narrow it. To combine several models with several
   providers, list the models and `filter` the providers:
@@ -102,7 +102,7 @@ covers it and no entry of `deny` does. An entry takes what a request's
   ```json title="Claude and GPT models, from AWS and Azure alone"
   {
   	"routing": {
-  		"deployments": { "allow": ["group:claude", "group:gpt"] },
+  		"nodes": { "allow": ["group:claude", "group:gpt"] },
   		"filter": "provider.id in ['aws', 'azure']"
   	}
   }
@@ -118,7 +118,7 @@ covers it and no entry of `deny` does. An entry takes what a request's
 - An ID that the current catalog does not list matches nothing and gets a
   [warning](/docs/policies/editing#warnings) when you save it.
 - `{ "deny": [] }` replaces a [default](/docs/policies/rules#defaults) list and removes no candidate.
-- A list names the records that you choose. To require a property, such as where data is kept, use a
+- A list names the nodes that you choose. To require a property, such as where data is kept, use a
   `filter` on the [field](/docs/policies/routing-fields) instead, which also admits the deployments
   that the catalog adds later.
 
@@ -241,7 +241,7 @@ When a request names no model, the criteria choose the model:
 ```json title="Cheapest Claude model"
 {
 	"routing": {
-		"deployments": { "allow": ["group:claude"] },
+		"nodes": { "allow": ["group:claude"] },
 		"sort": [{ "by": "blendedPrice(3, 1)" }]
 	}
 }
@@ -382,9 +382,9 @@ The failure decides the next step:
 - When a provider's error carries an `x-should-retry` header, the header decides whether the gateway
   retries, and a fallback can still follow.
 - A candidate that the gateway refuses before its call counts as a fallback.
-- When a provider asks for more than 8 seconds on your own credential, the gateway node that got
-  the answer makes no call with that credential and deployment until the wait ends. It does so
-  only while another candidate remains. The candidate still counts as a fallback that failed as the
+- When a provider asks for more than 8 seconds on your own credential, the gateway that got the
+  answer makes no call with that credential and deployment until the wait ends. It does so only
+  while another candidate remains. The candidate still counts as a fallback that failed as the
   earlier call did, a request's last candidate still gets its call, and a successful call ends the
   wait early.
 - When every candidate fails after a fallback, the error lists each candidate's deployment and
@@ -411,7 +411,7 @@ keeps `retries` and `fallbacks` at 0, which a rule can set for those requests al
 	"routing": { "retries": 1, "fallbacks": 2 },
 	"rules": {
 		"tools_once": {
-			"when": "size(request.mcpServers) > 0",
+			"when": "request.mcpServers != []",
 			"routing": { "retries": 0, "fallbacks": 0 }
 		}
 	}
@@ -510,7 +510,7 @@ and these candidates in routing order:
 ```json title="Every routing setting of one policy at once"
 {
 	"routing": {
-		"deployments": { "deny": ["provider:azure"] },
+		"nodes": { "deny": ["provider:azure"] },
 		"filter": "deployment.dataHandling.zeroDataRetention == true",
 		"sort": [
 			{ "order": ["provider:anthropic", "provider:google-cloud"] },
@@ -527,7 +527,7 @@ and these candidates in routing order:
 			"routing": { "retries": 3 }
 		},
 		"tools_once": {
-			"when": "size(request.mcpServers) > 0",
+			"when": "request.mcpServers != []",
 			"routing": { "retries": 0, "fallbacks": 0 }
 		},
 		"big_requests": {

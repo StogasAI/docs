@@ -7,6 +7,7 @@ const sections = {
 	rule: policy.properties.rules.additionalProperties,
 	delegation: policy.properties.delegation,
 	input: policy.properties.input,
+	output: policy.properties.output,
 	timeouts: policy.properties.timeouts,
 	// A value that can be encrypted takes its settings, the first form, or an envelope.
 	exportDestination:
@@ -30,6 +31,7 @@ export const policySectionNames: Record<PolicySection, string> = {
 	rule: 'rules.<name>',
 	delegation: 'delegation',
 	input: 'input',
+	output: 'output',
 	timeouts: 'timeouts',
 	exportDestination: 'plugins.export.destinations[]',
 	screeningService: 'plugins.screening.services[]',
@@ -66,9 +68,13 @@ const documentFields = {
 		description: 'Require ASCII-only prompt text before redaction.',
 		href: '/docs/pii-redaction#ascii-only-input'
 	},
+	output: {
+		description: 'Lower the output limit and the reasoning effort of requests that ask for more.',
+		href: '/docs/policies/output'
+	},
 	plugins: {
 		description:
-			'Extract or redact request text, ask your own service about each request, export request JSON to your own webhook, and pad traffic.',
+			'Extract or redact request text, add your own instructions, ask your own service about each request, export request JSON to your own webhook, and pad traffic.',
 		href: '/docs/policies#plugins'
 	},
 	delegation: {

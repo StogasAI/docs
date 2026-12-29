@@ -140,7 +140,7 @@ request records stay with your account, both in the region that the sign-in page
 ```json title="Organization policy"
 {
 	"routing": {
-		"deployments": { "allow": ["provider:openai", "provider:anthropic"] }
+		"nodes": { "allow": ["provider:openai", "provider:anthropic"] }
 	}
 }
 ```
@@ -173,7 +173,7 @@ before its ID.
 ```json title="Key policy"
 {
 	"routing": {
-		"deployments": { "allow": ["group:claude-sonnet", "gpt-5.6-sol", "author:mistral-ai"] }
+		"nodes": { "allow": ["group:claude-sonnet", "gpt-5.6-sol", "author:mistral-ai"] }
 	}
 }
 ```
@@ -186,7 +186,7 @@ Allow one model. A request that sends `auto`, leaves out `model` or names someth
 ```json title="Key policy"
 {
 	"routing": {
-		"deployments": { "allow": ["gpt-5.6-sol"] }
+		"nodes": { "allow": ["gpt-5.6-sol"] }
 	}
 }
 ```
@@ -200,88 +200,73 @@ Allow one model. A request that sends `auto`, leaves out `model` or names someth
 ```json title="Key policy"
 {
 	"routing": {
-		"deployments": { "allow": ["group:claude-sonnet"] }
+		"nodes": { "allow": ["group:claude-sonnet"] }
 	},
 	"rules": {
 		"send_auto_as_the_model": {
-			"routing": { "filter": "size(request.model) == 0" }
+			"routing": { "filter": "request.model == []" }
 		}
 	}
 }
 ```
 
-## Settings of a request
+## Parameters of a request
 
 ### Cap the output and the reasoning of one request
 
-No reply can cost more than 8,192 output tokens, and no model reasons above `medium`. Both rules
-judge what would run, so they also refuse a request without an output limit whose model could write
-more. The error names the rule.
+A request that asks for more, or that sets no limit, runs at the [cap](/docs/policies/output):
 
 ```json title="Key policy"
 {
-	"rules": {
-		"at_most_8192_output_tokens": {
-			"routing": { "filter": "request.maxOutputTokens <= 8192" }
-		},
-		"at_most_medium_effort": {
-			"routing": {
-				"filter": "request.reasoningEffort in ['none', 'minimal', 'low', 'medium']"
-			}
-		}
+	"output": {
+		"maxTokens": 8192,
+		"maxReasoningEffort": "medium"
 	}
 }
 ```
 
-A model that only turns reasoning on or off reads `enabled`. Add `'enabled'` to the list to accept it.
+### Return an error instead of dropping anything
 
-### Use only deployments that apply every setting
-
-A deployment runs a request without the
-[settings that it lacks](/docs/reference/provider-behavior#settings-that-a-deployment-lacks), such as
-`seed`. This refuses it instead:
+A call runs without the
+[parameters that its deployment lacks](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks),
+such as `seed`, and without the
+[fields that the gateway doesn't know](/docs/reference/provider-behavior#unknown-fields), such as a
+misspelled one. With this policy, the gateway tries only deployments that would drop nothing, and
+returns an error when there is none:
 
 ```json title="Request policy"
 {
 	"routing": {
-		"filter": "size(request.droppedSettings) == 0"
+		"filter": "request.droppedParams == []"
 	}
 }
 ```
 
-To require one setting, write `!('seed' in request.droppedSettings)`. To keep every deployment and
-try the ones that drop the least first, sort by `size(request.droppedSettings)`.
+Another condition refuses less:
 
-### Refuse unknown fields
+| Condition                                                     | What a call can still drop                                      |
+| ------------------------------------------------------------- | --------------------------------------------------------------- |
+| `!('seed' in request.droppedParams)`                          | Everything but `seed`                                           |
+| `request.droppedParams.all(name, name in request.params)`     | Parameters that the deployment lacks, but no unknown field      |
+| `request.droppedParams.all(name, name in ['client_version'])` | One field that your client always sends and that doesn't matter |
 
-A request goes on without a field that the gateway doesn't know, such as a misspelled one. This
-refuses it instead:
+To keep every deployment and try the ones that drop the least first, sort by
+`size(request.droppedParams)`.
 
-```json title="Request policy"
-{
-	"routing": {
-		"filter": "size(request.unknownFields) == 0"
-	}
-}
-```
-
-Where a client always sends one that doesn't matter, allow it by its path:
-`request.unknownFields.all(field, field in ['client_version'])`.
-
-### Refuse a setting
+### Refuse a parameter
 
 ```json title="Key policy"
 {
 	"rules": {
 		"no_log_probabilities": {
-			"routing": { "filter": "!('logprobs' in request.settings)" }
+			"routing": { "filter": "!('logprobs' in request.params)" }
 		}
 	}
 }
 ```
 
-[The settings of a request](/docs/policies/routing-fields#the-settings-of-a-request) lists the name of
-each setting.
+[The parameters of a request](/docs/policies/routing-fields#the-parameters-of-a-request) lists the name
+of each one.
 
 ## Countries, networks and connections
 
@@ -377,23 +362,11 @@ Requests work from 08:00 to 18:00 Berlin time, Monday to Friday.
 {
 	"access": {
 		"schedule": {
-			"deny": [
+			"allow": [
 				{
 					"days": ["mon", "tue", "wed", "thu", "fri"],
-					"start": "00:00",
-					"end": "08:00",
-					"timeZone": "Europe/Berlin"
-				},
-				{
-					"days": ["mon", "tue", "wed", "thu", "fri"],
-					"start": "18:00",
-					"end": "24:00",
-					"timeZone": "Europe/Berlin"
-				},
-				{
-					"days": ["sat", "sun"],
-					"start": "00:00",
-					"end": "24:00",
+					"start": "08:00",
+					"end": "18:00",
 					"timeZone": "Europe/Berlin"
 				}
 			]
@@ -438,7 +411,7 @@ Requests that let the model call a hosted tool, such as web search or a remote M
 ```json title="Organization policy"
 {
 	"routing": {
-		"filter": "size(request.hostedTools) == 0"
+		"filter": "request.hostedTools == []"
 	}
 }
 ```

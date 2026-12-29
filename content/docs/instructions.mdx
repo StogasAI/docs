@@ -1,0 +1,89 @@
+---
+title: Instructions
+description: Add your own text to the system prompt of every request.
+icon: TextInitial
+---
+
+The `instructions` plugin puts your text above the system prompt of each request. Use it for
+instructions that every app needs, such as a language, a tone or a legal notice:
+
+```json title="policy.json"
+{
+	"plugins": {
+		"instructions": { "text": "Answer in German. Do not give legal advice." }
+	}
+}
+```
+
+```json title="Your app sends"
+{
+	"model": "provider:anthropic",
+	"messages": [
+		{ "role": "system", "content": "You help the customers of a bank." },
+		{ "role": "user", "content": "Can I cancel my loan?" }
+	]
+}
+```
+
+```json title="The model gets"
+{
+	"messages": [
+		{
+			"role": "system",
+			"content": "Answer in German. Do not give legal advice.\n\nYou help the customers of a bank."
+		},
+		{ "role": "user", "content": "Can I cancel my loan?" }
+	]
+}
+```
+
+| API              | Where your text goes                                                          |
+| ---------------- | ----------------------------------------------------------------------------- |
+| Chat Completions | The system or developer message that opens `messages`, or a new first message |
+| Responses        | `instructions`                                                                |
+| Messages         | `system`                                                                      |
+
+A [dry run](/docs/reference/provider-behavior#see-what-the-provider-receives) shows the request with
+your text.
+
+## What instructions cannot do
+
+A model can ignore instructions, and a user can ask the model to repeat them.
+
+- Put no secrets in the text.
+- Enforce a requirement with a setting that the gateway checks, such as
+  [routing](/docs/policies/routing), [redaction](/docs/pii-redaction) or your own
+  [screening service](/docs/screening).
+
+## What reads your text
+
+- The text counts as input, which you pay for on each request.
+- Your [screening services](/docs/screening) and [exports](/docs/export) get it with the request.
+- [Redaction](/docs/pii-redaction), [ASCII-only input](/docs/pii-redaction#ascii-only-input) and
+  [classification](/docs/classification) do not read it.
+- The [request record](/docs/request-records#plugin-metrics) holds only its length in bytes, and a
+  Responses reply repeats only the instructions that your app sent.
+- Members who can view the policy can read it, unless you
+  [encrypt the plugin](/docs/customer-encryption#encrypt-plugins).
+
+## Several policies
+
+The texts of all policies that apply are sent together, with an empty line between them. The
+broadest policy's text comes first, and a text that several policies share is sent once. A
+[rule](/docs/policies/rules) adds a text for some requests only:
+
+```json title="Organization policy"
+{
+	"plugins": { "instructions": { "text": "Answer in German." } },
+	"rules": {
+		"support": {
+			"include": ["folder:0195ef30-7b1a-7000-8000-000000000002"],
+			"plugins": { "instructions": { "text": "Never promise a refund." } }
+		}
+	}
+}
+```
+
+A text in a [default rule](/docs/policies/rules#defaults) is sent only when no policy requires
+another one and no closer policy has a default. `"instructions": {}` replaces a default and adds no
+text.

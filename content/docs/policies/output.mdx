@@ -1,0 +1,111 @@
+---
+title: Output caps
+description: Lower the output limit and the reasoning effort of requests that ask for more.
+icon: ArrowDownToLine
+---
+
+`output` caps how much a model can write and how much it can reason for each request. A request that
+asks for more runs at the cap and does not fail:
+
+```json title="policy.json"
+{
+	"output": {
+		"maxTokens": 8192,
+		"maxReasoningEffort": "medium"
+	}
+}
+```
+
+| Your app sends                                                    | The provider gets |
+| ----------------------------------------------------------------- | ----------------- |
+| An output limit of 4,000 tokens                                   | 4,000             |
+| An output limit of 20,000 tokens                                  | 8,192             |
+| No output limit                                                   | 8,192             |
+| The reasoning effort `low`                                        | `low`             |
+| The reasoning effort `high`                                       | `medium`          |
+| No reasoning effort, to a model that reasons at `high` by default | `medium`          |
+
+You can set one field or both. Caps also work for clients whose requests you cannot change, such as
+a coding agent that sends no output limit.
+
+## Output tokens
+
+`maxTokens` is a cap on everything that the model writes, including its reasoning.[^reasoning]
+
+- When a reply reaches the cap, it ends there, as at any output limit. A model can use up a low cap
+  with reasoning before it writes an answer, so also cap the effort.
+- A [token budget](/docs/reasoning#set-a-token-budget) for reasoning keeps its share of the output
+  limit. A request with a limit of 20,000 and a budget of 10,000 runs with 8,192 and 4,096.
+- A cap also lowers the [hold](/docs/usage#how-a-request-is-charged) of each request, so more
+  requests fit under a balance or a [limit](/docs/policies/limits) at the same time.
+
+## Reasoning effort
+
+`maxReasoningEffort` takes `minimal`, `low`, `medium`, `high`, `xhigh` or `max`, which caps nothing.
+Its effect depends on what the [deployment](/docs/reasoning#check-a-deployment) accepts:
+
+| The deployment has                | A request runs                                                                         |
+| --------------------------------- | -------------------------------------------------------------------------------------- |
+| Efforts up to the cap             | At its own effort or at the highest of these, whichever is lower                       |
+| Only efforts above the cap        | At the lowest effort of the deployment                                                 |
+| Only token budgets                | With at most the [budget](/docs/reasoning#set-a-token-budget) that the cap converts to |
+| Only a switch, without any effort | As it asks                                                                             |
+
+A cap never turns reasoning off and never removes a deployment from [routing](/docs/policies/routing).
+
+## See what a cap lowered
+
+```json title="An attempt in the request record"
+{ "capped_params": ["max_output_tokens", "reasoning_effort"] }
+```
+
+`capped_params` names each parameter that a cap lowered or set, in the
+[request record](/docs/request-records#capped-parameters) and in a
+[dry run](/docs/reference/provider-behavior#see-what-the-provider-receives). A reply on Responses
+states the output limit that applied in `max_output_tokens`.
+
+## Cap some requests or models
+
+Put `output` in a [rule](/docs/policies/rules) to cap only what the rule matches:
+
+```json title="At most low effort on Claude Opus and medium on other models"
+{
+	"output": { "maxReasoningEffort": "medium" },
+	"rules": {
+		"opus": {
+			"when": "'claude-opus' in model.groupIds",
+			"output": { "maxReasoningEffort": "low" }
+		}
+	}
+}
+```
+
+- For each field, the lowest required value of the policies that apply holds, so a child policy
+  cannot raise a parent's cap. [Defaults](/docs/policies/rules#defaults) can be replaced field by
+  field.
+- Each provider call, including a fallback, uses the caps for its own deployment and credential.
+- Conditions and filters read what the request asks for, before a cap lowers it.
+
+## Refuse a request instead
+
+A [filter](/docs/policies/routing-fields#the-parameters-of-a-request) returns an error for a request
+that would go above your maximum:
+
+```json title="policy.json"
+{
+	"routing": {
+		"filter": "request.maxOutputTokens <= 8192"
+	}
+}
+```
+
+It also refuses a request without an output limit, on every deployment that could write more. Use it
+where a shorter reply is worse than an error.
+
+## Fields
+
+<PolicyFields section="output" />
+
+[^reasoning]:
+    When a deployment's [`notes`](/docs/policies/routing-fields) say that its model reasons past the
+    output limit, the cap applies to the answer alone.
