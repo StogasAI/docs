@@ -10,7 +10,9 @@ const createConfig = (phase) => {
 	/** @type {import('next').NextConfig} */
 	const config = {
 		reactStrictMode: true,
+		// `next dev` writes no agent instructions of its own into the repository.
 		agentRules: false,
+		experimental: { agentUpgrade: false },
 		turbopack: {
 			root: path.resolve(appDir, '../..')
 		}
