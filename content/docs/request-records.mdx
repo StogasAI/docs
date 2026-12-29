@@ -29,7 +29,7 @@ OpenAI rate limited the first call, so the gateway called Azure:
 	"workload_identity_id": "",
 	"interface": "chat_completions",
 	"stream": true,
-	"request_settings": {
+	"request_params": {
 		"max_output_tokens": 1024,
 		"reasoning_effort": "low",
 		"response_format": "json_schema"
@@ -79,12 +79,10 @@ OpenAI rate limited the first call, so the gateway called Azure:
 			"provider_request_id": "req_4b1d9e07c2a64f3b8e5a90d1c7f26a38",
 			"provider_response_id": null,
 			"provider_model": null,
-			"provider_location": null,
-			"provider_mismatch": [],
 			"provider_attestation": null,
 			"finish_reason": null,
-			"dropped_settings": [],
-			"dropped_history": [],
+			"dropped_params": [],
+			"capped_params": [],
 			"byok": "019e2a41-7c3d-7f02-a6b1-5d8e9c0f4b27",
 			"reserved_capacity": false,
 			"account_options": [],
@@ -116,12 +114,10 @@ OpenAI rate limited the first call, so the gateway called Azure:
 			"provider_request_id": "9f2c41d6-0b7e-4a85-b3c9-6e1f08d5a274",
 			"provider_response_id": "chatcmpl-tyyIcevsCWs7aUIgZsZtT3hSjXf7W",
 			"provider_model": "gpt-5.6-sol-2026-07-09",
-			"provider_location": null,
-			"provider_mismatch": [],
 			"provider_attestation": null,
 			"finish_reason": "stop",
-			"dropped_settings": [],
-			"dropped_history": [],
+			"dropped_params": [],
+			"capped_params": [],
 			"byok": "019e2a43-1f6b-7c88-9d24-3a7e5b1c0d96",
 			"reserved_capacity": false,
 			"account_options": [],
@@ -342,43 +338,34 @@ not recognize is `provider_error`. Each failed call also keeps the provider's ow
 | `invalid_response`                                                                 | The response could not be used.                                           |
 | `cancelled`, `unknown`, `provider_error`                                           | The call was cancelled, its outcome is unknown, or it failed another way. |
 
-### Dropped settings
+### Dropped parameters
 
-```json title="A call to a deployment without a control for the seed"
-{ "dropped_settings": ["seed"] }
+```json title="A call to Claude that continued a conversation of GPT"
+{ "dropped_params": ["history.reasoning", "messages.priority", "seed"] }
 ```
 
-`dropped_settings` names the settings of your request that the deployment
-[lacks](/docs/reference/provider-behavior#settings-that-a-deployment-lacks). The call ran without
-them, in whole or in part. A policy reads the same
-[names](/docs/policies/routing-fields#the-settings-of-a-request) in `request.droppedSettings`, so it can
-refuse such a deployment before the call.
+`dropped_params` names what the provider got your request without:
 
-### Dropped history
+| Entry                                         | Why the call ran without it                                                                                                                      |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A parameter, such as `seed`                   | The deployment [lacks](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks) it, or a part of it                                 |
+| A path, such as `messages.priority`           | The gateway [doesn't know](/docs/reference/provider-behavior#unknown-fields) the field                                                           |
+| `tools.format` or `tools.custom.format`       | The model read the grammar of a [custom tool](/docs/model-tools#take-free-form-input) as text, and nothing held it to the grammar                |
+| `history.` and a name, as `history.reasoning` | [Another model or credential wrote it](/docs/reference/provider-behavior#conversations-that-change-the-model), and the deployment cannot read it |
 
-```json title="A call that continued the conversation of another model"
-{ "dropped_history": ["reasoning", "web_search"] }
+A policy reads the same names, without the history, in
+[`request.droppedParams`](/docs/policies/routing-fields#the-parameters-of-a-request), so it can refuse
+such a deployment before the call.
+
+### Capped parameters
+
+```json title="A call under a policy with output caps"
+{ "capped_params": ["max_output_tokens", "reasoning_effort"] }
 ```
 
-`dropped_history` names what the deployment got the conversation without, because
-[another model or credential wrote it](/docs/reference/provider-behavior#conversations-that-change-the-model):
-`reasoning`, or a tool whose earlier calls the deployment doesn't read, such as `tool_search`.
-
-### Another model or place
-
-```json title="A call that ran outside its deployment's region"
-{
-	"deployment": "anthropic-claude-sonnet-5-6-us",
-	"provider_model": "claude-sonnet-5-6",
-	"provider_location": "global",
-	"provider_mismatch": ["location"]
-}
-```
-
-`provider_model` and `provider_location` are what the provider reported about the call. When one of
-them differs from the deployment, `provider_mismatch` names it: `model` or `location`. You still get
-the reply, at the deployment's price, because the provider has already received the prompt. The
-reply's own `model` field then names the model that ran.
+`capped_params` names the parameters that a policy's [output caps](/docs/policies/output) lowered, or
+set where your request sent none. [`request_params`](#request-parameters) holds the values that the
+provider got.
 
 ### Account options
 
@@ -440,9 +427,9 @@ account reserved ahead, such as Provisioned Throughput, ran the call. The reques
 - Each [hosted tool](/docs/model-tools#hosted-tools) that the request's content could reach. For a
   whole reply to a Responses request, only the hosted tools that the reply called count.
 
-## Request settings
+## Request parameters
 
-`request_settings` records the settings that control what the model generates, as the gateway sent
+`request_params` records the parameters that control what the model generates, as the gateway sent
 them to the provider. It includes values that the gateway adds, such as an output limit that the
 provider requires. Chat Completions and Responses use the same names, and a format or tool choice
 keeps only its type:
@@ -457,7 +444,7 @@ keeps only its type:
 }
 ```
 
-```json title="request_settings in its record"
+```json title="request_params in its record"
 {
 	"max_output_tokens": 2048,
 	"reasoning_effort": "low",
@@ -466,21 +453,20 @@ keeps only its type:
 }
 ```
 
-| Group            | Names                                                                                                                                   |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Length           | `max_output_tokens`, `task_budget_tokens`, `verbosity`                                                                                  |
-| Reasoning        | `reasoning_enabled`, `reasoning_effort`, `reasoning_max_tokens`, `reasoning_summary`, `reasoning_display`                               |
-| Sampling         | `temperature`, `top_p`, `top_k`, `frequency_penalty`, `presence_penalty`, `repetition_penalty`, `seed`                                  |
-| Response content | `response_format`, `include`, `logprobs`, `top_logprobs`                                                                                |
-| Tools            | `tools`, `tool_count`, `tool_choice`, `parallel_tool_calls`, `max_tool_calls`, `hosted_tools`                                           |
-| Context          | `truncation`, `provider_state`                                                                                                          |
-| Service tier     | `service_tier`, the tier that the request asked for                                                                                     |
-| Access programs  | `cyber_access_program`, the OpenAI program that the request chose                                                                       |
-| Unknown fields   | `unknown_fields`, the [fields that the gateway doesn't know](/docs/reference/provider-behavior#unknown-fields) and that no provider got |
+| Group            | Names                                                                                                     |
+| ---------------- | --------------------------------------------------------------------------------------------------------- |
+| Length           | `max_output_tokens`, `task_budget_tokens`, `verbosity`                                                    |
+| Reasoning        | `reasoning_enabled`, `reasoning_effort`, `reasoning_max_tokens`, `reasoning_summary`, `reasoning_display` |
+| Sampling         | `temperature`, `top_p`, `top_k`, `frequency_penalty`, `presence_penalty`, `repetition_penalty`, `seed`    |
+| Response content | `response_format`, `include`, `logprobs`, `top_logprobs`                                                  |
+| Tools            | `tools`, `tool_count`, `tool_choice`, `parallel_tool_calls`, `max_tool_calls`, `hosted_tools`             |
+| Context          | `truncation`, `provider_state`                                                                            |
+| Service tier     | `service_tier`, the tier that the request asked for                                                       |
+| Access programs  | `cyber_access_program`, the OpenAI program that the request chose                                         |
 
-Other fields record the remaining settings:
+Other fields record the rest:
 
-| Setting                         | Field                                                                                                                                                                          |
+| What the request asked for      | Field                                                                                                                                                                          |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Streaming                       | `stream`                                                                                                                                                                       |
 | Tier that ran, speed and region | Each attempt's [catalog chain](#catalog-history)                                                                                                                               |
@@ -717,7 +703,7 @@ changes: compare the `deployment` of each attempt, or use the analytics filter
 [`deployment:`](/docs/analytics#filters).
 
 A chain states its route's [hosted tools](/docs/model-tools#hosted-tools) and what each changes,
-whether or not a request can call them. `request_settings.hosted_tools` lists the tools that your
+whether or not a request can call them. `request_params.hosted_tools` lists the tools that your
 request let the model call. A call's data handling is its chain's, changed by each of the
 attempt's [account options](#account-options) and then by each listed tool, such as a longer
 retention with web search.
@@ -843,7 +829,7 @@ For example, 99 matching credit rejections in one minute produce five single rec
 	"workload_identity_id": "",
 	"interface": "chat_completions",
 	"stream": true,
-	"request_settings": {},
+	"request_params": {},
 	"session_id": "",
 	"trace_id": "",
 	"encryption_key_ids": [],

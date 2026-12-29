@@ -202,9 +202,11 @@ message, as for a function. On Responses, the tool holds `name`, `description` a
 itself, with `syntax` and `definition` in `format`. The call is a `custom_tool_call` item, which you
 answer with a `custom_tool_call_output` item.
 
-A request with custom tools goes only to deployments whose `capabilities.customTools` is true. Their
-models keep the text to the grammar. A model without custom tools
-reads the custom calls of earlier turns as function calls that hold the text under `input`.
+Every model that calls functions can call a custom tool. A deployment whose
+`capabilities.customTools` is true takes the tool as you wrote it and keeps the text to the grammar.
+Any other model gets a function with one text argument, whose description holds the grammar, and you
+still get a custom call. Nothing holds that model to the grammar, so check the text in your app.
+[`dropped_params`](/docs/request-records#dropped-parameters) then names the grammar.
 
 ## Group tools in namespaces
 
@@ -240,7 +242,7 @@ back with both. Models without namespaces[^namespaces] get each tool as a functi
 as `crm__find_customer` and the namespace's description before its own. The gateway returns their
 calls with your namespace and name.
 
-- A namespace holds `function` and `custom` tools. The provider decides which names it takes.
+- A namespace holds `function` and `custom` tools.
 - The tools of a namespace named `functions` are top-level tools, so their names must differ from
   the names of the other top-level tools.
 - [Policies](#restrict-tools-with-a-policy) read a tool in a namespace by its own name.
@@ -687,17 +689,17 @@ This one lets only one server run calls without your application's approval:
 
 | Filter                                                                                   | Effect                                                             |
 | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `size(request.clientTools) == 0`                                                         | Refuses every tool that your application runs                      |
+| `request.clientTools == []`                                                              | Refuses every tool that your application runs                      |
 | `!('mcp' in request.hostedTools)`                                                        | Refuses remote MCP servers                                         |
-| `size(request.mcpServersWithoutApproval) == 0`                                           | Refuses MCP calls that run without approval                        |
+| `request.mcpServersWithoutApproval == []`                                                | Refuses MCP calls that run without approval                        |
 | `!('run_shell' in request.clientTools)`                                                  | Refuses requests that let the model call `run_shell`               |
 | `request.clientTools.all(tool, tool.startsWith('crm_'))`                                 | Allows only tools whose names start with `crm_`                    |
 | `!request.clientTools.exists(tool, tool.matches('^(run\|exec)_.*$'))`                    | Refuses tools whose names match a regular expression               |
 | `request.mcpServers.all(server, server.startsWith('mcp.example.com/'))`                  | Allows only the servers of one host                                |
 | `request.mcpTools.all(tool, tool.startsWith('mcp.example.com/mcp#get_'))`                | Allows only the tools of one server whose names start with `get_`  |
 | `!request.mcpTools.exists(tool, tool.endsWith('#*') \|\| tool.endsWith('#delete_repo'))` | Refuses a server that offers `delete_repo` or every tool           |
-| `size(request.hostedTools) == 0`                                                         | Refuses hosted tools, remote MCP servers included                  |
-| `!(provider.id == 'anthropic' && size(request.hostedTools) > 0)`                         | Sends requests with hosted tools to providers other than Anthropic |
+| `request.hostedTools == []`                                                              | Refuses hosted tools, remote MCP servers included                  |
+| `!(provider.id == 'anthropic' && request.hostedTools != [])`                             | Sends requests with hosted tools to providers other than Anthropic |
 
 - A filter compares names with `==`, `in`, `startsWith`, `endsWith`, `contains` and `matches`.
   `matches` takes an [RE2](https://github.com/google/re2/wiki/Syntax) regular expression and finds

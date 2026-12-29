@@ -10,7 +10,7 @@ it, translated into the provider's own format, and the provider's error reaches 
 A field that decides what the reply holds, which tools the model can call, what the request costs or
 where its data is kept returns `400` when the selected deployment has no place for it, and costs
 nothing. A request runs without two other kinds of field, and names them: a
-[setting that the deployment lacks](#settings-that-a-deployment-lacks) and a
+[parameter that the deployment lacks](#parameters-that-a-deployment-lacks) and a
 [field that the gateway doesn't know](#unknown-fields). Each [provider page](/docs/providers) lists
 the fields and tools that only that provider accepts.
 
@@ -60,7 +60,7 @@ lacks it:
 | Responses        | `input`, `instructions`, `prompt`, `conversation`, `previous_response_id`, `text`, `max_output_tokens`, `max_tool_calls` |
 | Messages         | `messages`, `system`, `mcp_servers`, `output_config`                                                                     |
 
-## Settings that a deployment lacks
+## Parameters that a deployment lacks
 
 ```json
 {
@@ -72,37 +72,43 @@ lacks it:
 }
 ```
 
-A setting tunes how the model samples, how much it writes or reasons, or how the provider caches
-the prompt. A deployment that has no control for a setting runs the request without it, so one set
-of settings works for every model and a fallback never fails over one of them.
+Some parameters only tune the model: how it samples, how much it writes or reasons, or how the
+provider caches the prompt. A deployment that has no control for one of them runs the request without
+it, so one request works for every model and a fallback never fails over such a parameter.
 
-| Left out where a deployment lacks it                                                                   | Returns `400` where a deployment lacks it  |
+A parameter is never left out when the reply could then have another form, the model would miss
+content or tools, the request could cost more than you allowed, or your data could go or stay
+somewhere else. Only deployments that have it serve the request, which returns `400` when there is
+none.
+
+| Left out where a deployment lacks it                                                                   | Needs a deployment that has it             |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
 | `temperature`, `top_p`, `top_k`, `frequency_penalty`, `presence_penalty`, `repetition_penalty`, `seed` | `logit_bias`, `logprobs`, `top_logprobs`   |
 | `verbosity`, `prediction`, `task_budget`, `truncation`, `parallel_tool_calls`                          | `response_format`, `tools`, `tool_choice`  |
-| `cache_control` and every `prompt_cache` setting                                                       | `web_search_options`, `context_management` |
+| `cache_control` and every `prompt_cache` parameter                                                     | `web_search_options`, `context_management` |
 | `user`, `safety_identifier`, `labels`                                                                  | Images, files, audio and videos            |
 | A message's `name`, the `detail` of a file on Responses, most `include` values                         |                                            |
+| The grammar of a [custom tool](/docs/model-tools#take-free-form-input), which the model reads as text  |                                            |
 
-- A [reasoning](/docs/reasoning) control becomes the nearest setting of each deployment, and a
+- A [reasoning](/docs/reasoning) control becomes the nearest one of each deployment, and a
   [service tier](/docs/service-tiers) of `fast` or `ultrafast` the best tier that it has.
 - A value of the wrong JSON type returns `400` on every deployment. The provider decides which values
-  a setting takes, such as how high a `temperature` can be.
-- `dropped_settings` names what a call ran without, in the
-  [request record](/docs/request-records#dropped-settings), in the reply's
+  a parameter takes, such as how high a `temperature` can be.
+- `dropped_params` names what a call ran without, in the
+  [request record](/docs/request-records#dropped-parameters), in the reply's
   [`stogas` object](/docs/receipts) and in a [dry run](#see-what-the-provider-receives).
-- A [routing policy](/docs/policies/routing) can refuse a deployment that lacks a setting, for every
+- A [policy](/docs/policies/routing) can refuse a deployment that would drop something, for every
   request or for one that [sends it](/docs/policies/request-policies):
 
-```json title="Only deployments that apply every setting of the request"
+```json title="Return an error instead of dropping anything"
 {
 	"routing": {
-		"filter": "size(request.droppedSettings) == 0"
+		"filter": "request.droppedParams == []"
 	}
 }
 ```
 
-To require one setting, write `!('seed' in request.droppedSettings)`.
+To require one parameter, write `!('seed' in request.droppedParams)`.
 
 ## Unknown fields
 
@@ -115,29 +121,29 @@ To require one setting, write `!('seed' in request.droppedSettings)`.
 ```
 
 ```json title="In its request record"
-{ "request_settings": { "unknown_fields": ["messages.priority", "temprature"] } }
+{ "dropped_params": ["messages.priority", "temprature"] }
 ```
 
 A request runs without a field that the gateway doesn't know, and no provider gets the field. Your
 client therefore keeps working when its next version sends a new one.
 
-- `unknown_fields` names each one by its path, in the
-  [request record](/docs/request-records#request-settings), in the reply's
-  [`stogas` object](/docs/receipts) and in a [dry run](#see-what-the-provider-receives).
-- A limit with a misspelled name limits nothing. To refuse every request with an unknown field,
-  [use a policy](/docs/policies/examples#refuse-unknown-fields).
+- `dropped_params` names each one by its path, beside the
+  [parameters that the deployment lacks](#parameters-that-a-deployment-lacks).
+- This applies to every object of a request, also to a tool and to an MCP server. A limit with a
+  misspelled name therefore limits nothing. To get an error instead,
+  [use a policy](/docs/policies/examples#return-an-error-instead-of-dropping-anything).
 - An `anthropic-beta` value that the gateway doesn't know is named too, such as
   `anthropic-beta.new-feature-2026-12-01`. On Chat Completions and Responses, every such value is.
 - The gateway ignores other headers that it doesn't know. No header of yours reaches the provider.
 
 These still return `400`:
 
-- An unknown field of a [hosted tool](/docs/model-tools#hosted-tools), an MCP server,
-  `web_search_options`, `plugins` or `provider`, because it could be a limit on what the tool or the
-  provider may do.
+- An unknown field of `policy`, `provider` or `encryption_keys`, which tell the gateway itself what
+  to do.
 - An unknown type of message part, item or tool, because the model would miss what it holds.
-- More than 16 unknown fields, or one whose name has other characters than letters, digits, `_` and
+- An unknown field whose name has more than 64 characters, or others than letters, digits, `_` and
   `-`.
+- More unknown fields than a record holds, about 30.
 
 ## Fields that the gateway changes
 
@@ -185,14 +191,13 @@ curl https://api.stogas.ai/v1/chat/completions \
 ```json title="Response"
 {
 	"object": "dry_run",
-	"unknown_fields": [],
 	"calls": [
 		{
 			"deployment": "openai-gpt-5.6-sol",
 			"provider": "openai",
 			"byok": "019a3a6b-8c1d-7e2f-9a3b-4c5d6e7f8a9b",
-			"dropped_settings": [],
-			"dropped_history": [],
+			"dropped_params": [],
+			"capped_params": [],
 			"body": {
 				"model": "gpt-5.6-sol",
 				"service_tier": "default",
@@ -209,10 +214,12 @@ curl https://api.stogas.ai/v1/chat/completions \
   body is what the provider would receive after your policies, redaction and the conversion to the
   provider's format. A deployment that the gateway would skip has an `error` instead.
 - `byok` names your credential, and is `null` for a Stogas-managed one.
-- `unknown_fields` names the fields that the gateway [doesn't know](#unknown-fields). For each call,
-  `dropped_settings` names the settings that the deployment
-  [lacks](#settings-that-a-deployment-lacks), and `dropped_history` what it
+- `dropped_params` names what the call would run without: parameters that the deployment
+  [lacks](#parameters-that-a-deployment-lacks), fields that the gateway
+  [doesn't know](#unknown-fields), and what the deployment
   [doesn't read](#conversations-that-change-the-model) of the conversation.
+- `capped_params` names the parameters that your policies'
+  [output caps](/docs/policies/output) lowered or set.
 - `headers` lists the headers that the request itself adds, such as `anthropic-beta`. The headers
   that sign in to the provider and the provider's address depend on your credential and are never
   shown.
@@ -234,7 +241,7 @@ JSON. Claude and Gemini take only a JSON object, so they get the text inside one
 ## Conversations that change the model
 
 ```json title="An attempt in the request record"
-{ "dropped_history": ["reasoning", "web_search"] }
+{ "dropped_params": ["history.reasoning", "history.web_search"] }
 ```
 
 A conversation can move to another model, provider or credential with every request, also through a
@@ -247,14 +254,14 @@ conversation, except what only the model or the account that wrote it can read:
 | A call of a [provider's own tool](/docs/providers/openai#shell-and-apply_patch) that your app ran, such as `apply_patch`               | The call and its result, as those of a function                                        |
 | A finished run of code interpreter or a hosted shell, or a finished call to a remote MCP server                                        | A user message with what ran and what came back                                        |
 | A [program](/docs/model-tools#programs) that calls your tools                                                                          | A user message with the program, one with its output, and its calls with their results |
-| [Reasoning](/docs/reasoning#send-reasoning-back)                                                                                       | Nothing                                                                                |
+| [Reasoning](/docs/reasoning#send-reasoning-back) of an open model, such as DeepSeek or GLM, which is plain text                        | The same text at every open model that reasons, and nothing at the others              |
+| Reasoning of Claude, Gemini, GPT, Grok or Muse, which is signed or encrypted                                                           | Nothing, unless its model can read it. Each reads that of its own family or model only |
 | A call of another [hosted tool](/docs/model-tools#send-hosted-calls-back), such as web search                                          | Nothing. What the model wrote from its result stays                                    |
 | A [tool search](/docs/model-tools#tool-search) that your app ran                                                                       | The tools that it loaded, as tools of the request                                      |
 | A [compaction](/docs/providers/openai#compaction), or a [message between Codex's agents](/docs/coding-agents#agents-that-codex-starts) | The request goes only to the credential that wrote it, or returns `400`                |
 
-`dropped_history` names what an attempt went without: `reasoning`, `tool_search` or the hosted tool.
-You find it in the [request record](/docs/request-records#dropped-history), in the reply's
-[`stogas` object](/docs/receipts) and in a [dry run](#see-what-the-provider-receives).
+`dropped_params` names what an attempt went without as `history.reasoning`, `history.tool_search`
+or `history.` and the hosted tool.
 
 ## Output
 
