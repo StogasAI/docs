@@ -25,7 +25,6 @@ returns `400`:
 | All                         | `providerOptions`                     | [`provider`](/docs/models#choose-a-model), or a [routing policy](/docs/policies/routing) |
 | All                         | `preset`                              | Its instructions and settings in the request                                             |
 | All                         | `guardrails`                          | [PII redaction](/docs/pii-redaction) or [classification](/docs/classification)           |
-| All                         | `container`                           | Not available. See [Tools](/docs/model-tools#unavailable-tools)                          |
 | All                         | `moderation`                          | Not available. Requests and responses are not moderated                                  |
 | All                         | `inference_geo`                       | A `-us` deployment ID, or a [routing policy](/docs/policies/routing)                     |
 | Chat Completions, Responses | `speed`                               | A [service tier](/docs/service-tiers)                                                    |
@@ -35,6 +34,7 @@ returns `400`:
 | Chat Completions            | `instructions`                        | A `system` or `developer` message                                                        |
 | Chat Completions            | `max_output_tokens`                   | `max_completion_tokens`                                                                  |
 | Chat Completions            | `text`                                | `response_format` and `verbosity`                                                        |
+| Responses                   | `container`                           | The `container` of a [`code_interpreter` tool](/docs/model-tools#hosted-tools)           |
 | Responses                   | `prompt`                              | Send the prompt text in `instructions` and `input`                                       |
 | Responses                   | `background`                          | A normal request, or a [stream](/docs/streaming)                                         |
 | Responses                   | `storage_routing`                     | Not available                                                                            |
@@ -58,7 +58,7 @@ lacks it:
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | Chat Completions | `messages`, `max_completion_tokens`, `response_format`, `web_search_options`                                             |
 | Responses        | `input`, `instructions`, `prompt`, `conversation`, `previous_response_id`, `text`, `max_output_tokens`, `max_tool_calls` |
-| Messages         | `messages`, `system`, `mcp_servers`, `output_config`                                                                     |
+| Messages         | `messages`, `system`, `mcp_servers`, `container`, `output_config`                                                        |
 
 ## Parameters that a deployment lacks
 
@@ -160,10 +160,10 @@ These still return `400`:
   as [OpenAI](/docs/providers/openai#stored-responses). A Stogas-managed credential never stores a
   response, so such a request returns `400` when no credential of yours can serve it.
 - `safety_identifier`, `user` and the `metadata.user_id` of Messages tell the provider which of your
-  users sent a request, so the provider can act on that user instead of your whole account. Send an opaque value, such as a hash
-  of your user ID: redaction doesn't change these fields. With your own credential, providers that
-  accept them receive them. With a Stogas-managed credential, the gateway removes them.
-
+  users sent a request, so the provider can act on that user instead of your whole account. Send an
+  opaque value, such as a hash of your user ID: redaction doesn't change these fields. With your own
+  credential, providers that accept them receive them. With a Stogas-managed credential, the gateway
+  removes them.
 - [`session_id`](/docs/request-records#sessions), and the
   [`metadata`](/docs/request-records#metadata) of Chat Completions and Responses, go to the request
   record, not to the provider.
@@ -269,8 +269,9 @@ Models return text, tool calls and citations. The gateway delivers a reply as th
 also when the model calls a tool that the request doesn't declare or writes JSON that breaks your
 schema, so check both in your application.
 
-Image and audio output are not available, except
-[OpenAI's `image_generation` tool](/docs/providers/openai#image-generation). See
+Image and audio output are not available, except the images of the `image_generation` tool on
+[OpenAI](/docs/providers/openai#image-generation) and
+[Azure](/docs/providers/azure#image-generation). See
 [Images and files](/docs/input-files) for the input that each provider accepts.
 
 ## Streams and cancellation

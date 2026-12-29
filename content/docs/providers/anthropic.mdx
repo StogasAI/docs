@@ -341,7 +341,35 @@ Anthropic runs that code in its code execution container.
   `code_interpreter` does not count.
 - The response has a `container`, a `code_interpreter_call` item for the code, and a `tool_caller`
   on each call that the code made. Send the items back unchanged.
-- Code execution as a tool of its own and `container` in a request return a 400 error.
+
+### Code execution
+
+```jsonc title="Responses"
+{
+	"model": "provider:anthropic",
+	"input": "What is the standard deviation of 3, 5, 7 and 11?",
+	"tools": [{ "type": "code_interpreter", "container": { "type": "auto" } }]
+}
+```
+
+Claude writes code and files and runs them in a
+[container](https://platform.claude.com/docs/en/agents-and-tools/tool-use/code-execution-tool) in
+your Anthropic account, which cannot reach the network. The request goes only to deployments whose
+catalog entry lists the `code_interpreter` hosted tool.
+
+- Each request gets a new container. To work on with the files of an earlier one, name the
+  container that the reply returned, as in `"container": "container_123"`. On the Messages API,
+  `container` stands beside `tools`.
+- `container` takes no other settings, such as `file_ids`.
+- Each run is a `code_interpreter_call` item, whose `outputs` hold what the code printed. Send the
+  items back unchanged.
+- `code_interpreter` runs as Anthropic's basic version. Name a dated version, such as
+  `code_execution_20260521`, in `type` to run that version. On the Messages API, the type always
+  names the version.
+- Anthropic bills the time of the container to your account, as the
+  [catalog](https://stogas.ai/catalog) says beside the tool. The cost of the request leaves it out.
+- `max_tool_calls` and a `tool_choice` that names the tool return a 400 error, because Claude takes
+  no cap on its runs and cannot be made to start one.
 
 ### Remote MCP servers
 

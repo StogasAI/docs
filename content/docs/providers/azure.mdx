@@ -194,17 +194,63 @@ resource that returned it.
 
 GPT deployments take [`shell` and `apply_patch`](/docs/providers/openai#shell-and-apply_patch),
 [`computer`](/docs/providers/openai#computer-use), [tool search](/docs/model-tools#tool-search),
-[programs](/docs/model-tools#programs), `web_search` and
+[programs](/docs/model-tools#programs), `web_search`, [`file_search`](#file-search),
+[`code_interpreter`](#code-interpreter), [`image_generation`](#image-generation) and
 [remote MCP servers](/docs/model-tools#remote-mcp-servers) on Responses with the same fields,
-approvals and items as [OpenAI](/docs/providers/openai#tools). `max_tool_calls` counts searches and
-the calls of a server. A request that names a `tunnel_id` fails when more than one of
-your Azure credentials can serve it. Claude on Azure runs remote MCP servers as on
-[Anthropic](/docs/providers/anthropic#remote-mcp-servers).
+approvals and items as [OpenAI](/docs/providers/openai#tools). Azure has no hosted shell, and the
+[catalog](https://stogas.ai/catalog) shows which deployments run each tool.
+
+`max_tool_calls` counts searches, runs, images and the calls of a server together. A request that
+names a `tunnel_id` fails when more than one of your Azure credentials can serve it. Claude on Azure
+runs [code](/docs/providers/anthropic#code-execution) and
+[remote MCP servers](/docs/providers/anthropic#remote-mcp-servers) as on Anthropic, in deployments
+with `-anthropic-hosted`.
 
 `web_search` sends the search to Microsoft's Web IQ under
 [its own terms](https://www.microsoft.com/en-us/webiq/webiq-legal), so the search can leave the region
 and the compliance boundary of your Azure resource. Your subscription must
 [allow the tool](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/web-search).
+
+### File search
+
+`file_search` searches the vector stores of your Azure resource and works as on
+[OpenAI](/docs/providers/openai#file-search). A search costs more in an EU or US Data Zone deployment
+than elsewhere, and Microsoft bills the storage of the files to your account.
+
+### Code interpreter
+
+```json title="Responses"
+{
+	"model": "provider:azure",
+	"input": "Chart the monthly totals in sales.csv.",
+	"tools": [
+		{ "type": "code_interpreter", "container": { "type": "auto", "file_ids": ["assistant-123"] } }
+	]
+}
+```
+
+The code runs in a
+[container](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/responses#code-interpreter)
+in the region of your resource and cannot reach the network, so Azure returns `400` for a
+`network_policy` that allows domains. Microsoft deletes a container that nobody used for 20 minutes
+and bills each session to your account.
+
+### Image generation
+
+```jsonc title="Responses"
+{
+	"model": "provider:azure",
+	"input": "Draw a red circle on a white background.",
+	"tools": [
+		{ "type": "image_generation", "model": "my-image-deployment" } // Your Azure deployment.
+	]
+}
+```
+
+Name your Azure deployment of an
+[image model](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/responses#image-generation)
+in the `model` of the tool. A request that lists the tool twice must name the same deployment in
+both. Microsoft bills the tokens of the image model to your account.
 
 ## Claude on Azure
 
