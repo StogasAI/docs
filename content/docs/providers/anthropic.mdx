@@ -294,8 +294,8 @@ without the reasoning:
 
 ## Tools
 
-- Claude caps the calls of each web tool separately. In a request with both `web_search` and
-  `web_fetch`, set `max_uses` on each tool, because `max_tool_calls` returns a 400 error.
+- Claude caps the calls of each tool separately. In a request with two of `web_search`, `web_fetch`
+  and `advisor`, set `max_uses` on each tool, because `max_tool_calls` returns a 400 error.
 - `web_search` and `web_fetch` run as Anthropic's basic versions. Name a dated version in `type` to
   run that version. The request goes only to deployments whose catalog entry lists the version in
   the tool's `versions`.
@@ -307,7 +307,7 @@ without the reasoning:
   The gateway sends a `required` or named `tool_choice` to a deployment that takes one, and returns
   a 400 error when no deployment that your key can reach does. For those models, use `auto`, ask for
   the tool in the prompt, and check that the reply holds the call.
-- On Responses, `tool_choice` can also force a web tool by its type, such as
+- On Responses, `tool_choice` can also force a web tool or the advisor by its type, such as
   `{ "type": "web_fetch" }`.
 - Claude calls a `custom` tool [as a function](/docs/model-tools#take-free-form-input), so nothing
   holds it to the tool's grammar.
@@ -371,6 +371,41 @@ catalog entry lists the `code_interpreter` hosted tool.
 - `max_tool_calls` and a `tool_choice` that names the tool return a 400 error, because Claude takes
   no cap on its runs and cannot be made to start one.
 
+### Advisor
+
+```jsonc title="Responses"
+{
+	"model": "provider:anthropic group:claude-haiku",
+	"input": "Plan the split of our billing table into two.",
+	"tools": [
+		{
+			"type": "advisor",
+			"model": "claude-opus-5-5", // The Claude model that gives the advice.
+			"max_uses": 2, // At most two calls.
+			"max_tokens": 2048 // The most that one call writes.
+		}
+	]
+}
+```
+
+While Claude works on the reply, it can ask a second Claude model
+[for advice](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool). The second
+model reads the whole conversation. The request goes only to deployments whose catalog entry lists
+the `advisor` hosted tool.
+
+- The advice costs what the second model costs in the same region. Its tokens are the `advisor_*`
+  [meters](/docs/usage#meters) of the request record, and they count toward your
+  [limits](/docs/policies/limits).
+- A [routing policy](/docs/policies/routing) has to allow the deployments of both models. The
+  request's [data handling](/docs/model-tools#data-handling-of-hosted-tools) joins that of both.
+- `max_output_tokens` does not limit the advice. Set `max_uses` and `max_tokens` on the tool.
+- Without them, the hold covers two calls of 2,000 tokens each. With them, it covers `max_uses`
+  calls, at most ten, of `max_tokens` each.
+- Each call is an `advisor_call` item. The advice is in `advisor_text`, or in
+  `advisor_encrypted_content` when the second model returns it encrypted. Send the item back
+  unchanged.
+- On the Messages API, the type is `advisor_20260301`.
+
 ### Remote MCP servers
 
 ```jsonc title="Responses"
@@ -408,8 +443,8 @@ calls the server on the deployments whose catalog entry lists the `mcp` hosted t
 ### Calls that run in the next response
 
 When Claude calls one of your functions and a web tool in the same response, Anthropic waits for
-your function's output before it runs the web call. A call of a remote MCP server and code that
-calls a web tool wait too.
+your function's output before it runs the web call. A call of a remote MCP server, a call of the
+advisor and code that calls a web tool wait too.
 
 ```jsonc title="The output of a response"
 [
