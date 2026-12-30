@@ -64,6 +64,7 @@ OpenAI rate limited the first call, so the gateway called Azure:
 		}
 	],
 	"report_only_refusals": [],
+	"skipped_candidates": [],
 	"provider_attempts": [
 		{
 			"catalog_chain_hash": "sha512:ce96e5d49c7d07a350ca5bb48420b1b14f66af68da021ae41e35a196e9916061e57553e748391db376809a1358aaf0ab6a339532a6244e361abe28b703dba8e0",
@@ -255,7 +256,7 @@ the file's settings. Formatting and key order in the file do not matter.
 
 `provider_attempts` has one entry for each provider call, including each
 [retry and fallback](/docs/policies/routing#retries-and-fallbacks), in call order. A candidate that
-the gateway refused before it called the provider has no entry.
+got no call is in [`skipped_candidates`](#skipped-candidates) instead.
 
 `provider_request_id` is the provider's ID for the call, also when it answered with an error. Some
 providers give none.
@@ -272,6 +273,32 @@ providers give none.
 
 When every call fails, the error that you received can be an earlier call's. See
 [Retries](/docs/reference/errors#retries).
+
+### Skipped candidates
+
+`skipped_candidates` names each [candidate](/docs/policies/routing) that the gateway tried without a
+provider call, in order, with the error that ruled it out. Here the first credential had reached its
+daily limit, so the next candidate served the request:
+
+```json title="A limit ruled out the first candidate"
+[
+	{
+		"deployment": "openai-gpt-5.6-sol",
+		"byok": "019e2a41-7c3d-7f02-a6b1-5d8e9c0f4b27",
+		"code": "credential_spend_limit",
+		"status": 402,
+		"policy": { "scope": "credential", "id": "019e2a41-7c3d-7f02-a6b1-5d8e9c0f4b27" },
+		"limit": "daily"
+	}
+]
+```
+
+- A provider's error, such as `upstream_rate_limit_error`, is that of the candidate's earlier calls.
+  The gateway [passes over](/docs/policies/routing#retries-and-fallbacks) a candidate that keeps
+  failing.
+- With `upstream_unreachable` or `upstream_verification_failed`, the call ended before the provider
+  received the request.
+- `policy`, `rule` and `limit` are those of a [policy refusal](#policy-refusals).
 
 ### Policy refusals
 
@@ -869,6 +896,7 @@ For example, 99 matching credit rejections in one minute produce five single rec
 		}
 	],
 	"report_only_refusals": [],
+	"skipped_candidates": [],
 	"provider_attempts": [],
 	"node_id": "amber-falcon-69f9fdca1fa162f4d0ec706c70b3729d77cff726031f28d8c0b8a3586d50aeae",
 	"performance": {
@@ -899,7 +927,7 @@ For example, 99 matching credit rejections in one minute produce five single rec
 - Every key's first group in a minute is recorded. When a key is refused for many different errors
   or request shapes in the same minute, some of its later groups can go unrecorded.
 - A grouped record has no model or catalog IDs, so it counts toward key and organization totals but
-  not model totals.
+  not model totals. Its `skipped_candidates` is empty, while the single records list theirs.
 - Successful requests and provider errors are never grouped.
 
 Each gateway groups its own requests, so a client whose requests reach several gateways can see more
