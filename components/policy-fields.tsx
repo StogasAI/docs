@@ -7,10 +7,19 @@ import {
 } from '@/lib/policy-reference';
 import { PolicyFieldsClient } from './policy-fields.client';
 import { FieldTable } from './field-table';
+import { InlineCode } from './inline-code';
 
 export function PolicyFields({ section }: { section: PolicySection }) {
 	if (section === 'document')
-		return <FieldTable label="Policy document fields" fields={policyDocumentFields()} />;
+		return (
+			<FieldTable
+				label="Policy document fields"
+				fields={policyDocumentFields().map(({ description, ...field }) => ({
+					...field,
+					description: <InlineCode>{description}</InlineCode>
+				}))}
+			/>
+		);
 	return (
 		<PolicyFieldsClient
 			root={policySection(section) as JsonSchema}

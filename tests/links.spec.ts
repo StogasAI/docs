@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import policy from '../content/schemas/policy-v1.json';
 
 const out = join(__dirname, '../out');
 
@@ -27,13 +28,36 @@ const ENTITIES: Record<string, string> = {
 const decode = (value: string) =>
 	value.replace(/&(?:quot|#x27|#39|lt|gt|amp);/g, (entity) => ENTITIES[entity]);
 
+const idsOf = (html: string) =>
+	new Set(Array.from(html.matchAll(/\sid="([^"]*)"/g), (m) => decode(m[1])));
+
+test('every hint of the policy schema links to a page and a section of it', () => {
+	const sections = new Set<string>();
+	const visit = (schema: unknown) => {
+		if (!schema || typeof schema !== 'object') return;
+		const section = (schema as Record<string, unknown>)['x-stogas-docs'];
+		if (typeof section === 'string') sections.add(section);
+		Object.values(schema).forEach(visit);
+	};
+	visit(policy);
+	expect(sections.size).toBeGreaterThan(40);
+	const broken = [...sections].filter((section) => {
+		const [page, id] = section.split('#');
+		const file = join(out, 'docs', `${page}.html`);
+		return !existsSync(file) || (id && !idsOf(readFileSync(file, 'utf8')).has(id));
+	});
+	expect(broken).toEqual([]);
+});
+
 test('every link between built pages reaches a page and the fragment it names', () => {
 	const pages = new Map<string, { html: string; ids: Set<string> }>();
 	for (const file of readdirSync(out, { recursive: true, encoding: 'utf8' })) {
 		if (!file.endsWith('.html')) continue;
 		const html = readFileSync(join(out, file), 'utf8');
-		const ids = new Set(Array.from(html.matchAll(/\sid="([^"]*)"/g), (m) => decode(m[1])));
-		pages.set(`/${file.replace(/\.html$/, '').replace(/(^|\/)index$/, '')}`, { html, ids });
+		pages.set(`/${file.replace(/\.html$/, '').replace(/(^|\/)index$/, '')}`, {
+			html,
+			ids: idsOf(html)
+		});
 	}
 	expect(pages.size).toBeGreaterThan(100);
 	const broken = new Map<string, Set<string>>();

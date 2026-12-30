@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import schema from '../content/schemas/policy-v1.json';
 import routingRegistry from '../content/schemas/routing-fields.json';
 import navigation from '../content/docs/policies/meta.json';
-import { withoutEnvelopes } from '../lib/policy-settings';
+import { policySettings } from '../lib/policy-settings';
 import { openSearch, waitForGuide } from './guide';
 
 const topics = [
@@ -46,7 +46,7 @@ for (const width of [390, 1440]) {
 		const literal = page.locator('[id="policy-fields.literalRule"]');
 		await expect(literal.getByText('wholeWord?', { exact: true })).toBeVisible();
 		await expect(literal).toContainText('true');
-		await expect(literal).toContainText('256 UTF-8 bytes');
+		await expect(literal).toContainText('The exact texts to find.');
 		await expect(
 			page.locator('[id="policy-fields.input"]').getByText('asciiOnly', { exact: true })
 		).toBeVisible();
@@ -126,7 +126,7 @@ test('policy topics retain complete field exports and working links to their own
 			(m) => JSON.parse(m[2])
 		);
 		for (const definition of definitions[path] ?? [])
-			expect(json, path).toContainEqual(withoutEnvelopes(definition));
+			expect(json, path).toContainEqual(policySettings(definition));
 		if (path === '/docs/policies') {
 			for (const key of Object.keys(schema.properties))
 				expect(markdown).toContain(`[\`${key}\`](/docs`);

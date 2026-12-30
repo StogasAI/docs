@@ -1,6 +1,8 @@
 'use client';
 
 import { Schema } from './api/schema';
+import { InlineCode } from './inline-code';
+import { schemaTransform } from '@/lib/schema-tags';
 import type { JsonSchema } from '@fumadocs/json-schema';
 
 export function PolicyFieldsClient({
@@ -16,7 +18,12 @@ export function PolicyFieldsClient({
 		<Schema
 			root={root}
 			client={{ rootId, name, as: 'body' }}
-			renderMarkdown={(text) => <p>{text}</p>}
+			transform={schemaTransform}
+			renderMarkdown={(text) => (
+				<p>
+					<InlineCode>{text}</InlineCode>
+				</p>
+			)}
 			renderCodeblock={({ code }) => (
 				<pre>
 					<code>{code}</code>
