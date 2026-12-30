@@ -22025,58 +22025,72 @@
 						"name": "orderBy",
 						"in": "query",
 						"required": false,
+						"description": "What ranks the groups: a metric, `started`, which is when the first request of a group arrived, or `elapsed`, which is the time from then until its last request ended.",
 						"schema": {
 							"default": "requests",
 							"anyOf": [
 								{
 									"type": "string",
 									"enum": [
-										"requests",
-										"errors",
-										"error_rate",
-										"recovered_requests",
-										"retries",
-										"fallbacks",
-										"tool_call_error_rate",
-										"structured_output_error_rate",
-										"refusal_rate",
-										"truncation_rate",
-										"latency",
-										"provider_latency",
-										"gateway_latency",
-										"ttft",
-										"ttfat",
-										"input_tokens",
-										"cached_input_tokens",
-										"cache_write_tokens",
-										"output_tokens",
-										"reasoning_tokens",
-										"total_tokens",
-										"hosted_tool_calls",
-										"client_tool_calls",
-										"cache_hit_rate",
-										"cached_input_share",
-										"cache_read_savings",
-										"cache_write_overhead",
-										"net_cache_savings",
-										"tokens_per_second",
-										"upstream_cost",
-										"billed_cost"
+										"started",
+										"elapsed"
 									]
 								},
 								{
-									"type": "string",
-									"enum": [
-										"input_tokens_avg",
-										"output_tokens_avg",
-										"reasoning_tokens_avg",
-										"upstream_cost_avg",
-										"billed_cost_avg"
+									"anyOf": [
+										{
+											"type": "string",
+											"enum": [
+												"requests",
+												"sessions",
+												"members",
+												"errors",
+												"error_rate",
+												"recovered_requests",
+												"retries",
+												"fallbacks",
+												"tool_call_error_rate",
+												"structured_output_error_rate",
+												"refusal_rate",
+												"truncation_rate",
+												"latency",
+												"provider_latency",
+												"gateway_latency",
+												"ttft",
+												"ttfat",
+												"input_tokens",
+												"cached_input_tokens",
+												"cache_write_tokens",
+												"output_tokens",
+												"reasoning_tokens",
+												"total_tokens",
+												"hosted_tool_calls",
+												"client_tool_calls",
+												"cache_hit_rate",
+												"cached_input_share",
+												"cache_read_savings",
+												"cache_write_overhead",
+												"net_cache_savings",
+												"tokens_per_second",
+												"upstream_cost",
+												"billed_cost"
+											]
+										},
+										{
+											"type": "string",
+											"enum": [
+												"input_tokens_avg",
+												"output_tokens_avg",
+												"reasoning_tokens_avg",
+												"upstream_cost_avg",
+												"billed_cost_avg"
+											]
+										},
+										{
+											"type": "string",
+											"pattern": "^(latency|provider_latency|gateway_latency|ttft|ttfat|input_tokens|output_tokens|reasoning_tokens|tokens_per_second|upstream_cost|billed_cost)_p(?:0\\.[1-9]|[1-9]\\d?(?:\\.[1-9])?)$"
+										}
 									]
-								},
-								{
-									"type": "string",
-									"pattern": "^(latency|provider_latency|gateway_latency|ttft|ttfat|input_tokens|output_tokens|reasoning_tokens|tokens_per_second|upstream_cost|billed_cost)_p(?:0\\.[1-9]|[1-9]\\d?(?:\\.[1-9])?)$"
 								}
 							]
 						}
@@ -22095,9 +22109,22 @@
 						}
 					},
 					{
+						"name": "offset",
+						"in": "query",
+						"required": false,
+						"description": "How many groups to skip. An answer lists 100 groups, so `100` returns the second page. Send the `from` and `to` of the first page too, so that every page covers the same requests. Later pages leave out `series`, `groupSeries` and `previousSummary`.",
+						"schema": {
+							"default": 0,
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 10000
+						}
+					},
+					{
 						"name": "metric",
 						"in": "query",
 						"required": false,
+						"description": "The measure that `groupSeries` charts.",
 						"schema": {
 							"default": "requests",
 							"anyOf": [
@@ -22105,6 +22132,8 @@
 									"type": "string",
 									"enum": [
 										"requests",
+										"sessions",
+										"members",
 										"errors",
 										"error_rate",
 										"recovered_requests",
@@ -22198,6 +22227,22 @@
 							"items": {
 								"type": "string",
 								"pattern": "^(latency|provider_latency|gateway_latency|ttft|ttfat|input_tokens|output_tokens|reasoning_tokens|tokens_per_second|upstream_cost|billed_cost)_p(?:0\\.[1-9]|[1-9]\\d?(?:\\.[1-9])?)$"
+							}
+						}
+					},
+					{
+						"name": "distinct",
+						"in": "query",
+						"required": false,
+						"description": "Whether to count the different `sessions` that the requests name and the `members` whose keys sent them, as `sessionCount` and `memberCount`. A count up to 4,096 is exact, and a higher one is within about 1%. `orderBy` and `metric` add their own.",
+						"schema": {
+							"type": "array",
+							"items": {
+								"type": "string",
+								"enum": [
+									"sessions",
+									"members"
+								]
 							}
 						}
 					}
@@ -22425,6 +22470,18 @@
 														"minimum": 0,
 														"maximum": 9007199254740991
 													},
+													"sessionCount": {
+														"description": "How many different session IDs the requests name, left out unless the query asks for it.",
+														"type": "integer",
+														"minimum": 0,
+														"maximum": 9007199254740991
+													},
+													"memberCount": {
+														"description": "How many members own the keys that sent the requests, left out unless the query asks for it.",
+														"type": "integer",
+														"minimum": 0,
+														"maximum": 9007199254740991
+													},
 													"successRate": {
 														"type": "number",
 														"minimum": 0,
@@ -22551,6 +22608,38 @@
 															"string",
 															"null"
 														]
+													},
+													"apiKeys": {
+														"description": "The API keys that sent the requests of a session or trace, the most used first, up to 10. Other breakdowns leave this out.",
+														"maxItems": 10,
+														"type": "array",
+														"items": {
+															"type": "string",
+															"format": "uuid"
+														}
+													},
+													"models": {
+														"description": "The models that answered the requests of a session or trace, the most used first, up to 10. Other breakdowns leave this out.",
+														"maxItems": 10,
+														"type": "array",
+														"items": {
+															"type": "object",
+															"properties": {
+																"id": {
+																	"type": "string",
+																	"maxLength": 256
+																},
+																"name": {
+																	"type": "string",
+																	"maxLength": 1024
+																}
+															},
+															"required": [
+																"id",
+																"name"
+															],
+															"additionalProperties": false
+														}
 													}
 												},
 												"required": [
@@ -22589,6 +22678,116 @@
 												],
 												"additionalProperties": false
 											}
+										},
+										"records": {
+											"description": "The API keys that the `apiKeys` of sessions or traces name. Other breakdowns leave this out.",
+											"type": "object",
+											"properties": {
+												"api_keys": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"properties": {
+															"id": {
+																"type": "string",
+																"format": "uuid"
+															},
+															"folder": {
+																"anyOf": [
+																	{
+																		"type": "object",
+																		"properties": {
+																			"color": {
+																				"anyOf": [
+																					{
+																						"type": "string",
+																						"pattern": "^#[0-9a-fA-F]{6}$"
+																					},
+																					{
+																						"type": "null"
+																					}
+																				]
+																			},
+																			"id": {
+																				"type": "string",
+																				"format": "uuid"
+																			},
+																			"name": {
+																				"type": "string",
+																				"minLength": 1
+																			},
+																			"parentId": {
+																				"anyOf": [
+																					{
+																						"type": "string",
+																						"format": "uuid"
+																					},
+																					{
+																						"type": "null"
+																					}
+																				]
+																			}
+																		},
+																		"required": [
+																			"color",
+																			"id",
+																			"name",
+																			"parentId"
+																		],
+																		"additionalProperties": false
+																	},
+																	{
+																		"type": "null"
+																	}
+																]
+															},
+															"kind": {
+																"type": "string",
+																"enum": [
+																	"service",
+																	"member"
+																]
+															},
+															"name": {
+																"type": "string",
+																"minLength": 1,
+																"maxLength": 100
+															},
+															"preview": {
+																"type": "string",
+																"minLength": 1
+															},
+															"userId": {
+																"type": "string",
+																"format": "uuid"
+															}
+														},
+														"required": [
+															"id",
+															"folder",
+															"kind",
+															"name",
+															"preview",
+															"userId"
+														],
+														"additionalProperties": false
+													}
+												},
+												"deleted": {
+													"type": "array",
+													"items": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 128
+													},
+													"description": "The resources that the requests name, such as keys and folders, that have been deleted since, and the encryption keys that the organization no longer registers."
+												}
+											},
+											"required": [
+												"api_keys",
+												"deleted"
+											],
+											"additionalProperties": false
 										},
 										"groupSeries": {
 											"default": [],
@@ -22827,6 +23026,18 @@
 														"minimum": 0,
 														"maximum": 9007199254740991
 													},
+													"sessionCount": {
+														"description": "How many different session IDs the requests name, left out unless the query asks for it.",
+														"type": "integer",
+														"minimum": 0,
+														"maximum": 9007199254740991
+													},
+													"memberCount": {
+														"description": "How many members own the keys that sent the requests, left out unless the query asks for it.",
+														"type": "integer",
+														"minimum": 0,
+														"maximum": 9007199254740991
+													},
 													"successRate": {
 														"type": "number",
 														"minimum": 0,
@@ -22966,7 +23177,8 @@
 													"bucketStart"
 												],
 												"additionalProperties": false
-											}
+											},
+											"description": "All matching requests by time. A breakdown other than by session or trace charts its groups in `groupSeries` instead."
 										},
 										"summary": {
 											"type": "object",
@@ -23135,6 +23347,18 @@
 													"maximum": 9007199254740991
 												},
 												"errorCount": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 9007199254740991
+												},
+												"sessionCount": {
+													"description": "How many different session IDs the requests name, left out unless the query asks for it.",
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 9007199254740991
+												},
+												"memberCount": {
+													"description": "How many members own the keys that sent the requests, left out unless the query asks for it.",
 													"type": "integer",
 													"minimum": 0,
 													"maximum": 9007199254740991
@@ -23452,6 +23676,18 @@
 															"maximum": 9007199254740991
 														},
 														"errorCount": {
+															"type": "integer",
+															"minimum": 0,
+															"maximum": 9007199254740991
+														},
+														"sessionCount": {
+															"description": "How many different session IDs the requests name, left out unless the query asks for it.",
+															"type": "integer",
+															"minimum": 0,
+															"maximum": 9007199254740991
+														},
+														"memberCount": {
+															"description": "How many members own the keys that sent the requests, left out unless the query asks for it.",
 															"type": "integer",
 															"minimum": 0,
 															"maximum": 9007199254740991
