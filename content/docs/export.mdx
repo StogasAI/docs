@@ -36,7 +36,7 @@ Add a destination to a [policy](/docs/policies/editing):
 
 <PolicyFields section="exportDestination" />
 
-- The URL must use HTTPS and reach a public address.
+- The URL must use HTTPS and reach a public address, at port 443 or one from 1024 to 65535.
 - Headers go only to your webhook. To keep them private,
   [encrypt the export](/docs/customer-encryption#encrypt-plugins).
 - Destinations from every policy that applies to a request add together. One policy, counting its
@@ -366,12 +366,12 @@ Each record is the request record with these fields added:
 }
 ```
 
-| Field      | Content                                                                                                                                       |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `request`  | The request after redaction and other changes, without policies, encryption keys or removed fields. `null` if the request was rejected.       |
-| `response` | The response of a buffered request, or the error that ended it.                                                                               |
-| `events`   | Each JSON event of a stream, in order, including the error that ended it. Comments, keepalives and `[DONE]` are left out.                     |
-| `stogas`   | The object that [`Stogas-Metadata: v1`](/docs/receipts) returned, without its `salts`. Only the record of a request that received one has it. |
+| Field      | Content                                                                                                                                                                               |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `request`  | The request after redaction and other changes, without policies, encryption keys or removed fields. `null` if the request ended before the gateway copied it, as a rejected one does. |
+| `response` | The response of a buffered request, or the error that ended it.                                                                                                                       |
+| `events`   | Each JSON event of a stream, in order, including the error that ended it. Comments, keepalives and `[DONE]` are left out.                                                             |
+| `stogas`   | The object that [`Stogas-Metadata: v1`](/docs/receipts) returned, without its `salts`. Only the record of a request that received one has it.                                         |
 
 - A record without bodies has no `request`, `response` or `events`.
 
@@ -427,20 +427,22 @@ With a `format`, the records that finish within 200 milliseconds of the first sh
 up to 1 MB, as one trace or one line each, and a larger record goes alone. Such a request has the
 `Idempotency-Key` of its first record. A URL that names the record gets each record alone.
 
-| Rule        | Behavior                                                                                                                                                                           |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Retry       | Retries after a connection failure or `408`, `429`, `502`, `503` or `504`, and after a `500` for a `PUT`. Other responses are final, and so is a certificate that fails to verify. |
-| Retry delay | Five seconds, then 1.5 times longer for each retry up to 30 seconds, each randomized by half in either direction. A longer `Retry-After` replaces it.                              |
-| Time limits | Ten seconds each to connect, finish TLS, receive response headers after the upload, and read the response.                                                                         |
-| Lifetime    | One minute from capture, including retries. A `Retry-After` past it ends delivery.                                                                                                 |
-| Concurrency | Each gateway sends a destination up to 128 requests at a time, and the others wait for their turn.                                                                                 |
-| Shutdown    | A gateway that shuts down has five seconds to finish deliveries in progress.                                                                                                       |
+| Rule        | Behavior                                                                                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Retry       | Retries after a connection failure or `408`, `429`, `502`, `503` or `504`, and after a `500` for a `PUT`. Other responses are final, and so is a certificate that fails to verify.          |
+| Retry delay | Five seconds, then 1.5 times longer for each retry up to 30 seconds, each randomized by half in either direction. A longer `Retry-After` replaces it.                                       |
+| Connections | HTTP/1.1 over TLS 1.2 or later. An unused connection stays open for a minute, so that the next records need no new one.                                                                     |
+| Time limits | Ten seconds to connect and finish TLS, ten to receive response headers after the upload, and ten to read the response.                                                                      |
+| Lifetime    | One minute from capture, including retries. A `Retry-After` past it ends delivery.                                                                                                          |
+| Concurrency | Each gateway sends a destination up to 128 of your organization's requests at a time, and the others wait for their turn.                                                                   |
+| Bandwidth   | Each gateway sends up to 48 Mbit/s to the destinations and [screening services](/docs/screening) of all organizations, which take turns. With `compression`, large records take less of it. |
+| Shutdown    | A gateway that shuts down has five seconds to finish deliveries in progress.                                                                                                                |
 
 A retry can send a record that your receiver already accepted, so ignore duplicate
 `Idempotency-Key` values, or for traces, spans that you already have. A `PUT` replaces its object.
-The gateway does not store records for later delivery. If the gateway needs
-memory for requests, it drops the oldest records that wait for delivery. It never cuts a record
-short, and an export never makes a request fail.
+The gateway does not store records for later delivery. When it runs short of memory, it drops
+records that wait for delivery, the oldest first and those of the organization with the most of them
+before others. It never cuts a record short, and an export never makes a request fail.
 
 ## Insert records into ClickHouse
 

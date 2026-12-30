@@ -31,7 +31,7 @@ Add a service to a [policy](/docs/policies/editing):
 
 <PolicyFields section="screeningService" />
 
-- The URL must use HTTPS and reach a public address.
+- The URL must use HTTPS and reach a public address, at port 443 or one from 1024 to 65535.
 - Headers go only to your service. To keep them private,
   [encrypt the service](/docs/customer-encryption#encrypt-plugins).
 
@@ -113,6 +113,8 @@ that the request goes to.
   and before the provider gets anything. A request that those refuse asks nothing.
 - It asks all services at once, and the first no ends the request. The request waits for its
   slowest service, so a service adds its time to the time to first token.
+- It asks over HTTP/1.1 and keeps a connection open for a minute after the last question. If your
+  service closes connections sooner, the next request also waits for a new TLS handshake.
 - A retry, and a fallback to the same model, keep the answer. A fallback to another model asks
   again.
 - A [policy check](/docs/policies/editing#check-a-policy-before-saving), a
@@ -129,6 +131,9 @@ that the request goes to.
 	a very large request, can send unchecked requests. Use it only for checks that requests may skip.
 </Callout>
 
+When a gateway is too busy to ask your service, the request fails with `429` or `503` and never goes
+on unchecked, whatever `onFailure` says.
+
 To find the requests that passed unchecked, filter [Analytics](/docs/analytics#filters) with
 `unanswered_screenings>0`.
 
@@ -144,10 +149,12 @@ To find the requests that passed unchecked, filter [Analytics](/docs/analytics#f
 }
 ```
 
-| Status | Code                    | Cause                                                                                 |
-| ------ | ----------------------- | ------------------------------------------------------------------------------------- |
-| `400`  | `screening_refused`     | A service said no. The message ends with its reason, if it gave one.                  |
-| `503`  | `screening_unavailable` | A service did not answer, and its `onFailure` refuses. The request can be sent again. |
+| Status | Code                        | Cause                                                                                                             |
+| ------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `400`  | `screening_refused`         | A service said no. The message ends with its reason, if it gave one.                                              |
+| `503`  | `screening_unavailable`     | A service did not answer, and its `onFailure` refuses. The request can be sent again.                             |
+| `429`  | `rate_limit_exceeded`       | Your organization uses its [share](/docs/reference/security#limits) of the gateway, so the gateway could not ask. |
+| `503`  | `gateway_capacity_exceeded` | The gateway has no memory left to ask. The request can be sent again.                                             |
 
 - Streams get this status too, because the gateway asks your services before a stream starts. A
   [fallback](/docs/policies/routing#retries-and-fallbacks) that asks a service after a stream
