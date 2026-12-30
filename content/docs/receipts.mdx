@@ -90,10 +90,11 @@ request completed. Streamed output arrives before that check.
 The gateway signs these parts together:
 
 - a commitment to the request,
-- a commitment to the response, and
+- a commitment to the response,
+- for a Responses stream, a commitment to its events, and
 - the `stogas` object, without its `receipt` and `salts`.
 
-Each commitment covers the meaning of its side, not its bytes, so whitespace and key order don't
+Each commitment covers the meaning of its content, not its bytes, so whitespace and key order don't
 change it. A receipt covers:
 
 - the request body that you sent, without its top-level `encryption_keys`,
@@ -101,8 +102,11 @@ change it. A receipt covers:
 - the `chat.completion` that a Chat Completions stream's chunks add up to, however the reply was
   split into chunks,
 - the `response` of a Responses stream's last event, `response.completed` or
-  `response.incomplete`, and
+  `response.incomplete`, and every event of that stream, in order, and
 - the message that a Messages stream's events add up to.
+
+The last event of a Responses stream repeats the whole response, so that event alone proves the
+response. The receipt's `events_commitment` covers the whole stream, so a change to any event shows.
 
 The [receipt format](/docs/reference/security#receipt-format) lists each field and how each
 commitment is computed.
@@ -184,9 +188,10 @@ Then run:
 stogas verify receipt response.json --request request.json
 ```
 
-A stream that you saved as it arrived works too. Leave out `--request` to check only the response. If
-you saved the `stogas` object on its own, give its file in place of the response, and add the response
-with `--response`. `--json` prints the result for a program.
+A stream that you saved as it arrived works too, and the command then checks every event of a
+Responses stream. Leave out `--request` to check only the response. If you saved the `stogas` object
+on its own, give its file in place of the response, and add the response with `--response`. `--json`
+prints the result for a program.
 
 The command downloads the record of the gateway boot that `boot_sha512` names, and the evidence that
 was valid when that boot was logged. Then it checks the receipt against them, so later key changes
@@ -204,7 +209,8 @@ stogas verify receipt response.json --request request.json --share proof/ --hide
 This writes `metadata.json`, `response.json` and the evidence to `proof/`, and prints the command
 that checks them. That check needs neither network access nor an account. `--hide request` leaves out
 the request and its salt. Without `--hide`, the proof also has `request.json`, without your
-`encryption_keys`. For a stream, `response.json` is the response that the stream adds up to.
+`encryption_keys`. For a stream, `response.json` is the response that the stream adds up to, without
+the stream's events.
 
 ### Check without network access
 
@@ -260,10 +266,10 @@ A request's page in [Analytics](/docs/analytics) runs the same check in your bro
 it, and shows the result.
 
 When the request asked for a receipt, the record's `receipt_commitments` are the receipt's
-`request_commitment` and `response_commitment`. A request that sent a
-[proof key](#prove-a-request-without-its-receipt) has them too, with or without a receipt. To check
-a saved response and its record together, save the record's proof with `--share` and pass it as
-`--record`:
+`request_commitment`, `response_commitment` and, for a Responses stream, `events_commitment`. A
+request that sent a [proof key](#prove-a-request-without-its-receipt) has them too, with or without a
+receipt. To check a saved response and its record together, save the record's proof with `--share`
+and pass it as `--record`:
 
 ```console
 stogas verify receipt response.json --record request-<request_id>-proof.json
@@ -359,9 +365,10 @@ A ZIP, tar or gzip file works too. Your browser does not upload them.
 
 | You add                                                                                       | It checks                                        |
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| A saved response with its `stogas` object, or a complete saved stream                         | The receipt, the metadata and the response       |
+| A saved response with its `stogas` object, or the last event of a Responses stream            | The receipt, the metadata and the response       |
+| A complete saved stream                                                                       | The same, and every event of a Responses stream  |
 | A `stogas` object on its own, such as a shared proof's `metadata.json`                        | The receipt and the metadata                     |
-| A request or a response, together with either of the above                                    | That side, when the `stogas` object has its salt |
+| A request or a response, together with any of the above                                       | That side, when the `stogas` object has its salt |
 | A request record's proof                                                                      | The record and its batch                         |
 | A record's proof, its shared salts file, and a request, a response or a complete saved stream | That side against the record, without a receipt  |
 | A [commitment](#check-a-hash-instead-of-content), together with a receipt or a record's proof | That the gateway signed this commitment          |
@@ -402,12 +409,14 @@ print(hashlib.sha512(prefix + salt + digest).hexdigest())
 
 To keep a request or a response from the page, paste its commitment, the salted hash that the
 gateway signed. This example computes a request's commitment from your own copy. For a response, use
-`response_digest`, the `response` salt, and `response` in place of `request` in the prefix.
+`response_digest`, the `response` salt, and `response` in place of `request` in the prefix. The digest
+of a Responses stream is 128 bytes: 64 for the response, then 64 for the events. The events' commitment
+takes the `response` salt too, and `events` in the prefix.
 
 The page finds which side a commitment is for, so you can paste it alone or as JSON, such as
 `{"request": "41d7...", "response": "c08e..."}`. It needs no salt for a commitment, so you can leave
-`salts` out of the `stogas` object that you paste. With the salts, you can paste a side's digest from
-`request_digest` or `response_digest` as hex, and the page computes the commitment.
+`salts` out of the `stogas` object that you paste. With the salts, you can paste the digest that an SDK
+computes of a request, a response or a stream as hex, and the page computes the commitment.
 
 ## What a receipt does not prove
 

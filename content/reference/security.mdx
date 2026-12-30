@@ -90,12 +90,13 @@ stream adds it as a `stogas` field of its terminal event.
 
 The `receipt` field has the schema `stogas.receipt.v1`:
 
-| Field                 | Value                                                                         |
-| --------------------- | ----------------------------------------------------------------------------- |
-| `boot_sha512`         | The boot record whose keys signed the receipt                                 |
-| `request_commitment`  | The request's commitment, as lowercase hex                                    |
-| `response_commitment` | The response's commitment, as lowercase hex                                   |
-| `signature`           | The gateway's `mldsa87`, `ecdsa_p384` and `hss_lms` [signatures](#signatures) |
+| Field                 | Value                                                                          |
+| --------------------- | ------------------------------------------------------------------------------ |
+| `boot_sha512`         | The boot record whose keys signed the receipt                                  |
+| `request_commitment`  | The request's commitment, as lowercase hex                                     |
+| `response_commitment` | The response's commitment, as lowercase hex                                    |
+| `events_commitment`   | The commitment to the events, as lowercase hex. Only Responses streams have it |
+| `signature`           | The gateway's `mldsa87`, `ecdsa_p384` and `hss_lms` [signatures](#signatures)  |
 
 `salts.request` and `salts.response` are 32 bytes each, as lowercase hex. Only the client
 receives them. They are random, unless the request sends a
@@ -106,15 +107,18 @@ unpadded base64url. Each side's salt is then HKDF-SHA512 (RFC 5869) of the key, 
 with or without a receipt.
 
 Each side's commitment is the SHA-512 of `stogas.receipt.v1.commitment`, a zero byte, `request` or
-`response`, a zero byte, the side's salt and the SHA-512 of the side's content as RFC 8785 JSON.
-Content is one JSON object without duplicate keys or invalid Unicode, at most 128 levels deep, whose
-integers are from -9007199254740991 to 9007199254740991:
+`response`, a zero byte, the side's salt and the SHA-512 of the side's content as RFC 8785 JSON. The
+commitment to a stream's events has `events` in that place, and the response's salt. Content is JSON
+objects without duplicate keys or invalid Unicode, at most 128 levels deep, whose integers are from
+-9007199254740991 to 9007199254740991:
 
 - A request is its body without the top-level `encryption_keys`.
 - A buffered response is its body without the top-level `stogas`.
 - A stream is read without the `stogas` object and without the Chat Completions chunk that carries
   it.
-- A Responses stream is the `response` of its `response.completed` or `response.incomplete` event.
+- A Responses stream is the `response` of its `response.completed` or `response.incomplete` event. Its
+  events are the array of each event's `data` object, in order, up to and with that event. An event
+  whose name is not the object's `type` cannot be read.
 - A Chat Completions stream is the `chat.completion` that its chunks assemble to. `id`, `created`,
   `model` and `system_fingerprint` come from the first chunk that sets them, where `""` and `0` set
   nothing. `service_tier`, `speed`, `inference_geo`, `diagnostics`, `usage` and
@@ -142,7 +146,8 @@ integers are from -9007199254740991 to 9007199254740991:
 Comment lines, such as keepalives, are not part of a stream's content.
 
 Each signature covers `stogas.receipt.v1`, a zero byte, the request commitment, the response
-commitment and the SHA-512 of the RFC 8785 `stogas` object without its `receipt` and `salts`.
+commitment, the events commitment of a Responses stream, and the SHA-512 of the RFC 8785 `stogas`
+object without its `receipt` and `salts`. Commitments and hashes are their 64 bytes here, not hex.
 That object's `policy_versions_sha512` is the SHA-512 of the RFC 8785 canonical JSON of a list
 with the `scope`, `id` and `sha512` of each of the request record's `policy_versions`, in order. See
 [Check which policies applied](/docs/receipts#check-which-policies-applied).
