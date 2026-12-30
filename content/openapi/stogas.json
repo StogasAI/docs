@@ -899,7 +899,7 @@
 					"Anthropic-compatible"
 				],
 				"summary": "Messages",
-				"description": "Creates a message in the format of Anthropic's Messages API. The gateway runs it as a Responses request: it applies your policies and keeps its record in that form, and returns Claude's own reply.",
+				"description": "Creates a message in the format of Anthropic's Messages API, with any model. The gateway applies your policies and keeps its record as for a Responses request. You get Claude's own reply, or the reply of another model in the same format.",
 				"security": [
 					{
 						"bearerAuth": []
@@ -979,7 +979,7 @@
 							"text/event-stream": {
 								"schema": {
 									"type": "string",
-									"description": "Claude's events, as Anthropic's API sends them, with the served model in `message_start`. When a receipt is requested, `message_stop` carries the `stogas` object in a `stogas` field. A stream that fails ends with the event `error`."
+									"description": "The events of Anthropic's API, with the served model in `message_start`. When a receipt is requested, `message_stop` carries the `stogas` object in a `stogas` field. A stream that fails ends with the event `error`."
 								},
 								"example": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_01XFDUDYJgAACzvnptvVoYEL\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sonnet-5-5\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":12,\"output_tokens\":1}}}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hello\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":2}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
 							}
@@ -4083,7 +4083,7 @@
 					},
 					"stop_sequences": {
 						"type": "array",
-						"description": "Text that ends the reply where the model writes it. Claude only, because OpenAI's Responses API has no field for it.",
+						"description": "Text that ends the reply where the model writes it. OpenAI's Responses API has no field for it, so GPT models return `400`.",
 						"items": {
 							"type": "string"
 						}
@@ -5838,7 +5838,7 @@
 			},
 			"AnthropicContextEditing": {
 				"type": "object",
-				"description": "Anthropic only. Clears old thinking or tool results. See [Anthropic request fields](/docs/providers/anthropic#anthropic-request-fields).",
+				"description": "Clears old thinking or tool results before Claude reads the conversation. Other models read all of it. See [Anthropic request fields](/docs/providers/anthropic#anthropic-request-fields).",
 				"properties": {
 					"edits": {
 						"type": "array",
@@ -5861,7 +5861,7 @@
 			},
 			"AnthropicContextManagement": {
 				"type": "object",
-				"description": "Anthropic only. Clears old thinking or tool results, or [compacts the conversation](/docs/providers/anthropic#compaction).",
+				"description": "Clears old thinking or tool results before Claude reads the conversation, or [compacts it](/docs/providers/anthropic#compaction). Other models read all of it.",
 				"properties": {
 					"edits": {
 						"type": "array",
@@ -7045,7 +7045,7 @@
 			"ResponsesCompactionBlock": {
 				"type": "object",
 				"additionalProperties": false,
-				"description": "Claude only. The summary that a reply gave, in an assistant or user message of a request with the edit `compact_20260112`. See [Compaction](/docs/providers/anthropic#compaction).",
+				"description": "The summary of a conversation that Claude's reply gave, in an assistant or user message. For Claude, keep the edit `compact_20260112` in the request. Any other model reads the summary and what follows it. See [Compaction](/docs/providers/anthropic#compaction).",
 				"required": [
 					"type",
 					"summary"
@@ -18325,7 +18325,7 @@
 					"model": {
 						"type": "string",
 						"minLength": 1,
-						"description": "A model ID or alias, or terms such as `group:claude` or `provider:aws claude-opus-5-5`, which select a group, or also choose where the request runs. Only deployments whose [route](/docs/policies/routing-fields#route-and-provider) serves the `messages` interface take the request. Send `auto` or omit it to let your [routing policy](/docs/policies/routing) choose. See [Models](/docs/models)."
+						"description": "A model ID or alias, or terms such as `group:claude` or `provider:aws claude-opus-5-5`, which select a group, or also choose where the request runs. Every model takes the request, and [Messages on models other than Claude](/docs/reference/provider-behavior#messages-on-models-other-than-claude) lists the differences. Send `auto` or omit it to let your [routing policy](/docs/policies/routing) choose. See [Models](/docs/models)."
 					},
 					"models": {
 						"$ref": "#/components/schemas/FallbackModels"
@@ -18388,7 +18388,7 @@
 					"stream": {
 						"type": "boolean",
 						"default": false,
-						"description": "Return Claude's events as Server-Sent Events. See [Streaming](/docs/streaming)."
+						"description": "Return Anthropic's events as Server-Sent Events. See [Streaming](/docs/streaming)."
 					},
 					"temperature": {
 						"type": "number",
@@ -18514,7 +18514,7 @@
 							],
 							"additionalProperties": false
 						},
-						"description": "Remote MCP servers that Anthropic's MCP connector calls for Claude, with an `anthropic-beta` value of the connector, such as `mcp-client-2026-11-21`. Each needs one `mcp_toolset` in `tools`. Only deployments whose catalog entry lists the `mcp` hosted tool take them. See [Anthropic](/docs/providers/anthropic#remote-mcp-servers)."
+						"description": "Remote MCP servers that the provider calls for the model. Each needs one `mcp_toolset` in `tools`, and Claude also needs an `anthropic-beta` value of Anthropic's MCP connector, such as `mcp-client-2026-11-21`. A deployment whose catalog entry doesn't list the `mcp` hosted tool runs the request without them. See [Anthropic](/docs/providers/anthropic#remote-mcp-servers)."
 					},
 					"container": {
 						"description": "The container in which Claude's [code execution](/docs/providers/anthropic#code-execution) runs. Without the ID of an earlier one, each request gets a new container.",
@@ -18637,7 +18637,7 @@
 					},
 					"safeguards": {
 						"type": "array",
-						"description": "Checks that Claude's provider runs on the reply, whose results come back in `safeguard_results`.",
+						"description": "Checks that Claude's provider runs on the reply, whose results come back in `safeguard_results`. Any other model runs without them.",
 						"items": {
 							"type": "object",
 							"additionalProperties": false,
@@ -18710,11 +18710,11 @@
 			},
 			"ClaudeMessage": {
 				"type": "object",
-				"description": "Claude's message, as [Anthropic's Messages API](https://platform.claude.com/docs/en/api/messages/create) returns it.",
+				"description": "A reply in the format of [Anthropic's Messages API](https://platform.claude.com/docs/en/api/messages/create).",
 				"properties": {
 					"id": {
 						"type": "string",
-						"description": "The provider's message ID."
+						"description": "The provider's ID of the reply."
 					},
 					"type": {
 						"type": "string",

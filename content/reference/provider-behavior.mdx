@@ -3,9 +3,9 @@ title: Compatibility notes
 description: Where the API differs from calling a provider directly.
 ---
 
-The gateway accepts the OpenAI Chat Completions and Responses formats for every provider, and
-Anthropic's [Messages](#messages) format for Claude. What you write reaches the provider as you wrote
-it, translated into the provider's own format, and the provider's error reaches you in its own words.
+The gateway accepts three formats for every model: OpenAI's Chat Completions and Responses, and
+Anthropic's [Messages](#messages). What you write reaches the provider as you wrote it, translated
+into the provider's own format, and the provider's error reaches you in its own words.
 
 A field that decides what the reply holds, what the request costs or where its data is kept returns
 `400` when no deployment for the request has a place for it, and costs nothing. A request runs without
@@ -76,15 +76,16 @@ provider caches the prompt. A deployment that has no control for one of them run
 it, so one request works for every model and a fallback never fails over such a parameter.
 
 A parameter is never left out when the reply could then have another form, the model would miss
-content, the request could cost more than you allowed, or your data could go or stay somewhere else.
-Only deployments that have it serve the request, which returns `400` when there is none.
+content or write more than you allowed, or your data could go or stay somewhere else. Only
+deployments that have it serve the request, which returns `400` when there is none.
 
 | Left out where a deployment lacks it                                                                             | Needs a deployment that has it           |
 | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
 | `temperature`, `top_p`, `top_k`, `frequency_penalty`, `presence_penalty`, `repetition_penalty`, `seed`           | `logit_bias`, `logprobs`, `top_logprobs` |
-| `verbosity`, `prediction`, `task_budget`, `truncation`, `parallel_tool_calls`                                    | `response_format`, `tool_choice`         |
-| `cache_control` and every `prompt_cache` parameter                                                               | `context_management`                     |
-| `user`, `safety_identifier`, `labels`                                                                            | Images, files, audio and videos          |
+| `verbosity`, `prediction`, `task_budget`, `truncation`, `parallel_tool_calls`, `max_tool_calls`                  | `response_format`, `tool_choice`         |
+| `cache_control` and every `prompt_cache` parameter                                                               | `stop`, `stop_sequences`                 |
+| `context_management`, `safeguards`, `diagnostics`                                                                | Images, files, audio and videos          |
+| `user`, `safety_identifier`, `labels`                                                                            |                                          |
 | A message's `name`, the `detail` of a file on Responses, most `include` values                                   |                                          |
 | [Tools](/docs/model-tools#tools-that-a-deployment-lacks) that only some providers have, and `web_search_options` |                                          |
 | The grammar of a [custom tool](/docs/model-tools#take-free-form-input), which the model reads as text            |                                          |
@@ -300,6 +301,29 @@ stream. A cancelled request can still be billed for the usage that the provider 
 
 ## Messages
 
+```json title="Messages request"
+{
+	"model": "group:gpt",
+	"max_tokens": 1024,
+	"system": "Answer in one sentence.",
+	"messages": [{ "role": "user", "content": "Why is the sky blue?" }]
+}
+```
+
+`POST /v1/messages` takes Anthropic's request format for every model. Claude gets the request as you
+write it, and you get Claude's own response or events. Any other model gets it in the format of its
+provider, and you get the reply in Anthropic's format.
+
+- Anthropic's other endpoints, such as token counting, Message Batches and Files, are not
+  available.
+- `anthropic-version` is optional. [`anthropic-beta`](/docs/providers/anthropic#beta-values) can
+  name any value.
+- Send your key in `x-api-key` or `Authorization`. Two different keys return `400`.
+- The response's `model` is the model ID that served the request, such as `claude-sonnet-5-5`, on
+  every provider.
+- Errors have Anthropic's shape and types, and keep the gateway's [`code`](/docs/reference/errors).
+  Each response has a `request-id` header.
+
 ```json title="A rejected field"
 {
 	"type": "error",
@@ -312,17 +336,25 @@ stream. A cancelled request can still be billed for the usage that the provider 
 }
 ```
 
-`POST /v1/messages` takes Anthropic's request format and returns Claude's own response or events.
+### Messages on models other than Claude
 
-- Only deployments whose [route](/docs/policies/routing-fields#route-and-provider) serves the
-  `messages` interface take the request, so another model returns `model_unavailable`, and the
-  message names the APIs that serve it.
-- Anthropic's other endpoints, such as token counting, Message Batches and Files, are not
-  available.
-- `anthropic-version` is optional. [`anthropic-beta`](/docs/providers/anthropic#beta-values) can
-  name any value.
-- Errors have Anthropic's shape and types, and keep the gateway's [`code`](/docs/reference/errors).
-  Each response has a `request-id` header.
-- Send your key in `x-api-key` or `Authorization`. Two different keys return `400`.
-- The response's `model` is the model ID that served the request, such as `claude-sonnet-5-5`, on
-  every provider.
+Some parts of Anthropic's format belong to Claude alone. Another model does this with them:
+
+| In your request                                         | What the model does                                                                                                                                                             |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `thinking`, `output_config.effort`                      | Reasons at the nearest [effort or budget](/docs/reasoning) that it has                                                                                                          |
+| `output_config.format`                                  | Follows the schema. GPT models are held to it where OpenAI's [strict mode](https://developers.openai.com/api/docs/guides/structured-outputs#supported-schemas) takes the schema |
+| Claude's `web_search`, `web_fetch` and `code_execution` | Uses the tool of its own provider. Without one, it runs [without the tool](/docs/model-tools#tools-that-a-deployment-lacks)                                                     |
+| `tool_addition` and `tool_removal` blocks               | Gets the tools that hold at the end of the conversation                                                                                                                         |
+| `context_management`                                    | Reads the whole conversation                                                                                                                                                    |
+| A `compaction` block                                    | Reads the summary and what follows it                                                                                                                                           |
+| `citations` of a document                               | Answers without citing passages                                                                                                                                                 |
+| `safeguards`, `diagnostics`                             | Runs without the review or the diagnosis                                                                                                                                        |
+| `stop_sequences`                                        | Stops there. GPT models return `400`                                                                                                                                            |
+| `container`                                             | Runs without it and without the `code_execution` tool that works in it                                                                                                          |
+
+- The pages of a search and the output of code come in Claude's result blocks. Files and pictures
+  that the code writes are not in the reply, and each request starts a new container. To get both,
+  use Responses.
+- In a stream, read the usage from `message_delta`. `message_start` counts no tokens, because other
+  providers count them at the end.

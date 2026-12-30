@@ -683,8 +683,9 @@ A server decides how long its tool list and its results are, so the
 - Each `mcp_approval_response` with `approve: true` whose call has not run. A call has run when an
   `mcp_call` in the input names its `approval_request_id`, so the approvals of earlier turns that
   you send again add nothing.
-- Ten calls when some tool runs without approval, or `max_tool_calls` if you set it. Hosted tools
-  share that limit, so a request that also searches the web reserves these calls once.
+- Ten calls when some tool runs without approval, or `max_tool_calls` if you set
+  it[^max-tool-calls]. Hosted tools share that limit, so a request that also searches the web
+  reserves these calls once.
 
 `tool_choice: "none"`, a choice of one of your functions, or an `allowed_tools` choice without the
 server leaves calls without approval out of the hold. Tool lists still count, because the provider
@@ -853,11 +854,12 @@ tools therefore works with every model.
   `tools.web_search`.
 - A `tool_choice` that asks for a missing tool returns `400` with `unsupported_tool`, because no reply
   could hold the call.
-- A limit goes with its tool. A deployment that cannot hold a tool to a limit that you set, such as
-  `max_uses`, `max_tool_calls` or the `allowed_tools` of an MCP server, gets the request without the
-  tool.
-- A setting that only tunes a tool, such as `search_context_size`, stays out alone, and
-  `dropped_params` lists `tool_settings`.
+- A limit on what a tool can reach goes with the tool. A deployment that cannot keep a search to its
+  `filters`, or an MCP server to its `allowed_tools`, gets the request without the tool.
+- A setting that only tunes a tool or caps its calls, such as `search_context_size` or `max_uses`,
+  stays out alone, and `dropped_params` lists `tool_settings`.
+- A deployment without a cap on all calls together runs the tools without `max_tool_calls`, and
+  `dropped_params` lists it.
 - When a [policy](#restrict-tools-with-a-policy) or your credentials leave no deployment that takes
   all of the tools, the request uses the next ones in the same way.
 
@@ -867,7 +869,7 @@ To get an error in place of a missing tool, let a
 
 ```json title="Return an error when a tool is missing"
 {
-	"routing": { "dropParameters": { "deny": ["tools", "tool_settings"] } }
+	"routing": { "dropParameters": { "deny": ["tools", "tool_settings", "max_tool_calls"] } }
 }
 ```
 
@@ -939,8 +941,8 @@ Chat Completions takes only `function` and `custom` tools, and returns `400` for
 
 [^deferred]:
     OpenAI's models on OpenAI and Azure. Claude sees such a tool only after
-    [a message offers it](/docs/providers/anthropic#change-a-conversation-as-it-runs), and other
-    models get it at once.
+    [a message offers it](/docs/providers/anthropic#change-a-conversation-as-it-runs), as does any
+    model on the Messages API. On Responses, other models get it at once.
 
 [^deferred-server]: OpenAI's models load its tools as a namespace named `mcp_` and the server's `server_label`.
 
@@ -971,7 +973,8 @@ Chat Completions takes only `function` and `custom` tools, and returns `400` for
 
 [^max-tool-calls]:
     [OpenAI](/docs/providers/openai#code-interpreter-and-hosted-shells) doesn't count a hosted
-    shell's commands.
+    shell's commands. [Claude](/docs/providers/anthropic#tools) caps each web tool by itself and no
+    other tool, and [Gemini](/docs/providers/google-cloud#geminis-own-tools) caps none.
 
 [^web-code]:
     [Claude](/docs/providers/anthropic#web-tools-that-claudes-code-calls) runs code execution for a
