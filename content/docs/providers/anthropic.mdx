@@ -187,6 +187,30 @@ A deployment that lacks `top_k`, `task_budget` or `context_management` runs the 
 - `context_management.edits` accepts `clear_thinking_20251015`, `clear_tool_uses_20250919` and, on
   Responses and the Messages API, `compact_20260112`.
 
+## JSON output
+
+```json title="A reply in JSON"
+{
+	"model": "provider:anthropic",
+	"messages": [{ "role": "user", "content": "Name three rivers." }],
+	"response_format": {
+		"type": "json_schema",
+		"json_schema": {
+			"name": "rivers",
+			"schema": {
+				"type": "object",
+				"properties": { "names": { "type": "array", "items": { "type": "string" } } },
+				"required": ["names"],
+				"additionalProperties": false
+			}
+		}
+	}
+}
+```
+
+Claude needs a schema to reply in JSON. A request with the type `json_object`, which has none, goes to
+another model that it can use. It returns `400` when only Claude is left.
+
 ## Beta values
 
 ```http title="Headers of a Messages request"
@@ -663,6 +687,10 @@ before it writes any output, the request goes on to the next model that it can u
   `reasoning_extraction`.
 - Anthropic's `"fallbacks": "default"`, which lets Anthropic choose another Claude model, is
   [left out](/docs/reference/provider-behavior#unknown-fields).
+- To retry a refusal yourself on another Claude model, you can use Anthropic's
+  [fallback credit](https://platform.claude.com/docs/en/build-with-claude/fallback-credit) on the
+  Messages API, which lowers the price of the retry. Send its [beta value](#beta-values) in both
+  requests, and the refusal's `fallback_credit_token` in the second.
 
 When Claude's filter blocks its own output, Claude answers `400` with the
 message `Output blocked by content filtering policy`. The request fails with
