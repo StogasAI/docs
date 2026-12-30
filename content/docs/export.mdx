@@ -5,7 +5,7 @@ icon: Webhook
 ---
 
 The `export` plugin posts one JSON record to your webhook when each request finishes. The
-record has the request, the response or stream events, and every field of the
+record has the request, the response and every field of the
 [request record](/docs/request-records). Use it to keep your own history of prompts and responses,
 or to process them in another service.
 
@@ -228,9 +228,9 @@ that reads sessions, such as a trace or evaluation tool.
 }
 ```
 
-`redaction` replaces each match in the `request`, `response` and `events` of a destination's records
-with a placeholder, such as `<EMAIL_ADDRESS>`. The provider and your application still get the
-original text. It takes every setting of the [`redaction` plugin](/docs/pii-redaction) except `parts`
+`redaction` replaces each match in the `request` and `response` of a destination's records with a
+placeholder, such as `<EMAIL_ADDRESS>`. The provider and your application still get the original
+text. It takes every setting of the [`redaction` plugin](/docs/pii-redaction) except `parts`
 and `action`.
 
 - Every record already has the placeholders of your policies' own
@@ -399,28 +399,26 @@ Each record is the request record with these fields added:
 	"request_id": "req_...",
 	// ...the other request record fields, such as usage, performance and provider_attempts.
 	"request": { "model": "...", "input": "..." }, // Your request after redaction and policy changes.
-	"response": { "id": "resp_...", "output": [ ... ] }, // A buffered request.
-	"events": [ ... ], // A stream. Replaces "response".
+	"response": { "id": "resp_...", "output": [ ... ] }, // The whole response, also of a stream.
 	"stogas": { ... } // The response's signed metadata, when the request asked for a receipt.
 }
 ```
 
-| Field           | Content                                                                                                                                                                                                                                          |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `request`       | The request after redaction and other changes, without policies, encryption keys or removed fields. `null` if the request ended before the gateway copied it, as a rejected one does.                                                            |
-| `response`      | The response of a buffered request after redaction, or the error that ended it.                                                                                                                                                                  |
-| `events`        | Each JSON event of a stream after redaction, in order, including the error that ended it. Comments, keepalives and `[DONE]` are left out.                                                                                                        |
-| `content_error` | `redaction_failed` when a redaction needs more than its [work budget](/docs/pii-redaction#work-budget) for the bodies. `request` and `response` are then `null`, also for a stream. A trace names it `stogas.content_error` and has no messages. |
-| `stogas`        | The object that [`Stogas-Metadata: v1`](/docs/receipts) returned, without its `salts`. Only the record of a request that received one has it.                                                                                                    |
+| Field           | Content                                                                                                                                                                                                                                                    |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `request`       | The request after redaction and other changes, without policies, encryption keys or removed fields. `null` if the request ended before the gateway copied it, as a rejected one does.                                                                      |
+| `response`      | The whole response after redaction. A stream has the response that its events make, by the rules of the [receipt format](/docs/reference/security#receipt-format). If the request failed, `response` has the `error`, beside what a stream sent before it. |
+| `content_error` | `redaction_failed` when a redaction needs more than its [work budget](/docs/pii-redaction#work-budget) for the bodies. `request` and `response` are then `null`. A trace names it `stogas.content_error` and has no messages.                              |
+| `stogas`        | The object that [`Stogas-Metadata: v1`](/docs/receipts) returned, without its `salts`. Only the record of a request that received one has it.                                                                                                              |
 
-- A record without bodies has no `request`, `response` or `events`.
+- A record without bodies has no `request` or `response`.
 
-- What a [redaction](/docs/pii-redaction) replaces is a placeholder in the `request`, `response` and
-  `events` too. With the action `restore`, only your application gets the values back. A response that
-  a redaction refuses leaves only its error in the record.
+- What a [redaction](/docs/pii-redaction) replaces is a placeholder in the `request` and the
+  `response` too. With the action `restore`, only your application gets the values back. A response
+  that a redaction refuses leaves only its error in the record.
 
 - The `request` of a [Messages](/docs/reference/provider-behavior#messages) request is in the
-  Responses format. Its `response` and `events` are Claude's.
+  Responses format. Its `response` is the message that your application gets.
 
 - In `request`, each tool's `authorization` and header values read `"[omitted]"`, and
   `server_url` keeps only its scheme, host and port, so the credentials of a
@@ -429,11 +427,11 @@ Each record is the request record with these fields added:
 
 - Records don't carry file contents. Each inline file in the request, such as a base64 image,
   audio clip, PDF, image mask or skill archive, is replaced by an object with its declared
-  `media_type`, and the `size` in bytes and hex `sha512` of the decoded file. Each image that
-  [image generation](/docs/providers/openai#image-generation) returns, partial images included, is
-  replaced by its `size` and `sha512`, and so is each image and audio clip that a Chat Completions
-  response holds inline. Use the hash to match a file that you keep. File URLs and
-  file IDs stay as sent.
+  `media_type`, and the `size` in bytes and hex `sha512` of the decoded file. So is each file that
+  the response holds inline, such as an image from
+  [image generation](/docs/providers/openai#image-generation) or from a tool of an MCP server, or a
+  PDF that a web fetch returned, with a `media_type` only if the response states one. Use the hash to
+  match a file that you keep. File URLs and file IDs stay as sent.
 
   ```json
   {
@@ -513,8 +511,7 @@ CREATE TABLE stogas_records (
 	created_at DateTime64(3),
 	usage JSON,
 	request JSON,
-	response JSON,
-	events Array(JSON)
+	response JSON
 ) ENGINE = ReplacingMergeTree ORDER BY request_id
 ```
 
