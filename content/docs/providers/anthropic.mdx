@@ -635,13 +635,30 @@ Send text files, including Markdown and CSV, as `text/plain`, for example
 
 ## Refusals
 
-When Claude [refuses](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback)
-before it writes any output, the request returns `200` with the finish reason
-`content_filter`. The `stop_details` of the reply hold Claude's `category` and `explanation`.
+When Claude [declines a request](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback)
+before it writes any output, the request goes on to the next model that it can use:
 
-Anthropic's `"fallbacks": "default"`, which lets Anthropic choose another Claude model, is
-[left out](/docs/reference/provider-behavior#unknown-fields). To choose the other models yourself,
-[list them](/docs/models#try-other-models-after-a-failure).
+```json title="Ask Claude Opus 4.8 when Claude Opus 5.6 declines"
+{
+	"model": "claude-opus-5-6",
+	"models": ["claude-opus-4-8"],
+	"input": "Hello"
+}
+```
+
+- This needs a [list of models](/docs/models#try-other-models-after-a-failure) or a policy that
+  allows [fallbacks](/docs/policies/routing#retries-and-fallbacks). The model that declined gets no
+  other call, because it would decline again. To make a policy's first fallback another model, set
+  [`fallbackOrder`](/docs/policies/routing#fix-the-order-of-fallbacks) to `models`.
+- When no other model is left, Claude's reply is the response: `200` with the finish reason
+  `content_filter`, or `refusal` on Messages. Its `stop_details` hold Claude's `category` and
+  `explanation`.
+- A refusal that Anthropic
+  [bills](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/pricing) is
+  the response too: one after any output, or in the category `bio`, `frontier_llm` or
+  `reasoning_extraction`.
+- Anthropic's `"fallbacks": "default"`, which lets Anthropic choose another Claude model, is
+  [left out](/docs/reference/provider-behavior#unknown-fields).
 
 When Claude's filter blocks its own output, Claude answers `400` with the
 message `Output blocked by content filtering policy`. The request fails with

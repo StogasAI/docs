@@ -369,13 +369,14 @@ gateway can call the same candidate again, a **retry**, or call another candidat
 
 The failure decides the next step:
 
-| Failure                           | Examples                                                                                                                                                                                      | Next step                                  |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| The call can pass on a second try | A `409` or `429` response, a lost connection, a timeout, including [`outputIdleSeconds`](/docs/policies/timeouts#when-a-timeout-expires) on your own credential, or a `408` or `5xx` response | A retry. With no retries left, a fallback. |
-| The provider refuses the request  | Any other `4xx` response: a refused credential, a provider account out of credit, a retired model, a prompt beyond the context window, a content filter, an invalid request                   | A fallback.                                |
-| The gateway refuses the candidate | A [limit](/docs/policies/limits), your balance, or a credential that is disabled, expired or unavailable                                                                                      | A fallback, which can cost less.           |
-| The provider ran the request      | A response that reports usage, a response that started, or an answer that the gateway cannot read                                                                                             | The request ends with the error.           |
-| The request ended on your side    | You disconnected, or a [timeout](/docs/policies/timeouts) expired                                                                                                                             | The request ends.                          |
+| Failure                           | Examples                                                                                                                                                                                      | Next step                                                                 |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| The call can pass on a second try | A `409` or `429` response, a lost connection, a timeout, including [`outputIdleSeconds`](/docs/policies/timeouts#when-a-timeout-expires) on your own credential, or a `408` or `5xx` response | A retry. With no retries left, a fallback.                                |
+| The provider refuses the request  | Any other `4xx` response: a refused credential, a provider account out of credit, a retired model, a prompt beyond the context window, a content filter, an invalid request                   | A fallback.                                                               |
+| The model declines the request    | A reply in which [Claude refuses](/docs/providers/anthropic#refusals) before any output, at no charge                                                                                         | A fallback to another model. With none left, the refusal is the response. |
+| The gateway refuses the candidate | A [limit](/docs/policies/limits), your balance, or a credential that is disabled, expired or unavailable                                                                                      | A fallback, which can cost less.                                          |
+| The provider ran the request      | A response that reports usage, a response that started, or an answer that the gateway cannot read                                                                                             | The request ends with the error.                                          |
+| The request ended on your side    | You disconnected, or a [timeout](/docs/policies/timeouts) expired                                                                                                                             | The request ends.                                                         |
 
 - A provider's refusal is its own reading of the request, so another candidate can accept what one
   refused, such as a prompt that one provider's content filter blocks.
@@ -460,6 +461,8 @@ each of deployments A and B:
   the gateway refuses before its call. The next candidate in routing order follows.
 - After any other failure, such as a server error, a timeout or a prompt beyond the context window,
   the deployment's other credentials wait until no other deployment is left.
+- After [Claude declines the request](/docs/providers/anthropic#refusals), no other candidate of
+  that model follows, whatever the order.
 - A request that [lists several models](/docs/models#try-other-models-after-a-failure) goes through
   them in the order of its list, and no model is left without a call because another one took a
   second.
