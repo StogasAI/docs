@@ -117,10 +117,9 @@ The CLI and the dashboard API take an AWS or Google Cloud credential as a JSON d
 [AWS](/docs/providers/aws#customer-encryption) and
 [Google Cloud](/docs/providers/google-cloud#customer-encryption) pages show.
 
-Each of these credentials has a public target: the hostings that it serves and, for AWS, its
-Region, such as `{"hosting":["amazon","anthropic"],"region":"us-east-1"}`. Routing reads the target
-instead of the secret. To keep a customer-encrypted credential off a hosting, remove the hosting
-from its target.
+Each of these credentials has a public target, which names the hostings that it serves, such as
+`{"hosting":["amazon","anthropic"]}`. Routing reads the target instead of the secret. To keep a
+customer-encrypted credential off a hosting, remove the hosting from its target.
 
 ## Account options
 
@@ -156,6 +155,28 @@ that each one covers and the facts that it sets.
 - Stogas-managed credentials have no options.
 - An option whose deployments have all retired states a `retirementDate`.
 
+### Regions
+
+```json title="An account that can call two Regions of AWS"
+{
+	"accountOptions": {
+		"legacy-model-access": true,
+		"regions": ["eu-central-1", "eu-west-1"]
+	}
+}
+```
+
+An AWS or Google Cloud account can be closed to Regions, for example by a policy of your company. List
+the ones that it can call in `regions`, the first choice first. A request goes out from the first
+one that offers its model, and the credential serves no deployment that none of them offers.
+
+- With `null` or without a list, the account can call every Region.
+- On Google Cloud, `global`, `us` and `eu` count as Regions, beside those such as `us-east5`.
+- Models that Anthropic runs on the cloud do not depend on the list.
+- Saving other Regions for a stored AWS credential [checks](#checks) it again, in the first of them.
+- A change through the [Dashboard API](/docs/reference/dashboard/byok/updateByok) sends the Regions
+  that it replaces as `previousRegions`, so it cannot undo a change that you have not seen.
+
 ### Options are your statement
 
 We cannot verify an option. Turn one on only when your account has it, because policies and
@@ -189,15 +210,16 @@ decide which models requests may use, set
 | ------------- | ---------------- | --------------------------------------- |
 | `null`        | Neither list     | Every model                             |
 | `allow`       | **Can call**     | Only what an entry covers               |
-| `deny`        | **Cannot call**  | Every model except what an entry covers |
+| `deny`        | **Except**       | Every model except what an entry covers |
 | Both          | Both lists       | What `allow` covers and `deny` does not |
 
 - The entries are those of a policy's [allow and deny lists](/docs/policies/routing#allow-and-deny-lists),
-  such as `gpt-5.6-sol` or `group:claude`. Both lists together hold up to 1,000.
+  such as `gpt-5.6-sol`, `group:claude` or `route:aws-bedrock-mantle-messages`. Both lists together
+  hold up to 1,000.
 - When you add or edit a credential, the dashboard shows how many of the provider's deployments the
   credential can call. Open that line to see each deployment, and what keeps the credential from the
   others: its model access, a missing [account option](#account-options), the company that runs the
-  model, or the Region. A program gets the same list from the
+  model, or its [Regions](#regions). A program gets the same list from the
   [Dashboard API](/docs/reference/dashboard/byok/listByokReach).
 - An Azure credential lists its [deployments](/docs/providers/azure#deployments), so the dashboard
   asks for its model access only with an Instant project, which serves models without a deployment.

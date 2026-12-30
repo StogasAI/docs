@@ -65,8 +65,8 @@ gateway assumes the role for one hour at a time.
      --policy-name stogas-gateway --policy-document file://policy.json
    ```
 
-4. Add the role's ARN in [BYOK](/docs/byok) with a commercial Region, such as `us-east-1`. A
-   Claude Platform on AWS workspace must be in that Region.
+4. Add the role's ARN in [BYOK](/docs/byok). For Claude Platform on AWS, add the ID and the Region of
+   your workspace too.
 
 ### Use a key instead
 
@@ -81,26 +81,24 @@ its IAM user has the policy from [Grant access](#grant-access).
 | Bedrock API key                                  | Bedrock                                              |
 | Claude Platform on AWS API key, with a workspace | Claude Platform on AWS                               |
 
-### Choose the Region
+### Regions
 
-A profile other than global uses the credential only from a Region that keeps it in its place:
+A request calls a deployment from the first Region that the deployment lists in `upstream.regions`.
+Deployments of Bedrock's global inference profile list none, and their requests go out from
+`us-east-1`.
 
-| Profile | Credential Region                                                                    |
-| ------- | ------------------------------------------------------------------------------------ |
-| `-us`   | `us-east-1`, `us-east-2`, `us-west-1` or `us-west-2`                                 |
-| `-eu`   | `eu-central-1`, `eu-north-1`, `eu-south-1`, `eu-south-2`, `eu-west-1` or `eu-west-3` |
-| `-jp`   | `ap-northeast-1` or `ap-northeast-3`                                                 |
-| `-au`   | `ap-southeast-2` or `ap-southeast-4`                                                 |
-| `-in`   | `ap-south-1` or `ap-south-2`                                                         |
-| `-ca`   | `ca-central-1` or `ca-west-1`                                                        |
+When your account can use only some Regions, or should try another one first, list them in the
+credential's [account options](/docs/byok#regions). Requests then go out from the first of them that
+the deployment lists, and the credential serves no deployment that lists none of them.
 
-Some deployments run without a profile, in the credential's Region. It must be one that the
-deployment's `upstream.regions` lists. A deployment whose ID ends in a Region, such as
-`aws-claude-sonnet-5-5-eu-west-2`, lists that Region alone.
-
-AWS leaves some Regions off in a new account, such as `eu-south-1` in Milan.
-[Turn on the Region](https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-regions.html)
-in your AWS account before you use it.
+- AWS leaves some Regions off in a new account, such as `eu-south-1` in Milan.
+  [Turn on the Region](https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-regions.html)
+  in your AWS account, or leave it out of the list.
+- An inference profile can run a request in other Regions than the one that it goes out from. If your
+  AWS organization blocks Regions, allow
+  [those of the profile](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html#geographic-cris-scp-setup).
+- AWS counts quotas for each Region. To use those of two, add the role as a second credential with the
+  Regions in another order, and [balance](/docs/byok#balance-credentials) the two.
 
 ## Grant access
 
@@ -145,7 +143,8 @@ use:
 `bedrock-mantle` is Bedrock's
 [second endpoint](https://docs.aws.amazon.com/bedrock/latest/userguide/endpoints.html), with a
 permission and a quota of its own. AWS runs some models in some Regions only there. When a role lacks
-a statement, AWS refuses the calls to the deployments that need it, and every other deployment works.
+a statement, AWS refuses the calls to the deployments that need it. To keep requests away from them,
+add the routes to the credential's [model access](/docs/byok#model-access) under **Except**.
 
 To allow only some models, end the profile and model resources with their model IDs, such as
 `inference-profile/*.anthropic.claude-*` and `foundation-model/anthropic.claude-*` for Claude, and
@@ -163,8 +162,9 @@ An API key needs more actions:
 Bedrock rejects requests for the models whose catalog deployments state a retention period, until
 your account's
 [data retention mode](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html) is
-`aws_review` in the Region of your credential. AWS then keeps the prompts and responses of these
-models and can review them, as `deployment.dataHandling` states.
+`aws_review`. The mode holds for one Region, so set it in each one that the credential's requests go
+out from. AWS then keeps the prompts and responses of these models and can review them, as
+`deployment.dataHandling` states.
 
 An account that AWS approved for zero data retention on Claude uses its models in the mode `none`
 instead, in which Bedrock keeps nothing. Turn on the [account option](/docs/byok#account-options)
@@ -196,7 +196,6 @@ document that holds the same fields:
 ```json tab="Role"
 {
 	"schema": "stogas.aws-byok.v1",
-	"region": "us-east-1",
 	"roleArn": "arn:aws:iam::123456789012:role/stogas-gateway"
 }
 ```
@@ -204,22 +203,21 @@ document that holds the same fields:
 ```json tab="Access key"
 {
 	"schema": "stogas.aws-byok.v1",
-	"region": "us-east-1",
 	"accessKeyId": "AKIA...",
 	"secretAccessKey": "...",
-	"workspaceId": "wrkspc_..."
+	"workspaceId": "wrkspc_...",
+	"workspaceRegion": "us-east-1"
 }
 ```
 
 ```json tab="API key"
 {
 	"schema": "stogas.aws-byok.v1",
-	"region": "us-east-1",
 	"apiKey": "..."
 }
 ```
 
-Leave out `workspaceId` unless the credential serves Claude Platform on AWS. Save the document as
+Leave out the workspace unless the credential serves Claude Platform on AWS. Save the document as
 `aws.json`, then encrypt it:
 
 ```bash
