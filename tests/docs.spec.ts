@@ -320,11 +320,14 @@ test('provider routing alternatives name and expose their object fields', async 
 		.locator('../..');
 	await expect(row).toContainText('Provider ID');
 	await expect(row).not.toContainText('unknown');
-	await row.getByRole('button', { name: 'Allowed providers', exact: true }).click();
+	await row.getByRole('button', { name: 'Provider constraints', exact: true }).click();
 	const body = page.locator('[id="request-body.applicationjson.body"]');
 	await expect(body.locator('[aria-current="page"]')).toHaveText('provider');
-	await expect(body.getByRole('button', { name: 'Copy Link: only', exact: true })).toBeVisible();
-	await expect(body.getByRole('button', { name: 'Copy Link: order', exact: true })).toBeVisible();
+	for (const field of ['only', 'order', 'allow_fallbacks', 'require_parameters']) {
+		await expect(
+			body.getByRole('button', { name: `Copy Link: ${field}`, exact: true })
+		).toBeVisible();
+	}
 });
 
 test('API samples are formatted and highlighted with JavaScript disabled', async ({ browser }) => {
