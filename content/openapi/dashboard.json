@@ -27286,7 +27286,7 @@
 						"name": "filter",
 						"in": "query",
 						"required": false,
-						"description": "Payments that match this [filter](/docs/reference/filters). Fields: `state` (`confirming`, `crediting`, `pricing`, `pending`, `credited`, `review`, `disputed`, `refunding`, `partly_refunded`, `refunded`, `failed`, `not_credited` or `too_small`), `currency`, `processor` (`ccpayment`, `manual`, `stripe` or `wallet`), `amount` in the payment's currency, `credit` in USD, which a payment has once it is credited, `received` and `id`. Free text matches the ID, state, currency, method and processor. A `sort:` term takes `received-desc`, `received-asc`, `credit-desc` or `credit-asc`.",
+						"description": "Payments that match this [filter](/docs/reference/filters). Fields: `state` (`needs_confirmation`, `confirming`, `crediting`, `pricing`, `pending`, `credited`, `review`, `disputed`, `refunding`, `partly_refunded`, `refunded`, `failed`, `not_credited` or `too_small`), `currency`, `processor` (`ccpayment`, `manual`, `stripe` or `wallet`), `amount` in the payment's currency, `credit` in USD, which a payment has once it is credited, `received` and `id`. Free text matches the ID, state, currency, method and processor. A `sort:` term takes `received-desc`, `received-asc`, `credit-desc` or `credit-asc`.",
 						"schema": {
 							"default": "",
 							"type": "string",
@@ -27442,6 +27442,7 @@
 																					"cards_declined",
 																					"card_unconfirmed",
 																					"card_unidentified",
+																					"confirmation_expired",
 																					"elevated_risk",
 																					"high_risk",
 																					"operator",
@@ -27458,6 +27459,18 @@
 																			}
 																		]
 																	},
+																	"confirmBy": {
+																		"anyOf": [
+																			{
+																				"type": "string",
+																				"format": "date-time"
+																			},
+																			{
+																				"type": "null"
+																			}
+																		],
+																		"description": "When a payment that `needs_confirmation` ends, unless its payer confirms it with the card's bank before; null for any other."
+																	},
 																	"detail": {
 																		"description": "Why the payment failed, or null.",
 																		"type": [
@@ -27472,6 +27485,7 @@
 																	"automatic",
 																	"wallet",
 																	"canceledReason",
+																	"confirmBy",
 																	"detail"
 																],
 																"additionalProperties": false
@@ -27519,7 +27533,8 @@
 																"type": "string",
 																"enum": [
 																	"refund",
-																	"dispute"
+																	"dispute",
+																	"report"
 																]
 															},
 															{
@@ -27549,6 +27564,7 @@
 													"state": {
 														"type": "string",
 														"enum": [
+															"needs_confirmation",
 															"confirming",
 															"crediting",
 															"pricing",
@@ -27563,7 +27579,7 @@
 															"not_credited",
 															"too_small"
 														],
-														"description": "What the credit is doing: `confirming` until the network or the processor settles the payment or the sender's bank can no longer reverse an ACH transfer, `crediting` until its credit is decided, `pricing` while a coin payment waits for a price that two sources confirm, `pending` while the prepaid limits or a restriction hold the credit, `credited`, `review` while we or the processor review the payment, `disputed` while the card's bank disputes it, `refunding` while a refund is on its way, `partly_refunded` after refunds took back part of the credit, `refunded`, `failed` when nothing was charged or the money of a bank transfer went back before its credit, `not_credited` when a review closed the payment without credit, or the sender's bank reversed a credited transfer or the card's bank won a dispute, and `too_small` when the payment did not cover its fees or was a bank transfer under $0.50, whose money Stripe returns to the sender 75 days after it arrives."
+														"description": "What the credit is doing: `needs_confirmation` while the card's bank asks the payer to confirm the payment, `confirming` until the network or the processor settles the payment or the sender's bank can no longer reverse an ACH transfer, `crediting` until its credit is decided, `pricing` while a coin payment waits for a price that two sources confirm, `pending` while the prepaid limits or a restriction hold the credit, `credited`, `review` while we or the processor review the payment, `disputed` while the card's bank disputes it, `refunding` while a refund is on its way, `partly_refunded` after refunds took back part of the credit, `refunded`, `failed` when nothing was charged or the money of a bank transfer went back before its credit, `not_credited` when a review closed the payment without credit, or the sender's bank reversed a credited transfer or the card's bank won a dispute, and `too_small` when the payment did not cover its fees, which lasts for Bitcoin and Monero until the network fee falls to half of the payment, or was a bank transfer under $0.50, whose money Stripe returns to the sender 75 days after it arrives."
 													},
 													"status": {
 														"type": "string",
@@ -28855,6 +28871,7 @@
 																						"cards_declined",
 																						"card_unconfirmed",
 																						"card_unidentified",
+																						"confirmation_expired",
 																						"elevated_risk",
 																						"high_risk",
 																						"operator",
@@ -28871,6 +28888,18 @@
 																				}
 																			]
 																		},
+																		"confirmBy": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"format": "date-time"
+																				},
+																				{
+																					"type": "null"
+																				}
+																			],
+																			"description": "When a payment that `needs_confirmation` ends, unless its payer confirms it with the card's bank before; null for any other."
+																		},
 																		"detail": {
 																			"description": "Why the payment failed, or null.",
 																			"type": [
@@ -28885,6 +28914,7 @@
 																		"automatic",
 																		"wallet",
 																		"canceledReason",
+																		"confirmBy",
 																		"detail"
 																	],
 																	"additionalProperties": false
@@ -28932,7 +28962,8 @@
 																	"type": "string",
 																	"enum": [
 																		"refund",
-																		"dispute"
+																		"dispute",
+																		"report"
 																	]
 																},
 																{
@@ -28962,6 +28993,7 @@
 														"state": {
 															"type": "string",
 															"enum": [
+																"needs_confirmation",
 																"confirming",
 																"crediting",
 																"pricing",
@@ -28976,7 +29008,7 @@
 																"not_credited",
 																"too_small"
 															],
-															"description": "What the credit is doing: `confirming` until the network or the processor settles the payment or the sender's bank can no longer reverse an ACH transfer, `crediting` until its credit is decided, `pricing` while a coin payment waits for a price that two sources confirm, `pending` while the prepaid limits or a restriction hold the credit, `credited`, `review` while we or the processor review the payment, `disputed` while the card's bank disputes it, `refunding` while a refund is on its way, `partly_refunded` after refunds took back part of the credit, `refunded`, `failed` when nothing was charged or the money of a bank transfer went back before its credit, `not_credited` when a review closed the payment without credit, or the sender's bank reversed a credited transfer or the card's bank won a dispute, and `too_small` when the payment did not cover its fees or was a bank transfer under $0.50, whose money Stripe returns to the sender 75 days after it arrives."
+															"description": "What the credit is doing: `needs_confirmation` while the card's bank asks the payer to confirm the payment, `confirming` until the network or the processor settles the payment or the sender's bank can no longer reverse an ACH transfer, `crediting` until its credit is decided, `pricing` while a coin payment waits for a price that two sources confirm, `pending` while the prepaid limits or a restriction hold the credit, `credited`, `review` while we or the processor review the payment, `disputed` while the card's bank disputes it, `refunding` while a refund is on its way, `partly_refunded` after refunds took back part of the credit, `refunded`, `failed` when nothing was charged or the money of a bank transfer went back before its credit, `not_credited` when a review closed the payment without credit, or the sender's bank reversed a credited transfer or the card's bank won a dispute, and `too_small` when the payment did not cover its fees, which lasts for Bitcoin and Monero until the network fee falls to half of the payment, or was a bank transfer under $0.50, whose money Stripe returns to the sender 75 days after it arrives."
 														},
 														"status": {
 															"type": "string",
@@ -29289,6 +29321,7 @@
 																						"cards_declined",
 																						"card_unconfirmed",
 																						"card_unidentified",
+																						"confirmation_expired",
 																						"elevated_risk",
 																						"high_risk",
 																						"operator",
@@ -29305,6 +29338,18 @@
 																				}
 																			]
 																		},
+																		"confirmBy": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"format": "date-time"
+																				},
+																				{
+																					"type": "null"
+																				}
+																			],
+																			"description": "When a payment that `needs_confirmation` ends, unless its payer confirms it with the card's bank before; null for any other."
+																		},
 																		"detail": {
 																			"description": "Why the payment failed, or null.",
 																			"type": [
@@ -29319,6 +29364,7 @@
 																		"automatic",
 																		"wallet",
 																		"canceledReason",
+																		"confirmBy",
 																		"detail"
 																	],
 																	"additionalProperties": false
@@ -29366,7 +29412,8 @@
 																	"type": "string",
 																	"enum": [
 																		"refund",
-																		"dispute"
+																		"dispute",
+																		"report"
 																	]
 																},
 																{
@@ -29396,6 +29443,7 @@
 														"state": {
 															"type": "string",
 															"enum": [
+																"needs_confirmation",
 																"confirming",
 																"crediting",
 																"pricing",
@@ -29410,7 +29458,7 @@
 																"not_credited",
 																"too_small"
 															],
-															"description": "What the credit is doing: `confirming` until the network or the processor settles the payment or the sender's bank can no longer reverse an ACH transfer, `crediting` until its credit is decided, `pricing` while a coin payment waits for a price that two sources confirm, `pending` while the prepaid limits or a restriction hold the credit, `credited`, `review` while we or the processor review the payment, `disputed` while the card's bank disputes it, `refunding` while a refund is on its way, `partly_refunded` after refunds took back part of the credit, `refunded`, `failed` when nothing was charged or the money of a bank transfer went back before its credit, `not_credited` when a review closed the payment without credit, or the sender's bank reversed a credited transfer or the card's bank won a dispute, and `too_small` when the payment did not cover its fees or was a bank transfer under $0.50, whose money Stripe returns to the sender 75 days after it arrives."
+															"description": "What the credit is doing: `needs_confirmation` while the card's bank asks the payer to confirm the payment, `confirming` until the network or the processor settles the payment or the sender's bank can no longer reverse an ACH transfer, `crediting` until its credit is decided, `pricing` while a coin payment waits for a price that two sources confirm, `pending` while the prepaid limits or a restriction hold the credit, `credited`, `review` while we or the processor review the payment, `disputed` while the card's bank disputes it, `refunding` while a refund is on its way, `partly_refunded` after refunds took back part of the credit, `refunded`, `failed` when nothing was charged or the money of a bank transfer went back before its credit, `not_credited` when a review closed the payment without credit, or the sender's bank reversed a credited transfer or the card's bank won a dispute, and `too_small` when the payment did not cover its fees, which lasts for Bitcoin and Monero until the network fee falls to half of the payment, or was a bank transfer under $0.50, whose money Stripe returns to the sender 75 days after it arrives."
 														},
 														"status": {
 															"type": "string",
@@ -29530,6 +29578,473 @@
 										}
 									},
 									"required": [
+										"payment"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			}
+		},
+		"/api/{orgId}/funding/card/{paymentId}/confirm": {
+			"post": {
+				"operationId": "confirmCardPayment",
+				"tags": [
+					"Balance"
+				],
+				"summary": "Confirm a payment with a saved card",
+				"description": "Returns the address of the page where the card's bank asks the payer to confirm a payment that `needs_confirmation`, for a payer who left that page. Open it in a browser, then check the payment. A payment that its bank has decided meanwhile comes with its record instead, and one whose time ran out has failed.",
+				"security": [
+					{
+						"accessToken": [
+							"write"
+						]
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					},
+					{
+						"name": "paymentId",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"id": {
+											"type": "string",
+											"format": "uuid"
+										},
+										"redirectUrl": {
+											"anyOf": [
+												{
+													"type": "string",
+													"format": "uri"
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
+										"payment": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"amount": {
+															"type": "string",
+															"maxLength": 97,
+															"pattern": "^(?:0|[1-9]\\d{0,59})(?:\\.\\d{1,36})?$"
+														},
+														"confirmations": {
+															"anyOf": [
+																{
+																	"type": "integer",
+																	"minimum": 0,
+																	"maximum": 9007199254740991
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"createdAt": {
+															"type": "string",
+															"format": "date-time"
+														},
+														"creditStatus": {
+															"type": "string",
+															"enum": [
+																"waiting_settlement",
+																"settled_pending_credit",
+																"credited",
+																"not_creditable",
+																"review_required"
+															]
+														},
+														"creditUsd": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"maxLength": 77,
+																	"pattern": "^(0|[1-9]\\d{0,39})(?:\\.\\d{0,35}[1-9])?$",
+																	"description": "Exact USD amount as a decimal string."
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"currency": {
+															"type": "string",
+															"minLength": 2,
+															"maxLength": 16,
+															"pattern": "^[A-Z0-9]+$"
+														},
+														"id": {
+															"type": "string",
+															"minLength": 1
+														},
+														"method": {
+															"type": "string",
+															"minLength": 1,
+															"maxLength": 64
+														},
+														"provider": {
+															"type": "string",
+															"enum": [
+																"ccpayment",
+																"manual",
+																"stripe",
+																"wallet"
+															]
+														},
+														"payerIsViewer": {
+															"type": "boolean"
+														},
+														"providerHold": {
+															"type": "boolean"
+														},
+														"card": {
+															"anyOf": [
+																{
+																	"type": "object",
+																	"properties": {
+																		"brand": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"minLength": 1,
+																					"maxLength": 32
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"last4": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"pattern": "^\\d{4}$"
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"automatic": {
+																			"type": "boolean"
+																		},
+																		"wallet": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"enum": [
+																						"apple_pay",
+																						"google_pay"
+																					]
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"canceledReason": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"enum": [
+																						"authentication_failed",
+																						"authorization_expired",
+																						"bank_unavailable",
+																						"canceled_at_stripe",
+																						"card_blocked",
+																						"card_declined",
+																						"card_expired",
+																						"card_limit",
+																						"cards_declined",
+																						"card_unconfirmed",
+																						"card_unidentified",
+																						"confirmation_expired",
+																						"elevated_risk",
+																						"high_risk",
+																						"operator",
+																						"organization_deleted",
+																						"organization_restricted",
+																						"prepaid_limit",
+																						"reload_changed",
+																						"risk_unknown",
+																						"tax_changed"
+																					]
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"confirmBy": {
+																			"anyOf": [
+																				{
+																					"type": "string",
+																					"format": "date-time"
+																				},
+																				{
+																					"type": "null"
+																				}
+																			],
+																			"description": "When a payment that `needs_confirmation` ends, unless its payer confirms it with the card's bank before; null for any other."
+																		},
+																		"detail": {
+																			"description": "Why the payment failed, or null.",
+																			"type": [
+																				"string",
+																				"null"
+																			]
+																		}
+																	},
+																	"required": [
+																		"brand",
+																		"last4",
+																		"automatic",
+																		"wallet",
+																		"canceledReason",
+																		"confirmBy",
+																		"detail"
+																	],
+																	"additionalProperties": false
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"bank": {
+															"anyOf": [
+																{
+																	"type": "object",
+																	"properties": {
+																		"network": {
+																			"type": "string",
+																			"enum": [
+																				"ach",
+																				"wire"
+																			]
+																		},
+																		"creditAt": {
+																			"type": "string",
+																			"format": "date-time"
+																		},
+																		"reversed": {
+																			"type": "boolean"
+																		}
+																	},
+																	"required": [
+																		"network",
+																		"creditAt",
+																		"reversed"
+																	],
+																	"additionalProperties": false
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"reversal": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"enum": [
+																		"refund",
+																		"dispute",
+																		"report"
+																	]
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"receipt": {
+															"type": "boolean"
+														},
+														"receivedAt": {
+															"description": "When the payment reached us. For a coin payment, this is when it got its first confirmation, and until then when we first saw it.",
+															"type": "string",
+															"format": "date-time"
+														},
+														"settledAt": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"format": "date-time"
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"state": {
+															"type": "string",
+															"enum": [
+																"needs_confirmation",
+																"confirming",
+																"crediting",
+																"pricing",
+																"pending",
+																"credited",
+																"review",
+																"disputed",
+																"refunding",
+																"partly_refunded",
+																"refunded",
+																"failed",
+																"not_credited",
+																"too_small"
+															],
+															"description": "What the credit is doing: `needs_confirmation` while the card's bank asks the payer to confirm the payment, `confirming` until the network or the processor settles the payment or the sender's bank can no longer reverse an ACH transfer, `crediting` until its credit is decided, `pricing` while a coin payment waits for a price that two sources confirm, `pending` while the prepaid limits or a restriction hold the credit, `credited`, `review` while we or the processor review the payment, `disputed` while the card's bank disputes it, `refunding` while a refund is on its way, `partly_refunded` after refunds took back part of the credit, `refunded`, `failed` when nothing was charged or the money of a bank transfer went back before its credit, `not_credited` when a review closed the payment without credit, or the sender's bank reversed a credited transfer or the card's bank won a dispute, and `too_small` when the payment did not cover its fees, which lasts for Bitcoin and Monero until the network fee falls to half of the payment, or was a bank transfer under $0.50, whose money Stripe returns to the sender 75 days after it arrives."
+														},
+														"status": {
+															"type": "string",
+															"enum": [
+																"pending",
+																"settled",
+																"failed"
+															]
+														},
+														"pendingUsd": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"maxLength": 77,
+																	"pattern": "^(0|[1-9]\\d{0,39})(?:\\.\\d{0,35}[1-9])?$",
+																	"description": "Exact USD amount as a decimal string."
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"suspendedUsd": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"maxLength": 77,
+																	"pattern": "^(0|[1-9]\\d{0,39})(?:\\.\\d{0,35}[1-9])?$",
+																	"description": "Exact USD amount as a decimal string."
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"refundedUsd": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"maxLength": 77,
+																	"pattern": "^(0|[1-9]\\d{0,39})(?:\\.\\d{0,35}[1-9])?$",
+																	"description": "Exact USD amount as a decimal string."
+																},
+																{
+																	"type": "null"
+																}
+															],
+															"description": "The money that refunds of the payment's credit returned to the payer: that credit and the sales tax that it paid. Null when none did."
+														},
+														"refundedCreditUsd": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"maxLength": 77,
+																	"pattern": "^(0|[1-9]\\d{0,39})(?:\\.\\d{0,35}[1-9])?$",
+																	"description": "Exact USD amount as a decimal string."
+																},
+																{
+																	"type": "null"
+																}
+															],
+															"description": "The part of `creditUsd` that those refunds took from the balance. Null when none did."
+														},
+														"refundingUsd": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"maxLength": 77,
+																	"pattern": "^(0|[1-9]\\d{0,39})(?:\\.\\d{0,35}[1-9])?$",
+																	"description": "Exact USD amount as a decimal string."
+																},
+																{
+																	"type": "null"
+																}
+															]
+														},
+														"taxUsd": {
+															"type": "string",
+															"maxLength": 77,
+															"pattern": "^(0|[1-9]\\d{0,39})(?:\\.\\d{0,35}[1-9])?$",
+															"description": "Exact USD amount as a decimal string."
+														}
+													},
+													"required": [
+														"amount",
+														"confirmations",
+														"createdAt",
+														"creditStatus",
+														"creditUsd",
+														"currency",
+														"id",
+														"method",
+														"provider",
+														"payerIsViewer",
+														"providerHold",
+														"card",
+														"bank",
+														"reversal",
+														"receipt",
+														"receivedAt",
+														"settledAt",
+														"state",
+														"status",
+														"pendingUsd",
+														"suspendedUsd",
+														"refundedUsd",
+														"refundedCreditUsd",
+														"refundingUsd",
+														"taxUsd"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											]
+										}
+									},
+									"required": [
+										"id",
+										"redirectUrl",
 										"payment"
 									],
 									"additionalProperties": false
@@ -32089,7 +32604,7 @@
 						"name": "filter",
 						"in": "query",
 						"required": false,
-						"description": "Transactions that match this [filter](/docs/reference/filters). Fields: `type` (`payment`, `adjustment` or `tax`), and for a payment its `state` (`confirming`, `crediting`, `pricing`, `pending`, `credited`, `review`, `disputed`, `refunding`, `partly_refunded`, `refunded`, `failed`, `not_credited` or `too_small`), `currency`, `processor` (`ccpayment`, `manual`, `stripe` or `wallet`) and `amount` in its currency, `credit` in USD, which a payment has once it is credited, less what refunds took back, and which is negative for a change that took credit, `date`, `payment-id` and `id`. Free text matches the ID, type, payment ID, and a payment's state, currency, method and processor. A `sort:` term takes `date-desc`, `date-asc`, `credit-desc` or `credit-asc`.",
+						"description": "Transactions that match this [filter](/docs/reference/filters). Fields: `type` (`payment`, `adjustment` or `tax`), and for a payment its `state` (`needs_confirmation`, `confirming`, `crediting`, `pricing`, `pending`, `credited`, `review`, `disputed`, `refunding`, `partly_refunded`, `refunded`, `failed`, `not_credited` or `too_small`), `currency`, `processor` (`ccpayment`, `manual`, `stripe` or `wallet`) and `amount` in its currency, `credit` in USD, which a payment has once it is credited, less what refunds took back, and which is negative for a change that took credit, `date`, `payment-id` and `id`. Free text matches the ID, type, payment ID, and a payment's state, currency, method and processor. A `sort:` term takes `date-desc`, `date-asc`, `credit-desc` or `credit-asc`.",
 						"schema": {
 							"default": "",
 							"type": "string",
@@ -32254,6 +32769,7 @@
 																									"cards_declined",
 																									"card_unconfirmed",
 																									"card_unidentified",
+																									"confirmation_expired",
 																									"elevated_risk",
 																									"high_risk",
 																									"operator",
@@ -32270,6 +32786,18 @@
 																							}
 																						]
 																					},
+																					"confirmBy": {
+																						"anyOf": [
+																							{
+																								"type": "string",
+																								"format": "date-time"
+																							},
+																							{
+																								"type": "null"
+																							}
+																						],
+																						"description": "When a payment that `needs_confirmation` ends, unless its payer confirms it with the card's bank before; null for any other."
+																					},
 																					"detail": {
 																						"description": "Why the payment failed, or null.",
 																						"type": [
@@ -32284,6 +32812,7 @@
 																					"automatic",
 																					"wallet",
 																					"canceledReason",
+																					"confirmBy",
 																					"detail"
 																				],
 																				"additionalProperties": false
@@ -32331,7 +32860,8 @@
 																				"type": "string",
 																				"enum": [
 																					"refund",
-																					"dispute"
+																					"dispute",
+																					"report"
 																				]
 																			},
 																			{
@@ -32361,6 +32891,7 @@
 																	"state": {
 																		"type": "string",
 																		"enum": [
+																			"needs_confirmation",
 																			"confirming",
 																			"crediting",
 																			"pricing",
@@ -32375,7 +32906,7 @@
 																			"not_credited",
 																			"too_small"
 																		],
-																		"description": "What the credit is doing: `confirming` until the network or the processor settles the payment or the sender's bank can no longer reverse an ACH transfer, `crediting` until its credit is decided, `pricing` while a coin payment waits for a price that two sources confirm, `pending` while the prepaid limits or a restriction hold the credit, `credited`, `review` while we or the processor review the payment, `disputed` while the card's bank disputes it, `refunding` while a refund is on its way, `partly_refunded` after refunds took back part of the credit, `refunded`, `failed` when nothing was charged or the money of a bank transfer went back before its credit, `not_credited` when a review closed the payment without credit, or the sender's bank reversed a credited transfer or the card's bank won a dispute, and `too_small` when the payment did not cover its fees or was a bank transfer under $0.50, whose money Stripe returns to the sender 75 days after it arrives."
+																		"description": "What the credit is doing: `needs_confirmation` while the card's bank asks the payer to confirm the payment, `confirming` until the network or the processor settles the payment or the sender's bank can no longer reverse an ACH transfer, `crediting` until its credit is decided, `pricing` while a coin payment waits for a price that two sources confirm, `pending` while the prepaid limits or a restriction hold the credit, `credited`, `review` while we or the processor review the payment, `disputed` while the card's bank disputes it, `refunding` while a refund is on its way, `partly_refunded` after refunds took back part of the credit, `refunded`, `failed` when nothing was charged or the money of a bank transfer went back before its credit, `not_credited` when a review closed the payment without credit, or the sender's bank reversed a credited transfer or the card's bank won a dispute, and `too_small` when the payment did not cover its fees, which lasts for Bitcoin and Monero until the network fee falls to half of the payment, or was a bank transfer under $0.50, whose money Stripe returns to the sender 75 days after it arrives."
 																	},
 																	"status": {
 																		"type": "string",
@@ -32607,7 +33138,7 @@
 						"name": "filter",
 						"in": "query",
 						"required": false,
-						"description": "Transactions that match this [filter](/docs/reference/filters). Fields: `type` (`payment`, `adjustment` or `tax`), and for a payment its `state` (`confirming`, `crediting`, `pricing`, `pending`, `credited`, `review`, `disputed`, `refunding`, `partly_refunded`, `refunded`, `failed`, `not_credited` or `too_small`), `currency`, `processor` (`ccpayment`, `manual`, `stripe` or `wallet`) and `amount` in its currency, `credit` in USD, which a payment has once it is credited, less what refunds took back, and which is negative for a change that took credit, `date`, `payment-id` and `id`. Free text matches the ID, type, payment ID, and a payment's state, currency, method and processor. A `sort:` term takes `date-desc`, `date-asc`, `credit-desc` or `credit-asc`.",
+						"description": "Transactions that match this [filter](/docs/reference/filters). Fields: `type` (`payment`, `adjustment` or `tax`), and for a payment its `state` (`needs_confirmation`, `confirming`, `crediting`, `pricing`, `pending`, `credited`, `review`, `disputed`, `refunding`, `partly_refunded`, `refunded`, `failed`, `not_credited` or `too_small`), `currency`, `processor` (`ccpayment`, `manual`, `stripe` or `wallet`) and `amount` in its currency, `credit` in USD, which a payment has once it is credited, less what refunds took back, and which is negative for a change that took credit, `date`, `payment-id` and `id`. Free text matches the ID, type, payment ID, and a payment's state, currency, method and processor. A `sort:` term takes `date-desc`, `date-asc`, `credit-desc` or `credit-asc`.",
 						"schema": {
 							"default": "",
 							"type": "string",

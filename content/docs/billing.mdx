@@ -47,6 +47,8 @@ cards and bank transfers through [Stripe](https://stripe.com).
 - Ethereum, Base and our other EVM networks share one deposit address.
 - We credit a coin payment at the first price after its first confirmation that two of our price
   sources agree on within 3%.
+- A coin payment must be larger than the network fee to receive it. We credit a smaller Bitcoin or
+  Monero payment once that fee falls to half of the payment.
 - The bank account takes ACH transfers and domestic wires in US dollars. A transfer needs no
   reference.
 - If your bank reverses an ACH transfer after its credit, we remove that credit, which can leave
@@ -96,23 +98,28 @@ In a shell, [`stogas topup`](/docs/cli#add-credit) and
 An organization can save up to 5 cards. They belong to the organization, so every member who can
 manage billing can pay with them. Removing a card also deletes it at Stripe.
 
+A saved card's bank can ask you to confirm a payment on its own page. Until you do, your
+transactions list the payment as Needs confirmation, with a button that opens that page. A payment
+that nobody confirms within 31 minutes fails and charges nothing.
+
 ### Card disputes
 
-When a cardholder disputes a payment with their bank:
+When a cardholder disputes a payment, or the card's bank asks about it or reports it as fraud:
 
-- The credit that the disputed money bought leaves the balance until the bank decides, which can
-  leave the balance below zero. The credit returns if the bank decides for us, and is gone if it
-  decides for the cardholder.
-- The card can't pay again in any organization, like a card that its bank reports as used in fraud,
-  and [automatic reload](#automatic-reload) pauses.
+- The credit that this money bought leaves the balance, which can leave the balance below zero.
+- The card can't pay again in any organization.
+- Every organization that the card paid or that saved it is restricted, and its
+  [automatic reload](#automatic-reload) pauses. A restriction denies API requests and keeps payments
+  pending. An organization that the card paid at least 120 days ago stays open, unless another of
+  its payments was disputed or reported in the last 120 days.
 
-Two cases also restrict organizations. A restriction denies API requests and keeps payments pending
-until we lift it.
+| Outcome                             | Credit  | Restrictions               |
+| ----------------------------------- | ------- | -------------------------- |
+| The bank decides for us             | Returns | End by themselves          |
+| The bank decides for the cardholder | Is gone | End once we agree with you |
 
-| Case                                                                         | Restricted organizations                                                                         |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| The cardholder or the bank says that the cardholder did not make the payment | Every one that the card paid, except one that it also paid at least 120 days ago without a claim |
-| A second payment of the organization is disputed within 120 days             | The organization                                                                                 |
+A bank can take 3 months to decide. If you made the payment, tell the card's bank, and send its
+answer to [billing@stogas.ai](mailto:billing@stogas.ai). Write to us there too to use the card again.
 
 ### Automatic reload
 
@@ -177,8 +184,9 @@ A saved billing email gets:
 
 - Each receipt and each invoice above $0.00 with its PDF, and a reminder 3 days before an unpaid
   invoice is due, on payment terms of 7 days or more.
-- A notice when an invoice becomes overdue, a card payment is disputed, or
-  [automatic reload](#automatic-reload) changes or pauses.
+- A notice when an invoice becomes overdue, a card payment is
+  [disputed or reported as fraud](#card-disputes), or [automatic reload](#automatic-reload) changes
+  or pauses.
 - A notice 30 days before the organization's platform fee or the price of its automatic reload
   rises.
 
