@@ -53,17 +53,44 @@ whichever key exchange such a proxy offers us.
 
 ## Compare the modes
 
-| Property                     | Attested TLS                                                | E2EE over HTTPS                                                                    |
-| ---------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Runtimes                     | Native SDKs and the CLI                                     | Browsers, Fetch runtimes and native SDKs                                           |
-| Where encryption ends        | TLS ends at the verified gateway                            | E2EE ends at the verified gateway, inside ordinary HTTPS                           |
-| What a network observer sees | Addresses, timing and [rounded sizes](/docs/padding)        | The same. An HTTPS terminator also sees session IDs and request numbers            |
-| Credentials and content      | Encrypted by TLS                                            | Encrypted inside the HTTPS body, including the API key and inner HTTP headers      |
-| New key material             | Key updates derive from current secrets                     | Fresh secrets with the first request after a reply, and with the first reply to it |
-| Setup cost                   | Fresh attestation per connection, then ordinary TLS records | Fresh attestation per session, plus record framing and encryption inside HTTPS     |
+| Property                     | Attested TLS                                                                | E2EE over HTTPS                                                                    |
+| ---------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Runtimes                     | Native SDKs and the CLI                                                     | Browsers, Fetch runtimes and native SDKs                                           |
+| Where encryption ends        | TLS ends at the verified gateway                                            | E2EE ends at the verified gateway, inside ordinary HTTPS                           |
+| What a network observer sees | Addresses, timing and [rounded sizes](/docs/padding)                        | The same. An HTTPS terminator also sees session IDs and request numbers            |
+| Credentials and content      | Encrypted by TLS                                                            | Encrypted inside the HTTPS body, including the API key and inner HTTP headers      |
+| Key exchange                 | ML-KEM-1024 and P-384, or [ML-KEM-1024 alone](#key-exchanges)               | ML-KEM-1024, X448 and sntrup1277, or [one of two smaller ones](#key-exchanges)     |
+| Encryption                   | AES-256-GCM, with keys from HKDF-SHA-384                                    | AES-256-GCM, with keys from HKDF-SHA-512                                           |
+| Gateway's signatures         | ML-DSA-87 and ECDSA P-384 on the evidence, and ML-DSA-87 on the certificate | ML-DSA-87 and ECDSA P-384 on the evidence                                          |
+| New key material             | Key updates derive from current secrets                                     | Fresh secrets with the first request after a reply, and with the first reply to it |
+| Setup cost                   | Fresh attestation per connection, then ordinary TLS records                 | Fresh attestation per session, plus record framing and encryption inside HTTPS     |
 
 After a key leaks, TLS recovers only on a new verified connection. E2EE recovers once the attacker
 loses access, as later exchanges add fresh secrets, provided those exchanges arrive unaltered.
+
+## Networks that inspect TLS
+
+Some companies inspect TLS. A proxy on their network ends every TLS connection, reads the traffic
+and opens its own connection to the server. Its certificates come from an authority that the company
+installs on its devices.
+
+- Attested TLS fails on such a network with the code `tls_failed`, because the connection would end
+  at the proxy.
+- E2EE works. The proxy sees what any HTTPS terminator sees, and cannot read your API key, prompts or
+  replies.
+
+For E2EE, your runtime must trust the company's authority, as the browsers on the company's devices
+already do:
+
+| Runtime                 | Authorities that it trusts besides its own list                                                     |
+| ----------------------- | --------------------------------------------------------------------------------------------------- |
+| Native SDKs and the CLI | Your device's. On Linux, the file that `SSL_CERT_FILE` names replaces them. On Android, none.       |
+| Node.js and Bun         | Your device's with `NODE_USE_SYSTEM_CA=1`, and those in the file that `NODE_EXTRA_CA_CERTS` names   |
+| Deno                    | Your device's with `DENO_TLS_CA_STORE=system,mozilla`, and those in the file that `DENO_CERT` names |
+
+CLI commands that use the dashboard, such as `stogas login`, and the exchange of a
+[workload's token](/docs/workload-identity) use ordinary HTTPS, so such a proxy can read the tokens
+that they send.
 
 ## Key exchanges
 

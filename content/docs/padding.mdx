@@ -12,6 +12,9 @@ timing of the encrypted events can show which words the model wrote.
   and on the way to the provider.
 - **Pacing** hides when each token of a stream arrived. It delays tokens, so a policy turns it on.
 
+Other customers' traffic does not hide yours. An observer of your network sees only your own
+connections to the gateway.
+
 ## Padding
 
 | What is sent                                                  | Rounded up to a multiple of |
@@ -36,7 +39,9 @@ Padding consists of:
 OpenAI clients, SSE parsers and JSON parsers skip the padding. If you
 [parse SSE directly](/docs/streaming#parse-sse-directly), ignore lines that start with `:`.
 
-Padding changes no event and no JSON value, and it adds no tokens and no charge.
+Padding changes no event and no JSON value, and it adds no tokens and no charge. A stream takes about
+1.7 times the bytes, which delays a token by less than 2 ms at 1 Mbit/s and by less at higher speeds.
+
 [Receipts](/docs/receipts), exports and the sizes in a [request record](/docs/request-records) are
 those of the content without padding.
 
@@ -79,6 +84,32 @@ waited after `ttft_ms`:
   is `plugins.pacing`.
 - One reply answers the whole request. Credential policies, and rules whose condition reads what
   [differs by deployment](/docs/policies/rules#conditional-rules), cannot set pacing.
+
+## What the research shows
+
+Two papers measured how much the encrypted streams of AI services give away. Both trained a
+classifier on recorded streams and then tested it on others.
+
+| Attack                                                    | Goal                                                    | A guess | Sizes and timing | Sizes alone | Timing alone |
+| --------------------------------------------------------- | ------------------------------------------------------- | ------- | ---------------- | ----------- | ------------ |
+| [Whisper Leak](https://arxiv.org/html/2511.03675v1), 2025 | Recognize one topic among other conversations           | 50%     | 97%              | 97%         | 72%          |
+| [NetEcho](https://arxiv.org/html/2510.25472v1), 2025      | Name the topic of a medical or legal question out of 10 | 10%     | 73 to 98%        |             | 10 to 78%    |
+
+The figures for Whisper Leak are its average precision over 28 models, and those for NetEcho the
+share of topics that it named, over six services. NetEcho also rebuilt most of the text of 95% of the
+conversations.
+
+They are the reasons for our choices:
+
+- **Every size is padded, without a setting.** The sizes give away the most, and hiding them delays
+  nothing. In NetEcho's test, padding left only what the timing gives away.
+- **Padding rounds up to fixed steps.** Random amounts lowered Whisper Leak only from 97.5% to 92.9%,
+  because the sum of many events still shows how long they are. Apple's
+  [Private Cloud Compute](https://security.apple.com/documentation/private-cloud-compute/attacks)
+  rounds the size of each token up to fixed steps as well.
+- **Pacing sends at a constant rate.** Sending five tokens at a time protected most models, but for one
+  of them it lowered Whisper Leak only from 98.2% to 94.8%. At a constant rate every write has the same
+  size and comes at the same distance, so the writes of all replies look alike.
 
 ## What an observer still sees
 

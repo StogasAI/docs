@@ -44,8 +44,9 @@ with nothing behind it. An organization can
 
 Ordinary HTTPS uses the strongest key exchange that the client offers. A client without a
 post-quantum algorithm gets P-384, and one that offers only X25519 or P-256 gets that curve, because
-a refused connection would not tell anyone why. Every request record names its key exchange, and a
-policy can refuse any of them.
+a refused connection would not tell anyone why. The same rule chooses the certificate: its key is on
+P-384, or on P-256 for a TLS 1.2 client that does not offer P-384, such as Envoy with its default
+settings. Every request record names its key exchange, and a policy can refuse any of them.
 
 ## The largest parameters
 
@@ -79,31 +80,29 @@ leak of that key would open every request that any customer sent to it.
 
 ## Signatures
 
-We sign with several algorithms side by side. Each one signs the same bytes with a key of its own,
-and the SDK accepts them only when every signature is valid. A forger therefore has to break all of
-these algorithms:
+We sign with two or three algorithms side by side. Each one signs the same bytes with a key of its
+own, and the SDK accepts them only when every signature is valid. A forger therefore has to break all
+of these algorithms:
 
 | Algorithm                    | What its security rests on                                         | Signs                          |
 | ---------------------------- | ------------------------------------------------------------------ | ------------------------------ |
 | ML-DSA-87                    | Lattices, against which quantum computers have no practical attack | Everything                     |
 | ECDSA P-384                  | An elliptic curve that the NSA chose                               | Everything                     |
-| Ed448                        | An elliptic curve that no agency chose, with every value explained | Everything                     |
 | SLH-DSA-SHA2-256s or HSS/LMS | Only the hash function SHA-2                                       | What you can check years later |
 
-- **A quantum computer** breaks both curves. ML-DSA-87 and the hash-based signature hold.
-- **New mathematics against lattices** breaks ML-DSA-87. The other three hold.
-- **A hidden flaw in NIST's curve** breaks ECDSA P-384. The other three hold.
+- **A quantum computer** breaks the curve. ML-DSA-87 and the hash-based signature hold.
+- **New mathematics against lattices** breaks ML-DSA-87. The other two hold.
+- **A hidden flaw in NIST's curve** breaks ECDSA P-384. The other two hold.
 - **All of these together** leave the hash-based signature, which needs only its hash function.
-- **A broken hash function** does not reach all four, because ML-DSA-87 and Ed448 use SHA-3 inside
-  and the other two SHA-2.
+- **A broken SHA-2** leaves ML-DSA-87, which uses SHA-3 inside.
 
 One rule decides how many signatures something has:
 
-- **What you can check years later has all four** from the moment that it exists: key manifests,
+- **What you can check years later has all three** from the moment that it exists: key manifests,
   evidence, boot records, releases of the SDK, receipts and
   [request records](/docs/receipts#prove-a-request-record).
-- **What is checked only once has the first three:** a gateway's statement about a new session. To
-  forge it, an attacker would have to break all three before the session starts.
+- **What is checked only once has the first two:** a gateway's statement about a new session. To
+  forge it, an attacker would have to break both before the session starts.
 
 There are two hash-based algorithms because we have two kinds of keys:
 
@@ -163,5 +162,6 @@ two decades of public analysis.
 | HQC                                               | Its standard is not final, and attacks have broken implementations of it. We will look again when audited code exists.                                                                                                               |
 | One signature that joins two algorithms           | It counts only under rules that name that pair, and its standard forbids checking one of the two alone.                                                                                                                              |
 | SLH-DSA on receipts and request records           | It would add 30 KB and about half a second to each one. HSS/LMS protects them against the same attacks.                                                                                                                              |
-| A hash-based signature on each new session        | A new attested TLS connection would take one more round trip, and an attacker already has to break three other algorithms before the session starts.                                                                                 |
+| A hash-based signature on each new session        | A new attested TLS connection would take one more round trip, and an attacker already has to break two other algorithms before the session starts.                                                                                   |
+| Ed448 beside P-384 in signatures                  | The same quantum computer breaks both, and if NIST's curve has a flaw, the hash-based signature still holds. No security rule that we compared asks for it.                                                                          |
 | A new key exchange for every request              | Requests that run side by side share one, and the next request after a reply starts another.                                                                                                                                         |
