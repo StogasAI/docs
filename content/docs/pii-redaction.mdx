@@ -7,8 +7,9 @@ icon: EyeOff
 Redaction replaces personal data, credentials, hidden characters and terms that you choose with
 placeholders such as `<EMAIL_ADDRESS>`, before the gateway sends a request to the provider. It runs
 inside the confidential gateway, so the original text never leaves it. Redaction is off until a
-policy turns it on. A policy can also [put the values back in the response, refuse a match, count
-matches without changing them, or redact the response](#parts-and-actions).
+policy turns it on. A policy can also [leave some values as they are](#exceptions), and [put the
+values back in the response, refuse a match, count matches without changing them, or redact the
+response](#parts-and-actions).
 
 ## Turn on redaction
 
@@ -249,7 +250,8 @@ to every string in `values`:
 
 <PolicyFields section="literalRule" />
 
-- Terms are plain text: `.` and `*` have no special meaning. Every match becomes `<CUSTOM_PII>`.
+- Terms are plain text: `.` and `*` have no special meaning. Every match becomes `<CUSTOM_PII>`, or
+  the [placeholder that you name](#name-the-placeholder).
 - With `wholeWord` on, the characters next to a match cannot be letters, numbers, combining marks or
   underscores.
 - `ignoreCase` matches the letters of every script in any case, such as `ß` and `SS`, or the dotted
@@ -263,7 +265,8 @@ to every string in `values`:
   that only look alike, such as Latin `a` and Cyrillic `а`, stay different, and so do abbreviations.
 
 Each term can be up to 256 bytes as written and once normalized, and needs a visible character. One
-policy, counting its rules, can have up to 1,000 terms and 65,536 bytes of term text.
+policy, counting its rules and [exceptions](#exceptions), can have up to 1,000 terms and 65,536 bytes
+of term text.
 
 ## Custom pattern
 
@@ -287,19 +290,65 @@ format:
 
 - Patterns use [Go RE2 syntax](https://pkg.go.dev/regexp/syntax). Lookarounds, backreferences and
   `\C` are not supported.
-- Every match becomes `<CUSTOM_PII>`.
+- Every match becomes `<CUSTOM_PII>`, or the [placeholder that you name](#name-the-placeholder).
 - A pattern must match at least one character. Patterns that can match empty text, such as `.*`,
   and patterns that match a placeholder are rejected.
 - `\b` uses ASCII word characters, and `(?i)` uses Unicode case folding.
 - Start with fixed text and bound each repetition, such as `EMP-[0-9]{1,12}`, to keep scans fast.
 
-| Limit                                       | Maximum            |
-| ------------------------------------------- | ------------------ |
-| Patterns in a policy or in one of its rules | 1                  |
-| Patterns in one policy, counting its rules  | 16                 |
-| Size of one pattern                         | 512 bytes          |
-| Compiled size of one policy's patterns      | 4,096 instructions |
-| Count in one repetition, such as `{1000}`   | 1,000              |
+| Limit                                                     | Maximum            |
+| --------------------------------------------------------- | ------------------ |
+| Patterns in a redaction                                   | 1                  |
+| Patterns in the [exceptions](#exceptions) of a redaction  | 1                  |
+| Patterns in one policy, counting its rules and exceptions | 16                 |
+| Size of one pattern                                       | 512 bytes          |
+| Compiled size of one policy's patterns                    | 4,096 instructions |
+| Count in one repetition, such as `{1000}`                 | 1,000              |
+
+## Name the placeholder
+
+`placeholder` tells the model what kind of value a term or pattern replaced:
+
+```jsonc title="policy.json"
+{
+	"plugins": {
+		"redaction": { "customPattern": "\\bEMP-[0-9]{6}\\b", "placeholder": "EMPLOYEE_ID" }
+	}
+}
+```
+
+The provider then receives `<EMPLOYEE_ID>` instead of `<CUSTOM_PII>`.
+
+- A name has up to 32 capital letters, with `_` between words.
+- Presets keep their own placeholders.
+- To give two kinds of values their own names, put the second redaction in a
+  [rule](/docs/policies/rules).
+
+## Exceptions
+
+`exceptions` names values that a redaction leaves as they are, such as the contact details on your
+own website:
+
+```jsonc title="policy.json"
+{
+	"plugins": {
+		"redaction": {
+			"presets": ["email_address"],
+			"exceptions": {
+				"literals": [{ "values": ["support@contoso.com"], "ignoreCase": true }],
+				// Every address at the domain of your help desk.
+				"customPattern": "[^\\s@]+@help\\.contoso\\.com"
+			}
+		}
+	}
+}
+```
+
+- `literals` takes [terms](#terms-and-phrases), and `customPattern` a [regular
+  expression](#custom-pattern). Either must match the whole value that the redaction found, so
+  `support@contoso.com` does not cover `it-support@contoso.com`.
+- An exception holds only for the redaction that contains it. When redactions of several scopes or
+  rules find the same value, it stays only if each of them leaves it.
 
 ## Parts and actions
 
@@ -357,7 +406,7 @@ differently:
   `refuse`, then `replace`, then `restore`, then `record`.
 - A message or an input item with a role or type that the gateway does not know counts as every
   request part.
-- `parts` and `action` need a preset, a term or a pattern in the same redaction.
+- `parts`, `action` and `exceptions` need a preset, a term or a pattern in the same redaction.
 - To give the provider the original text and redact only the records that you export, set
   [`redaction` on the export destination](/docs/export#redact-the-records-of-one-destination).
 
@@ -521,7 +570,8 @@ identifier, so the gateway leaves out a value that a redaction replaces or resto
 
 Redaction from every scope that applies to a request adds together. For example, organization email
 detection, a folder's banking detection and a key's custom pattern all run on the same request. A
-child scope cannot turn off a preset, term or pattern that another scope requires.
+child scope cannot turn off a preset, term or pattern that another scope requires, or add an
+exception to it.
 
 The patterns, terms and matches of every scope share one [work budget](#work-budget) in a request.
 To keep terms and patterns private, [encrypt
