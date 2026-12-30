@@ -4,7 +4,8 @@ description: Read output as it arrives, show progress, handle stream errors and 
 icon: WavesHorizontal
 ---
 
-Set `stream: true` on Chat Completions or Responses to receive output as Server-Sent Events (SSE).
+Set `stream: true` on Chat Completions, Responses or Messages to receive output as Server-Sent
+Events (SSE).
 Streaming works over ordinary HTTPS and both [verified connection modes](/docs/connection-modes).
 
 ## Read a stream
@@ -54,10 +55,11 @@ network reads, and one read can contain several events. Lines that start with `:
 not JSON, such as [keepalives](#keepalives) and [padding](/docs/padding). Join an event's `data:`
 lines before you parse them.
 
-| Endpoint         | Completion                                                                               |
-| ---------------- | ---------------------------------------------------------------------------------------- |
-| Chat Completions | `data: [DONE]` ends the stream. Read any final usage before it.                          |
-| Responses        | Handle named events, including `response.completed`, `response.incomplete` and failures. |
+| Endpoint         | Last event                                    | Last event of a stream that failed       |
+| ---------------- | --------------------------------------------- | ---------------------------------------- |
+| Chat Completions | `data: [DONE]`                                | `data: {"error": {…}}`, and no `[DONE]`  |
+| Responses        | `response.completed` or `response.incomplete` | `error`, which `response.failed` follows |
+| Messages         | `message_stop`                                | `error`                                  |
 
 End of file or a final text chunk alone does not mean success. With an [SDK](/docs/sdk-overview),
 the transport checks encrypted completion and any requested [receipt](/docs/receipts) before it
@@ -119,10 +121,13 @@ do not reset your client's timeouts, so set those for the longest wait you expec
 The first keepalive or output sends the response headers, including HTTP 200, and the status cannot
 change after that:
 
-| When the failure happens            | What your client receives                    |
-| ----------------------------------- | -------------------------------------------- |
-| Before the response headers         | The normal HTTP error status and JSON error. |
-| After a keepalive or output started | HTTP 200, then an error event in the stream. |
+| When the failure happens            | What your client receives                                                     |
+| ----------------------------------- | ----------------------------------------------------------------------------- |
+| Before the response headers         | The normal HTTP error status and JSON error.                                  |
+| After a keepalive or output started | HTTP 200, then the [last event of a stream that failed](#parse-sse-directly). |
+
+The `error` in that event has the fields of a [JSON error](/docs/reference/errors), such as `code`
+and `message`.
 
 Catch errors around both stream creation and iteration, as in the example above. Status-based
 retries and typed HTTP exceptions in OpenAI clients do not apply to errors inside a stream, and
