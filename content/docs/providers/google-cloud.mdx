@@ -104,7 +104,7 @@ Then delete `key.json` and `google.json`, and add what the CLI printed in [BYOK]
 
 ## Labels
 
-Send `labels` with a request to group its cost in your
+Gemini and Claude deployments on Agent Platform take `labels`, which group a request's cost in your
 [billing reports](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/multimodal/add-labels-to-api-calls):
 
 ```json title="Chat Completions request"
@@ -115,15 +115,12 @@ Send `labels` with a request to group its cost in your
 }
 ```
 
-Gemini and Claude deployments on Agent Platform receive them, and other deployments go without
-them.
-
 ## Models that your project has not turned on
 
 Google refuses each model that your project has not turned on in
-[Model Garden](https://console.cloud.google.com/vertex-ai/model-garden), and the gateway cannot
-see which models are on. Set the credential's [model access](/docs/byok#model-access) to the
-models that you turned on, so that the key's other credentials serve the rest.
+[Model Garden](https://console.cloud.google.com/vertex-ai/model-garden). Set the credential's
+[model access](/docs/byok#model-access) to the models that you turned on, so that the key's other
+credentials serve the rest.
 
 ## Models that share data with Anthropic
 
@@ -161,8 +158,7 @@ Claude Models on Google Cloud works as on [Anthropic](/docs/providers/anthropic)
   your organization
   [allows them for the model](https://docs.cloud.google.com/gemini/platform/models/control-model-access#partner_model_features),
   because Google blocks them by default.
-- `web_search` sends your search queries to another company under its own terms. A request that lists
-  it takes the tool's data handling, which the route states under `hostedTools`, so a policy that
+- `web_search` sends your search queries to another company under its own terms, so a policy that
   requires a location or a certification keeps such a request off these deployments.
 - Google's replies do not say when Provisioned Throughput served them, so the request record's
   [`reserved_capacity`](/docs/request-records#reserved-capacity) stays `false`.
@@ -289,19 +285,15 @@ Google has no setting that makes Gemini call one of these tools. A `tool_choice`
   [other providers](/docs/model-tools#send-hosted-calls-back). Google Maps and data stores have no
   item, so only the [request record](/docs/request-records#tool-calls) lists their calls.
 - **Pages of a search:** the first `web_search_call` lists the pages behind the answer in
-  `action.sources`. Google names them last, so in a stream only `response.completed` has them.
-- **Code:** a `code_interpreter_call` holds the code and its `outputs`. What the code printed and each
-  text file that it wrote, such as a table, are `logs`. Any other file is an `image` with a data URL.
-  `container_id` is empty, because Google gives the code no container that you can name.
+  `action.sources`. In a stream, only `response.completed` has them.
+- **Code:** the `outputs` of a `code_interpreter_call` hold what the code printed and each text file
+  that it wrote as `logs`, and any other file as an `image` with a data URL.
 - **Sources:** a reply cites each page, place and document in a `url_citation` annotation. Google's
   [terms for grounding](https://cloud.google.com/terms/service-terms) and
   [rules for Maps](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/grounding/grounding-with-google-maps)
   say how to show them.
 - **Search suggestions:** `provider_extra_fields.search_suggestions` holds the HTML of Google's search
-  suggestions. The terms for grounding say when you must show them with the answer. They allow the
-  HTML only unchanged, so a suggestion that shows a value which a
-  [redaction of the response](/docs/pii-redaction#a-redaction-of-the-response-delays-the-stream)
-  replaces is left out.
+  suggestions. The terms for grounding say when you must show them with the answer, unchanged.
 - **Your functions beside these tools:** the reply's encrypted reasoning holds what the tools found.
   Send it back with your function's result, or Gemini searches again.
 - **Charges:** the request log prices each query of a search and of Google Maps, also those that Google
@@ -324,25 +316,14 @@ Each tool's entry in the [catalog](https://stogas.ai/catalog) states its price a
 in your own project. Name it by its resource name as `datastore` or as `engine`. `filter` and
 `max_results` are optional, and each further data store is a tool of its own.
 
+- The data store belongs to one Google Cloud project, so use a key with one Google Cloud credential for
+  the model.
+- The documents reach Gemini without passing through the gateway. A policy that sets
+  [ASCII-only input](/docs/pii-redaction#ascii-only-input) or [PII redaction](/docs/pii-redaction)
+  therefore refuses the request, and one can refuse it by
+  [`request.storedInput`](/docs/policies/routing-fields#request).
 - The request log counts one data store search for each request that sends the tool, and Google bills
   the index of the data store to your account.
-- A reply cites a document that has no address by its resource name.
-- The documents reach Gemini without passing through the gateway, so the rules for
-  [content in your provider account](#content-in-your-provider-account) apply.
-
-### Content in your provider account
-
-A data store or a search app belongs to one Google Cloud project, and its documents reach Gemini
-without passing through the gateway.
-
-- A request that more than one of your Google Cloud credentials can serve fails. Use a key with one
-  Google Cloud credential for the model.
-- [ASCII-only input](/docs/pii-redaction#ascii-only-input) and [PII redaction](/docs/pii-redaction)
-  cannot read the documents, and a candidate whose policy sets either refuses the request.
-- The `request.storedInput` [request field](/docs/policies/routing-fields#request) lets a policy
-  refuse such requests too.
-- The request log lists `vertex_ai_search` in
-  [`provider_state`](/docs/request-records#request-parameters).
 
 ### Prompt caching for Gemini
 

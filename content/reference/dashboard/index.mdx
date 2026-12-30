@@ -24,46 +24,34 @@ in with.
 
 ## Access tokens
 
-- A **Read only** token can call only `GET` operations. Operations with the scope `write` return
-  `403 TOKEN_READ_ONLY` to it.
+- A **Read only** token can call only `GET` operations. Any other returns `403 TOKEN_READ_ONLY`.
 - A **Custom** token reaches only the sections of this reference that you choose, such as **API
   keys** or **Analytics**, each as read only or as read and write. An operation in another section
-  returns `403 TOKEN_PERMISSION_REQUIRED`, and a write in a section that the token can only read
-  returns `403 TOKEN_READ_ONLY`. In each section the token can do only what your roles allow.
-- `GET /api/account/tokens/current` returns the token that sends the request, with its permissions
-  and expiry, the account that it acts as and your default organization. Every token can call it.
+  returns `403 TOKEN_PERMISSION_REQUIRED`.
 - A token for **Selected organizations** covers up to 30 of them and gets `404` for every other
   organization. Operations with the scope `all-organizations` return
-  `403 TOKEN_ORGANIZATIONS_LIMITED` to it.
-- A token's access is the same in every organization that it covers, and your roles in each
-  organization decide what it can do there within that access. A change to your roles applies to
-  the token's next request, and a token for **All organizations** covers the organizations you join
-  later. To give one organization different access, create a second token for it.
-- An organization can accept tokens from all members, from members whose roles have
-  **Organization → Use access tokens**, or from no one. Its operations return
-  `403 ACCESS_TOKENS_NOT_ALLOWED` to any other token at once, and a token can't select it.
-  `GET /api/organizations` still lists it, with `allowAccessTokens` set to `false`.
-- An organization that [requires single sign-on](/docs/single-sign-on#access-tokens) returns
-  `403 SSO_REQUIRED` to a token until you sign in there for it, at the link in the error's message.
-  One whose [network rules](/docs/members#network-rules) refuse your connection returns
-  `403 NETWORK_NOT_ALLOWED`. One that requires two-factor authentication returns
-  `403 TWO_FACTOR_REQUIRED` while your account has no passkey or authenticator app. One whose key
-  and token lifetime is shorter than the token's age returns `403 KEY_LIFETIME_EXCEEDED` until you
-  rotate the token.
-- `GET /api/organizations` names the rule that refuses your token in `signInRefusal`: `address`,
-  `tor`, `vpn`, `hosting`, `country`, `key_lifetime`, `sso` or `two_factor`. For one organization,
-  `GET /api/account/tokens/current/organizations/{orgId}` also gives the link in `singleSignOnUrl`
-  when a sign-in lets the token in.
-- A token stops working when it expires, when you delete it, and when you change your password. On
-  the **Account** page you can change when it expires, also after it did.
-- After you rotate a token on the **Account** page, requests with the old token return
-  `401 TOKEN_REPLACED`, and organizations that require single sign-on ask for a new sign-in.
-- When GitHub finds a token in public, we replace it. Requests with the old token return
-  `401 TOKEN_EXPOSED` and the place where GitHub found it until you reveal or rotate the new one on
-  the **Account** page.
-- An organization's token ignores the three rules above that apply to members' tokens: whose tokens
-  the organization accepts, single sign-on and two-factor authentication. Network rules apply to
-  it, and operations with the scope `all-organizations` return `403 TOKEN_ORGANIZATIONS_LIMITED`.
+  `403 TOKEN_ORGANIZATIONS_LIMITED` to it, and to an organization's token.
+- A token can do only what your roles allow in each organization, and a change to your roles applies
+  to its next request.
+- `GET /api/account/tokens/current` returns the token that sends the request, with its permissions
+  and expiry, the account that it acts as and your default organization.
+- A token stops working when it expires, when you delete it, and when you change your password.
+- After you rotate a token on the **Account** page, requests with the old one return
+  `401 TOKEN_REPLACED`. When GitHub finds a token in public, we replace it, and requests with the old one
+  return `401 TOKEN_EXPOSED`.
+
+An organization's own rules can refuse your token. `GET /api/organizations` still lists the
+organization, and says why in `allowAccessTokens` and `signInRefusal`:
+
+| The organization                                                                                  | Its operations return                                            |
+| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Accepts no tokens, or only those of members whose roles have **Organization → Use access tokens** | `403 ACCESS_TOKENS_NOT_ALLOWED`                                  |
+| [Requires single sign-on](/docs/single-sign-on#access-tokens)                                     | `403 SSO_REQUIRED`, until you sign in at the link in the message |
+| Has [network rules](/docs/members#network-rules) that refuse your connection                      | `403 NETWORK_NOT_ALLOWED`                                        |
+| Requires two-factor authentication, and your account has no passkey or authenticator app          | `403 TWO_FACTOR_REQUIRED`                                        |
+| Sets a key and token lifetime that is shorter than the token's age                                | `403 KEY_LIFETIME_EXCEEDED`, until you rotate the token          |
+
+Of these rules, only the network rules apply to an organization's own token.
 
 Tokens cannot create, reveal or rotate tokens, change when tokens expire, change sign-in methods,
 delete the account or use the Playground. Use the dashboard for those.

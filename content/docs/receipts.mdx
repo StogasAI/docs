@@ -75,12 +75,8 @@ OpenAI and Anthropic clients keep fields that they don't know, so you can read `
 chunk or event.
 
 Every field above `policy_versions_sha512` is the request record's field of that name with the
-same value. Two fields are shorter than the record's: an entry of
-`provider_attempts` has no `byok`, `reserved_capacity` or `account_options`, and `performance` has
-no `tool_calls` or `answered_calls`. The record's other fields,
-such as its policies, credentials, members and your own request settings, are not in the object.
-
-An error response has no `stogas` object.
+same value, without what concerns your account, such as `byok`. An error response has no `stogas`
+object.
 
 The [SDK](/docs/sdk-overview) and [CLI](/docs/cli) check the receipt before they report that the
 request completed. Streamed output arrives before that check.
@@ -124,11 +120,9 @@ to show an auditor what the model replied without revealing your prompt, share t
 
 ## Numbers in a receipt
 
-A receipt holds integers from -9007199254740991 to 9007199254740991 and other numbers from
--1.7976931348623157e308 to 1.7976931348623157e308. A request that sends `Stogas-Metadata` or
-`Stogas-Proof-Key` with a number outside these ranges fails with a `400` error before it runs. Send
-such numbers as strings, for example `"seed": "9007199254740993"`. Requests without either header
-are not affected.
+A request that sends `Stogas-Metadata` or `Stogas-Proof-Key` fails with a `400` error when it holds an
+integer beyond 9007199254740991, which JSON tools read differently. Send such a number as a string, for
+example `"seed": "9007199254740993"`.
 
 ## Check which policies applied
 
@@ -144,8 +138,7 @@ entry for each of the request record's [`policy_versions`](/docs/request-records
 order, with the entry's `scope`, `id` and `sha512`. To check a receipt, build the list from the
 record, hash its canonical form and compare.
 
-The value names the content of every policy and the resource that holds it. It leaves out the
-revision, so a policy that you save again with the same content keeps its value.
+A policy that you save again with the same content keeps its value.
 
 ## Zero trust enforcement of policy contents
 
@@ -278,13 +271,8 @@ stogas verify receipt response.json --record request-<request_id>-proof.json
 The command checks the receipt and the record's proof, and fails unless the record holds that
 receipt's commitments.
 
-- A gateway stores no record, and charges for no request, without the
-  [signatures](/docs/algorithm-choices#signatures) that cover the record. So a record keeps its proof
-  even when its gateway stops without warning.
 - A record can reach Analytics a few seconds before its signed batch. Until then, the record has
   no proof.
-- A proof shows how many records that gateway signed in the same batch, and nothing else about
-  them.
 - A proof covers one record. It doesn't show that Analytics holds every record that a gateway
   signed.
 
@@ -363,29 +351,10 @@ The [Trust page](https://stogas.ai/trust?tab=proof) checks the same proofs in yo
 verifier that the CLI uses. Paste each part, choose its file, or drop files or a folder on the page.
 A ZIP, tar or gzip file works too. Your browser does not upload them.
 
-| You add                                                                                       | It checks                                        |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| A saved response with its `stogas` object, or the last event of a Responses stream            | The receipt, the metadata and the response       |
-| A complete saved stream                                                                       | The same, and every event of a Responses stream  |
-| A `stogas` object on its own, such as a shared proof's `metadata.json`                        | The receipt and the metadata                     |
-| A request or a response, together with any of the above                                       | That side, when the `stogas` object has its salt |
-| A request record's proof                                                                      | The record and its batch                         |
-| A record's proof, its shared salts file, and a request, a response or a complete saved stream | That side against the record, without a receipt  |
-| A [commitment](#check-a-hash-instead-of-content), together with a receipt or a record's proof | That the gateway signed this commitment          |
-
-A part can be text as a tool gave it to you:
-
-- A command for bash, PowerShell or `cmd.exe`, such as a browser's **Copy as cURL**, and what it
-  printed, with the HTTP headers of `-i` or `-v`
-- The events of a stream as an SDK returned them, in a list or one on each line
-- A log entry, or a row of a CSV or TSV file, that holds the request, the response or both
-- A fenced code block from a document or a chat
-- A browser's HAR export of one request
-- A record that an [export](/docs/export) sent or stored, or one line of a batch. It has no salts, so
-  the page checks only its receipt
-
-Chrome's **Copy as cURL (cmd)** replaces characters outside ASCII with spaces, so a request that has
-such characters does not match. Copy it for bash or PowerShell instead.
+You can add the request, the response, a complete saved stream, the `stogas` object, a request record's
+proof or a [commitment](#check-a-hash-instead-of-content), in any combination, and the page shows what it
+could check. It also reads them out of a copied cURL command with what it printed, an SDK's list of
+events, a log entry, a HAR export of one request and an [exported](/docs/export) record.
 
 Add the parts of one request. When they hold both a receipt and a record's proof, the check also
 compares the record's `receipt_commitments` with the receipt.

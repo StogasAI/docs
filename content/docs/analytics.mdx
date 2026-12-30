@@ -27,73 +27,42 @@ all** shows every request in the organization.
 | Fallbacks                    | Provider attempts that called the next candidate, a [fallback](/docs/policies/fallbacks)                                                                                                    |
 | Gateway duration             | The gateway's own [processing time](/docs/request-records#timing), without content processing, provider calls and the wait for the [platform request limit](/docs/policies/limits#requests) |
 
-- Arguments that are not a JSON object never match, and neither does a call of a tool that the request
-  does not declare. A tool without a schema that compiles accepts any JSON object. Filter by
-  `invalid_client_tool_calls>0` to list requests with an invalid call.
-- Output is checked only when the model finishes normally, without a tool call or a refusal. A
-  `format` keyword is an annotation, as in JSON Schema 2020-12, and a schema can refer only to
-  itself. A check that would be too large is skipped and counts as neither valid nor invalid.
-  Filter by `invalid_structured_outputs>0` to list requests with invalid output.
-- A request is refused when the provider rejects it for its content, when the output stops for a
-  content filter, or when the response carries a `refusal`. A refusal that the model writes as
-  ordinary text is not counted. Filter by `status:content_filter` to list refused requests.
+- **Tool call errors:** a call of a tool that the request does not declare counts as an error. Filter by
+  `invalid_client_tool_calls>0` to list these requests.
+- **Structured output errors:** output is checked only when the model finishes normally, without a tool
+  call or a refusal. Filter by `invalid_structured_outputs>0`.
+- **Refusals:** a refusal that the model writes as ordinary text is not counted. Filter by
+  `status:content_filter`.
+- **Durations and speed** use only successful requests, because a request that fails at once says nothing
+  about how fast answers are. To see how long failed requests took, filter by `outcome:failed`.
+- **Time to first token (TTFT) and to the first answer token** also need streamed output.
+- **Generation speed** divides the generated tokens by the duration of the last provider attempt.
+  Requests with hosted tool calls have none, because that duration includes the time that the tools ran.
 
-Percentiles are approximate, and every percentile from P0.1 to P99.9 in steps of 0.1 is available.
-Averages and percentiles use only requests with a known value. Cost statistics use only requests
-that reached a provider. A count of sessions or active members is exact up to 4,096 and within
-about 1% above that.
-
-Durations, time to first token (TTFT), time to first answer token and generation speed use only
-successful requests, because a request that fails at once or at a timeout says nothing about how
-fast answers are. Each of these metrics says so below its value. A filter by `outcome:`, `error:` or
-`status:` chooses the requests itself, so `outcome:failed` shows how long failed requests took. In a
-breakdown by outcome or error code, each group uses all of its own requests, and the totals stay the
-same.
-
-TTFT and time to first answer token also need streamed output. Generation speed divides generated
-tokens by the duration of the last provider attempt, which generated them, so retries, fallbacks and
-gateway time do not lower it. Requests with hosted tool calls have no speed, because that duration
-includes the time that the tools ran.
+Percentiles from P0.1 to P99.9 are approximate. A count of sessions or active members is exact up to
+4,096 and within about 1% above that.
 
 ## Groups
 
-- Each model is one group across its catalog revisions. Author, model, deployment and route groups
-  use the last provider attempt.
-- A [model group](/docs/models#groups) holds the requests of its models and of the groups inside
-  it. Membership comes from the current catalog, so a model's earlier requests move with it when
-  the catalog regroups it.
+- Author, model, deployment and route groups use the last provider attempt.
 - Company groups use every company that received a provider attempt: the provider's company, the
   company that runs the model, and each company that the provider shares requests with. Processing
   location groups use every place where an attempt ran.
-- Error code groups use the error that each request ended with, so a request that failed at its
-  provider counts under the provider's [result](/docs/request-records#provider-results), such as
-  `rate_limited`. A code that names both a gateway error and a provider result, such as
-  `request_too_large`, is one group, and `outcome:rejected` or `outcome:failed` separates the two.
-- Folder groups use the folder that held the key when the request ran, so the requests of a key that
-  moves stay with its earlier folder. A folder's group includes the folders inside it.
-- Language groups need the [language classifier](/docs/classification). Requests that ran without
-  it count as No language.
+- A [model group](/docs/models#groups) holds the requests of its models in the current catalog, so a
+  model's earlier requests move with it.
+- Folder groups use the folder that held the key when the request ran, and include the folders inside it.
+- Language groups need the [language classifier](/docs/classification).
 - [Sessions](/docs/request-records#sessions) and [traces](/docs/request-records#traces) are listed
-  newest first, each with its API keys and models, when it started and how long it ran, from the
-  start of its first request in the period to the end of its last. Requests without a session or
-  trace ID are not in the list, and the chart above it counts them too.
-- A request counts in each role of its key's member, under each of its
-  [metadata](/docs/request-records#metadata) keys, under each
-  [report-only rule](/docs/policies/rules#report-only-rules) that would have refused it, in each
-  model group that holds its model, and in each company and processing location of its attempts.
-  These groups can therefore add up to more than the total, as can sessions and active members,
-  which count in each group that has one of their requests. Each metadata key's values have a
-  breakdown of their own.
-- These counts are analytics, not the counters that enforce [limits](/docs/policies/limits).
+  newest first, each with its API keys and models, when it started and how long it ran.
+- A request counts in each group that it belongs to, such as each role of its key's member and each of
+  its [metadata](/docs/request-records#metadata) keys, so these groups can add up to more than the total.
+
+These counts are analytics, not the counters that enforce [limits](/docs/policies/limits).
 
 ## Requests
 
-- Each provider call is one attempt, including
-  [retries and fallbacks](/docs/policies/fallbacks), and keeps its own result.
-  A provider can succeed and the request can still fail later in the gateway.
-- A request keeps the catalog settings that applied when it ran, even after the catalog changes.
-- A row can stand for several identical rejections in the same minute. See
-  [grouped rejections](/docs/request-records#grouped-rejections).
+Each row opens the [record](/docs/request-records) of a request, with every provider attempt. A row can
+stand for several [identical rejections](/docs/request-records#grouped-rejections) in the same minute.
 
 ### Filters
 
@@ -102,13 +71,11 @@ The search and the API's `filter` parameter take these fields in the
 
 - Text without a field searches request, API key, folder and provider credential IDs, model names,
   deployment IDs, providers, results, interfaces, error codes and HTTP statuses.
-- Filters match whole values, and names and the listed values ignore case. `:` and `=` are the
-  same, except where a place holds other places.
+- Filters match whole values, and names and the listed values ignore case.
 - A catalog ID takes the spellings of a request's [`model` field](/docs/models#choose-a-model), so
   `model:claude-4.5-haiku` finds the requests of `claude-haiku-4-5`. Records hold IDs, so an alias
   finds nothing.
-- A name matches every API key, member or provider credential that has it, so use an ID to match
-  one.
+- A name matches every API key, member or provider credential that has it. Use an ID to match one.
 
 | Filter                                      | Matches                                                                                                                                                                                                                                                                                                                                                                                          |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -163,14 +130,10 @@ The search and the API's `filter` parameter take these fields in the
 | `processing_outside:`, `storage_outside:`   | A place that does not hold the location of a provider attempt, such as `processing_outside:eu`. An `unknown` location counts as outside every place, and `storage_location:none` as neither inside nor outside.                                                                                                                                                                                  |
 | `account_option:`                           | The ID of an [account option](/docs/byok#account-options) that changed the data handling of a provider attempt.                                                                                                                                                                                                                                                                                  |
 
-`status:success` matches completed requests with no cancellation or gateway error. Other `status:`
-values check every provider attempt, including earlier failed ones.
-
-The data handling filters and `reserved_capacity:` check every provider attempt too.
-`zero_data_retention:false` selects each request that reached a provider without zero data
-retention, and `zero_data_retention!=false` leaves those requests out. `processing_outside:eu`
-selects each request that left the EU, even when only a fallback did, which
-`-processing_location:eu` misses.
+`status:success` matches completed requests. Other `status:` values, the data handling filters and
+`reserved_capacity:` check every provider attempt, including earlier failed ones.
+`processing_outside:eu` therefore selects each request that left the EU, even when only a fallback did,
+which `-processing_location:eu` misses.
 
 `none` selects requests without a value in `folder:`, `role:`, `model:`, `group:`, `author:`,
 `deployment:`, `route:`, `final_provider:`, `company:`, `final_byok:`, `error:`,

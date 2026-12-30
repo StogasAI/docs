@@ -217,16 +217,14 @@ OpenAI rate limited the first call, so the gateway called Azure:
 
 ## Fields
 
-The [request log reference](/docs/reference/dashboard/analytics/listRequests) describes each field.
-The sections below explain the ones that need more than a line.
+The [request log reference](/docs/reference/dashboard/analytics/listRequests) describes each field, and
+the sections below those that need more than a line.
 
 ## Policy hashes
 
 Each `policy_versions` entry's `sha512` is the SHA-512 of the policy revision as saved, in RFC 8785
 canonical JSON without a final newline. An encrypted section is hashed as its ciphertext, and a
-policy with no settings is hashed as `{}`.
-
-We keep every version of a policy while your organization exists.
+policy with no settings as `{}`. We keep every version of a policy while your organization exists.
 
 A [request policy](/docs/policies/request-policies) is the last entry, with the scope `request`
 and `null` for `id` and `revision`. We store no copy of it, so keep it yourself when you need to
@@ -338,19 +336,9 @@ name how a request ended. A record has the first outcome in this table that fits
 
 ### Provider results
 
-The gateway sets each call's `status` from the provider's error code, its error type and then its HTTP
-status, by the same rules for every provider. It reads the start of the message only for failures
-that share these three with others:
-
-- A provider's spend limits, low credit, blocked accounts and region refusals.
-- Prompts longer than the deployment's context window.
-- Prompts that a provider's safety checks flag.
-- Files, containers and pages that the provider cannot find.
-- A provider without capacity that answers as if your account had reached its rate limit.
-
-A refusal that the gateway does not recognize is `invalid_request`, and any other failure that it does
-not recognize is `provider_error`. Each failed call also keeps the provider's own name for the error in
-`error_code`, such as `invalid_prompt`, and `status:invalid_prompt` filters by it.
+The gateway gives each call one of these results, by the same rules for every provider. A failed call
+also keeps the provider's own name for the error in `error_code`, such as `invalid_prompt`, and
+`status:invalid_prompt` filters by it.
 
 | Result                                                                             | Meaning                                                                   |
 | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -457,9 +445,7 @@ account reserved ahead, such as Provisioned Throughput, ran the call. The reques
 ## Request parameters
 
 `request_params` records the parameters that control what the model generates, as the gateway sent
-them to the provider. It includes values that the gateway adds, such as an output limit that the
-provider requires. Chat Completions and Responses use the same names, and a format or tool choice
-keeps only its type:
+them to the provider. Every API uses the same names, and a format or tool choice keeps only its type:
 
 ```json title="Responses request"
 {
@@ -512,23 +498,17 @@ its `name`, or the label of an MCP server. A tool in a
 ]
 ```
 
-The record names the first 128 tools. When the request offered more, `tool_count` says how many.
-`hosted_tools` lists the [hosted tools](/docs/model-tools#hosted-tools) that the request let the
-model call, such as `["web_search"]`, or `["unknown"]` for a tool that the gateway
-[doesn't know](/docs/reference/provider-behavior#unknown-tools). It is missing when there were none.
-`provider_state` names
-the fields that kept or read content in your provider account, such as
-`["store", "previous_response_id"]`, `["container"]` for a request with
-[code interpreter or a hosted shell](/docs/providers/openai#code-interpreter-and-hosted-shells), or
-`["image_generation_call"]` for a request that sent a
-[generated image](/docs/providers/openai#image-generation) back, or `["vertex_ai_search"]` for a
-request that searched a [data store](/docs/providers/google-cloud#content-in-your-provider-account),
-and is missing when there were none. See [Stored responses](/docs/providers/openai#stored-responses).
+- The record names the first 128 tools. When the request offered more, `tool_count` says how many.
+- `hosted_tools` lists the [hosted tools](/docs/model-tools#hosted-tools) that the request let the
+  model call, with `unknown` for a tool that the gateway
+  [doesn't know](/docs/reference/provider-behavior#unknown-tools).
+- `provider_state` names the fields that kept or read content in your provider account, such as
+  `store` and `previous_response_id`. See
+  [Stored responses](/docs/providers/openai#stored-responses).
 
 The record never keeps prompts, instructions, stop sequences, tool descriptions, schemas or
 identifiers such as `user`. It also leaves out a text value that is longer than 64 characters or
-not printable ASCII, a list with more than 16 entries, and an integer above 9007199254740991 or
-below -9007199254740991.
+not printable ASCII, a list with more than 16 entries and an integer that JSON cannot hold exactly.
 
 ## Labels
 
@@ -538,8 +518,7 @@ record of a rejected request has no metadata, session, agent or app.
 
 ### Metadata
 
-Send a `metadata` object with a Chat Completions or Responses request to label it, for example by
-team or feature:
+Send a `metadata` object with a request to label it, for example by team or feature:
 
 ```json title="Chat Completions request"
 {
@@ -560,8 +539,8 @@ object as JSON in the `Stogas-Request-Metadata` header:
 Stogas-Request-Metadata: {"team": "support", "agent": "codex"}
 ```
 
-A key in the body replaces the same key in the header, and the
-limits below apply to the keys of both together.
+A key in the body replaces the same key in the header, and these limits apply to the keys of both
+together:
 
 | Part       | Limit                                      |
 | ---------- | ------------------------------------------ |
@@ -570,8 +549,7 @@ limits below apply to the keys of both together.
 | Each value | A string of up to 512 bytes of UTF-8       |
 | Characters | No control characters, such as line breaks |
 
-- The gateway rejects other metadata with `invalid_request`, as it does a header that is not a
-  JSON object or that is sent twice.
+The gateway rejects other metadata with `invalid_request`.
 
 ### Sessions
 
@@ -628,12 +606,8 @@ Coding agents name their subagents without any setup:
 The analytics filter [`subagent:true`](/docs/analytics#filters) selects the requests of agents that
 a session started, and [`agent:`](/docs/analytics#filters) and the agent breakdown use the name.
 
-- Each value has up to 256 bytes of UTF-8 and no control characters. The gateway rejects a request
-  whose `Stogas-Agent-*` header is invalid or sent twice, or that names a parent without an agent,
-  and ignores invalid headers from coding agents.
-- An agent or parent ID that equals the session ID names the main conversation.
-- OpenCode names only the parent of each child session, so the requests of a subagent's own
-  subagents form a session named by that subagent's ID.
+Each value has up to 256 bytes of UTF-8 and no control characters. An agent or parent ID that equals the
+session ID names the main conversation.
 
 ### Traces
 
@@ -647,11 +621,8 @@ traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
 The record keeps the header's trace ID, `4bf92f3577b34da6a3ce929d0e0e4736` here, as `trace_id`, so
 the analytics filter [`trace:`](/docs/analytics#filters) finds the requests of a trace.
 
-- The gateway serves a request whose header is missing, invalid or repeated, and records no trace
-  ID.
-- An [export in the trace format](/docs/export#send-traces-to-an-opentelemetry-receiver) adds the
-  request to that trace as a child of your span, with the `tracestate` header that you send.
-- Records that count [repeated rejections](#grouped-rejections) have no trace ID.
+An [export in the trace format](/docs/export#send-traces-to-an-opentelemetry-receiver) adds the
+request to that trace as a child of your span, with the `tracestate` header that you send.
 
 ### Apps
 
@@ -670,14 +641,10 @@ Stogas-App-URL: https://desk.example.com
 The analytics filter [`app:`](/docs/analytics#filters) and the app breakdown use the title, or the
 URL when a request has no title.
 
-- The gateway also reads the headers that OpenRouter and Vercel AI Gateway use, which clients such
-  as Roo Code send without any setup. The first header in a row that a request sends sets that
-  field, so your `Stogas-App-*` headers replace the ones a client sends.
+- Clients such as Roo Code send the headers of OpenRouter and Vercel AI Gateway without any setup.
 - Each value has up to 512 bytes of UTF-8 and no control characters, and the URL starts with
-  `http://` or `https://`. The gateway serves a request whose headers are missing, invalid or
-  repeated, and leaves the field empty.
-- To group requests by app without sending headers, give each app its own API key and group
-  analytics by API key.
+  `http://` or `https://`. The field stays empty when a header is missing, invalid or repeated.
+- To group requests by app without sending headers, give each app its own API key.
 
 ## Client country
 
@@ -685,16 +652,13 @@ URL when a request has no title.
 { "client_country": "DE" }
 ```
 
-`client_country` is the country of the address that the gateway reads from the connection, as the
-uppercase ISO 3166-1 alpha-2 code that the [`countries` rule](/docs/policies/access#countries) of
-an access policy checks. Every request records it, with or without that rule.
+`client_country` is the country of the caller's address, as an uppercase ISO 3166-1 alpha-2 code. A
+VPN, proxy or Tor exit relay has the country of its own address. The value is `unknown` for a request
+to the onion address and for an address that is in no country. Records never hold the address.
 
-- The value is `unknown` for a request to the onion address and for an address that is in no
-  country.
-- A VPN, proxy or Tor exit relay has the country of its own address.
-- Records keep the country and never the address.
-- The analytics filter [`client_country:`](/docs/analytics#filters) finds the requests of a country
-  or region, and analytics groups requests by country.
+The [`countries` rule](/docs/policies/access#countries) of an access policy checks the same country, and
+the analytics filter [`client_country:`](/docs/analytics#filters) finds the requests of a country or
+region.
 
 ## Encryption keys
 
@@ -710,48 +674,31 @@ setting that the request could use, including credentials that no attempt reache
 analytics filters [`encryption_key:` and `missing_encryption_key:`](/docs/analytics#filters) find
 requests by a key's label or identifier in each list.
 
-- A request that another credential served lists the keys it did not send, so a client that lost
-  its key shows in analytics.
-- A request refused with `encryption_key_required` lists the keys it did not send and no others.
-- Both lists hold identifiers, not labels, so a record still names a key after you remove the key's
-  registration.
-- Both lists together hold at most 32 keys.
+A request that another credential served also lists the keys it did not send, so a client that lost its
+key shows in analytics.
 
 ## Catalog history
 
 Each attempt's `deployment` is the ID of the deployment that ran, and its `catalog_chain_hash`
-identifies the exact author, model, deployment, route and provider settings used for accounting.
+identifies the exact author, model, deployment, route and provider settings used for accounting. Paste
+the hash into catalog search to open these settings and the catalog releases that contain them.
 
-A provider can run another service tier, model or region[^region] than those of the deployment that
-your request resolved to. You still get the response and pay for what ran, and
-`resolved_catalog_chain_hash` identifies the deployment that your request resolved to. It is `null`
-when both are the same. When the catalog does not have the model that ran, the attempt keeps the
-resolved deployment and its price, and `provider_model` names the model.
-
-A deployment gets another chain hash on the day that one of these settings changes, such as a price,
-a limit or how long the provider keeps content. When the settings change back, as at the end of a
-promotional price, the earlier hash returns. Peak and off-peak prices belong to one chain, so the
-time of day changes no hash. To follow a deployment through such changes, use its ID, which never
-changes: compare the `deployment` of each attempt, or use the analytics filter
-[`deployment:`](/docs/analytics#filters).
-
-A chain states its route's [hosted tools](/docs/model-tools#hosted-tools) and what each changes,
-whether or not a request can call them. `request_params.hosted_tools` lists the tools that your
-request let the model call. A call's data handling is its chain's, changed by each of the
-attempt's [account options](#account-options) and then by each listed tool, such as a longer
-retention with web search.
-
-Paste a chain hash into catalog search to open its historical settings and the catalog releases
-that contain it. Lookup checks the content against the hash and never falls back to the current
-catalog.
+- A deployment gets another hash on the day that one of these settings changes, such as a price, a
+  limit or how long the provider keeps content. Its ID never changes, so follow a deployment by its ID,
+  for example with the analytics filter [`deployment:`](/docs/analytics#filters).
+- A provider can run another service tier, model or region[^region] than the one that your request
+  resolved to. You pay for what ran, and `resolved_catalog_chain_hash` identifies the deployment that
+  your request resolved to. It is `null` when both are the same.
+- When the catalog does not have the model that ran, the attempt keeps the resolved deployment and its
+  price, and `provider_model` names the model.
+- A call's data handling is that of its chain, changed by the attempt's
+  [account options](#account-options) and by each hosted tool that the request let the model call.
 
 ## Timing
 
-The request clock starts when the gateway receives the decoded request body and stops when it
-writes the record. It excludes connection setup, upload, final transmission and settlement, so it is
-shorter than the latency your client sees.
-
-The [example](#example) record has this timeline:
+The request clock starts when the gateway has received the request body and stops when it writes the
+record. It excludes connection setup and upload, so it is shorter than the latency that your client
+sees. The [example](#example) record has this timeline:
 
 ```text title="Request clock of the example"
    0 ms  The gateway receives the request.
@@ -763,17 +710,14 @@ The [example](#example) record has this timeline:
 1975 ms  The gateway writes the record.        total_ms
 ```
 
-Provider time runs from the start of the first call to the end of the last, here 1958 - 14 =
-1944 ms. It includes the waits between calls, upstream connection setup and, for streams, response
-backpressure. `rate_limit_wait_ms` is how long the
-[platform request limit](/docs/policies/limits#requests) held the request before its first call.
+- **Provider time** runs from the start of the first call to the end of the last, here 1958 - 14 =
+  1944 ms. It includes the waits between calls.
+- **`rate_limit_wait_ms`** is how long the [platform request limit](/docs/policies/limits#requests)
+  held the request before its first call.
+- **`gateway_us`** is the gateway's own time before the first call and after the last, in microseconds.
+  It leaves out the rate limit wait and [content processing](#content-processing).
 
-`gateway_us` is the gateway's own processing time before the first call and after the last, in
-microseconds. It leaves out the rate limit wait and the time of [content processing](#content-processing), which each entry there gives by itself, such as `content_processing.redaction.duration_us`.
-Analytics shows it as gateway duration.
-
-Only streams record these three fields. A response that is not streamed arrives whole when its call
-ends, so they are `null`. Its wait is `total_ms`.
+Only streams record these three fields:
 
 | Field      | Time when                                                                                                                                                |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -783,8 +727,7 @@ ends, so they are `null`. Its wait is `total_ms`.
 
 A model that doesn't show its reasoning sends its first token with its answer, so its `ttft_ms` and
 `ttfat_ms` are equal and include the time it reasoned. Compare models by `ttfat_ms`. A policy that
-[redacts responses](/docs/pii-redaction#a-redaction-of-the-response-delays-the-stream) delays the
-stream, so both then come later, and near the end of the call when the redaction holds every event.
+[redacts responses](/docs/pii-redaction#a-redaction-of-the-response-delays-the-stream) delays both.
 
 ### Tool calls
 
@@ -811,134 +754,52 @@ results.
 
 For a call that your app runs, `latency_ms` is the time the model took to write the call. Your
 app's time with it runs from the end of the request until a later request sends its result, and
-that request lists the same ID in `answered_calls`.
-
-Those IDs come from the results in the latest turn of the input, by the call ID that each result
-names, and from `mcp_approval_response` items, by the ID of the approval request. A turn ends at an
-assistant message or reasoning item, and at a message that your app adds after results.
+that request lists the same ID in `answered_calls`. The analytics filter `tool_call:` takes a call ID and
+finds both requests.
 
 A record keeps the first 32 calls of a response and the last 32 results of a request. It keeps the
-first 128 characters of a name, namespace or label and the first 40 of a call ID, and writes `?` for
-each character outside printable ASCII and for each quotation mark and backslash. The analytics filter
-`tool_call:` takes a whole call ID and finds both the request that made the call and the one that
-sent its result.
+first 128 characters of a name, namespace or label and the first 40 of a call ID.
 
 ## Content processing
 
 `content_processing` has an entry for each step that worked on the content of the request or its
-reply, such as `redaction` or `export`.
-
-- An entry is missing when its step recorded nothing, for example when no scan ran.
-- The time of a step is its total for the request, also when it ran before each of several provider
-  calls.
-- These times overlap the request timeline. Do not add them to `total_ms`.
+reply, such as `redaction` or `export`. The time of a step is its total over all provider calls of the
+request. It overlaps the request timeline, so do not add it to `total_ms`.
 
 ## Grouped rejections
 
 Requests that the gateway rejects before billing authorization, such as for credit, policy or
-validation errors, appear once the gateway can tell which API key sent them. Repeated rejections
-share records. In each UTC minute, rejections with the same key, `member_id`, `authentication`,
-`workload_identity_id`, `interface`, `stream`, `transport`, `key_exchange`, `client_country`,
-`policy_versions`, `encryption_key_ids`, `missing_encryption_key_ids` and `gateway_error` are
-recorded like this:
+validation errors, share records when they repeat. In each UTC minute, rejections of one key with the
+same error, interface, transport, country and policies are recorded like this:
 
 | Rejections      | Record                                                                        |
 | --------------- | ----------------------------------------------------------------------------- |
 | First five      | One record each, which appears within seconds                                 |
 | Sixth and later | One shared record with a `request_count`, which appears after the minute ends |
 
-For example, 99 matching credit rejections in one minute produce five single records and this one:
+For example, 99 rejections for missing credit in one minute produce five single records and this one:
 
-```json title="Record of 94 grouped rejections"
+```jsonc title="Record of 94 grouped rejections"
 {
-	"schema_version": 1,
-	"request_id": "01a14a2e-473b-7d85-a76b-9f3e43449388",
+	"request_id": "01a14a2e-473b-7d85-a76b-9f3e43449388", // The first of the 94.
 	"created_at": "2026-10-17T14:05:09.307Z",
 	"last_request_at": "2026-10-17T14:05:58.112Z",
 	"request_count": 94,
 	"gateway_error": { "code": "insufficient_balance", "status": 402 },
-	"api_key_id": "019e275c-0e88-7b1d-bcdb-39ba5923457e",
-	"member_folder_id": null,
-	"member_id": "019cadd2-3ef8-7bb7-bbb5-1290cb42edc8",
-	"organization_id": "019cadd2-42e0-7534-9c4f-8b78b86a3daf",
-	"authentication": "secret",
-	"workload_identity_id": "",
-	"interface": "chat_completions",
-	"stream": true,
-	"request_params": {},
-	"session_id": "",
-	"trace_id": "",
-	"encryption_key_ids": [],
-	"missing_encryption_key_ids": [],
-	"metadata": {},
-	"app_title": "",
-	"app_url": "",
-	"agent_id": "",
-	"parent_agent_id": "",
-	"agent_name": "",
-	"transport": "https",
-	"key_exchange": "x25519mlkem768",
-	"client_country": "DE",
-	"client_stop_ms": null,
-	"catalog_version": null,
-	"policy_versions": [
-		{
-			"scope": "organization",
-			"id": "019cadd2-42e0-7534-9c4f-8b78b86a3daf",
-			"revision": 3,
-			"sha512": "6dd18cd114253ced4a4d618f79c615b6ab789666253e92cbdbe4a1f7ef98110a9c38b1de70e0eb40795dc2b7004be6cd5adf15d1701198160e30dc86b4550d4c"
-		},
-		{
-			"scope": "key",
-			"id": "019e275c-0e88-7b1d-bcdb-39ba5923457e",
-			"revision": 1,
-			"sha512": "27c74670adb75075fad058d5ceaf7b20c4e7786c83bae8a32f626f9782af34c9a33c2046ef60fd2a7878d378e29fec851806bbd9a67878f3a9f1cda4830763fd"
-		}
-	],
-	"report_only_refusals": [],
-	"skipped_candidates": [],
-	"provider_attempts": [],
-	"node_id": "amber-falcon-69f9fdca1fa162f4d0ec706c70b3729d77cff726031f28d8c0b8a3586d50aeae",
-	"performance": {
-		"total_ms": 0,
-		"gateway_us": 410,
-		"rate_limit_wait_ms": 0,
-		"ttfc_ms": null,
-		"ttft_ms": null,
-		"ttfat_ms": null
-	},
-	"usage": {
-		"upstream_cost_usd": "0",
-		"billed_cost_usd": "0",
-		"cache_read_savings_usd": "0",
-		"cache_write_overhead_usd": "0",
-		"meters": {}
-	},
-	"gateway_version": "v1.5.93",
-	"log_batch": { "sequence": 4130, "index": 52 },
-	"receipt_commitments": null
+	"provider_attempts": []
+	// Every other field, without labels, usage and costs.
 }
 ```
 
 - Charts sum `request_count`. Costs and usage are recorded once, so do not multiply them by it.
-- [Export](/docs/export) sends these same records, the grouped one when the minute ends.
-- A grouped record keeps the first request ID and the first and last times. The other request IDs
-  that it counts have no record of their own.
-- Every key's first group in a minute is recorded. When a key is refused for many different errors
-  or request shapes in the same minute, some of its later groups can go unrecorded.
-- A grouped record has no model or catalog IDs, so it counts toward key and organization totals but
-  not model totals. Its `skipped_candidates` is empty, while the single records list theirs.
-- Successful requests and provider errors are never grouped.
+- A grouped record has no model, so it counts toward key and organization totals but not model totals.
+- Each gateway groups its own requests, so you can see more than five single records.
+- When a key is refused for many different errors in the same minute, some of its later groups can go
+  unrecorded.
 
-Each gateway groups its own requests, so a client whose requests reach several gateways can see more
-single records. On each gateway, only an organization's first 32 groups in a minute keep single
-records, and its later groups have only the shared record. After 32 groups of one key, or 256 groups
-of one organization, the gateway records none of their new groups until the minute ends.
-
-Records are delivered asynchronously. A gateway crash, a burst larger than the gateway can group, or
-a storage failure can lose rejection records, so grouped history is not a complete audit of every
-request. Requests that fail before the gateway can identify the key, such as with an invalid key,
-do not appear.
+Grouped history is not a complete audit of every request. A crash or a storage failure can lose
+rejection records, and requests that fail before the gateway can identify the key, such as with an
+invalid key, have none.
 
 [^region]:
     Only Claude states the region that ran, when Anthropic itself runs the model. For other providers

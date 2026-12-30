@@ -58,15 +58,11 @@ gateway then sends it another name for the function, and returns the calls under
 ### Run the call
 
 The response has `finish_reason: "tool_calls"` and the calls in `message.tool_calls`. Run each call
-in your application, and send the error as the result of a call that fails.
+in your application.
 
-A model can call a tool that your request does not declare, most often one that it called earlier in
-the conversation. Run only the tools that you declared, and answer any other call with an error, such
-as `There is no tool send_note.` The model then goes on without it.
-
-A model does not always write valid JSON in `arguments`. Answer such a call with an error too. Where
-a provider takes only a JSON object, the gateway sends the text inside one, under the key
-`INVALID_JSON`.
+A model can call a tool that your request does not declare, or write `arguments` that are not valid
+JSON. Do not run such a call. Send an error as its result, as for a call that fails, and the model goes
+on.
 
 </Step>
 <Step>
@@ -100,24 +96,16 @@ On Responses, the call is a `function_call` output item, and you send the result
 `function_call_output` input item with the same `call_id`. Its `output` is a string, or a list of
 text, image, file, audio and video parts
 ([Files in tool results](/docs/input-files#files-in-tool-results)). Other items can stand between a
-call and its output.
+call and its output. An `additional_tools` input item can also declare tools, and a later declaration
+of a tool replaces an earlier one.
 
-Request records link each call to the request that sends its result by the
-[call ID](/docs/request-records#tool-calls), so analytics shows how long your app took.
-
-`tool_choice` accepts `auto`, `none`, `required` or a named function or custom tool, which the
-model must then call. Some models cannot be forced to call a tool[^forced], and a request with
-`required` or a named tool leaves their deployments out. On some deployments the model can still
-call a tool under `none`, or write a call into its text, most often after an earlier call. A
-request with tools and `none` goes to the deployments whose `capabilities.toolChoiceNone` is true
-when your key can use one.
-
-`parallel_tool_calls: false` asks for at most one tool call per turn. Some models write several
-anyway, and you get every call.
-
-On Responses, an `additional_tools` input item can also declare tools, as Codex does for some
-models. Its `tools` count as tools of the request on every provider, and a later declaration of a
-tool replaces the earlier one.
+- `tool_choice` accepts `auto`, `none`, `required` or a named function or custom tool, which the model
+  must then call. Some models cannot be forced to call a tool[^forced], so `required` and a named tool
+  leave their deployments out.
+- Under `none`, some models still write a call. The gateway prefers the deployments whose
+  `capabilities.toolChoiceNone` is true.
+- `parallel_tool_calls: false` asks for at most one tool call per turn. Some models write several
+  anyway, and you get every call.
 
 ### Allow some of the declared tools
 
@@ -169,13 +157,11 @@ model[^allowed-tools]. With the mode `required`, the model must call one of them
 }
 ```
 
-A request with functions can also ask for a JSON answer, with `response_format` on Chat Completions
-or `text.format` on Responses. The model calls your functions as it needs them, and then answers in
-your format.
+The model calls your functions as it needs them, and then answers in your format. On Responses, the
+format stands in `text.format`.
 
-Gemini and most open models don't do both reliably. They can call a function where the answer is due,
-never call one, or answer in plain text. For these models, leave the format out and declare a
-function for the answer, such as `final_answer`, with your schema as its `parameters`. Set
+Gemini and most open models don't do both reliably. For these models, leave the format out and declare
+a function for the answer, such as `final_answer`, with your schema as its `parameters`. Set
 `tool_choice` to `required`, and read the answer from the arguments of that call.
 
 ## Take free-form input
@@ -207,9 +193,8 @@ itself, with `syntax` and `definition` in `format`. The call is a `custom_tool_c
 answer with a `custom_tool_call_output` item.
 
 Every model that calls functions can call a custom tool. A deployment whose
-`capabilities.customTools` is true takes the tool as you wrote it and keeps the text to the grammar.
-Any other model gets a function with one text argument, whose description holds the grammar, and you
-still get a custom call. Nothing holds that model to the grammar, so check the text in your app.
+`capabilities.customTools` is true keeps the text to the grammar. Any other model gets a function whose
+description holds the grammar, so check the text in your app.
 [`dropped_params`](/docs/request-records#dropped-parameters) then lists `tool_settings`.
 
 ## Group tools in namespaces
@@ -247,8 +232,6 @@ as `crm__find_customer` and the namespace's description before its own. The gate
 calls with your namespace and name.
 
 - A namespace holds `function` and `custom` tools.
-- The tools of a namespace named `functions` are top-level tools, so their names must differ from
-  the names of the other top-level tools.
 - [Policies](#restrict-tools-with-a-policy) read a tool in a namespace by its own name.
 - [Request records](/docs/request-records#tool-calls) keep the namespace of each call, and the
   analytics filter `tool_name:crm/find_customer` finds the requests that called the tool.
@@ -317,10 +300,10 @@ With `"execution": "client"`, your app runs the search. Give the tool a `descrip
 ]
 ```
 
-- A `tool_search_output` loads `function`, `custom` and `namespace` tools, which the model then
-  calls as tools of the request. Your app's search can load tools that `tools` does not declare.
-- When a conversation moves to a model without tool search, the tools that your app's searches loaded
-  become tools of the request, and the searches stay out.
+- A `tool_search_output` loads `function`, `custom` and `namespace` tools. Your app's search can load
+  tools that `tools` does not declare.
+- On a model without tool search, the tools that your app's searches loaded become tools of the
+  request.
 - When a request defers a top-level tool without a `tool_search` tool, the gateway adds one for
   models that need it.[^deferred]
 - A search costs only its tokens, and the [hold](/docs/usage#how-a-request-is-charged) counts every
@@ -380,8 +363,7 @@ Continue until the reply holds a `program_output` and the model's message.
 - Only the provider account that ran a program can go on with it.
   [Another model](/docs/reference/provider-behavior#conversations-that-change-the-model) gets the
   program and its output as text.
-- A program costs only the tokens that the model reads and writes. The model reads everything that
-  the program returns, so have it return a short result.
+- A program costs only the tokens that the model reads and writes, so have it return a short result.
 
 ## Async tools
 
@@ -452,10 +434,9 @@ add the output to the request that you send when the tool is done:
 [Compare providers](/docs/providers) shows which providers run each tool, and the
 [catalog](https://stogas.ai/catalog) lists the hosted tools of each route.
 
-A request goes to deployments that run each hosted tool that it lists, even when `tool_choice` lets
-the model call no tool. When no deployment runs them all, the request
-[runs without the missing ones](#tools-that-a-deployment-lacks). A tool that is in no table here goes
-to the provider as you write it, with your
+A request goes to deployments that run each hosted tool that it lists. When there are none, it
+[runs without the missing ones](#tools-that-a-deployment-lacks). A tool that is not in this table goes to
+the provider as you write it, with your
 [own provider credential](/docs/reference/provider-behavior#unknown-tools).
 
 ```jsonc title="Responses"
@@ -472,17 +453,13 @@ The catalog also lists the price of each tool and its versions, such as `web_sea
 
 ### Send hosted calls back
 
-On Responses, a reply returns each hosted call as an item, such as a `web_search_call`, or as a
-hosted shell's `shell_call` and `shell_call_output`. Send these items back in `input` with the rest
-of the reply.
+On Responses, a reply returns each hosted call as an item, such as a `web_search_call`. Send these
+items back in `input` with the rest of the reply.
 
-Each deployment gets the calls that it can read: calls of a tool that its route runs, in the form
-that its provider returns them[^replay]. A
+A deployment gets the calls of the tools that its route runs[^replay]. A
 [conversation that changes the model](/docs/reference/provider-behavior#conversations-that-change-the-model)
-keeps a finished run of code or commands and a finished MCP call in a user message, and goes on
-without the other calls.
-
-An `image_generation_call` reaches only OpenAI and Azure, which read its image from a
+keeps finished runs of code and commands and finished MCP calls as text, and goes on without the other
+calls. An `image_generation_call` reaches only OpenAI and Azure, which read its image from a
 [stored response](/docs/providers/openai#image-generation) in your account.
 
 ### Search without the live web
@@ -496,10 +473,9 @@ An `image_generation_call` reaches only OpenAI and Azure, which read its image f
 ```
 
 With `external_web_access: false`, `web_search` reads only the pages that the provider already
-holds[^cached], and the search sends nothing to other sites. It is a hosted tool of its own, named
-`web_search_cached` in the [catalog](https://stogas.ai/catalog), in `request.hostedTools` and in
-request records, with its own [data handling](#data-handling-of-hosted-tools). A deployment without
-it runs the request without a search, never with one of the live web.
+holds[^cached], and the search sends nothing to other sites. The [catalog](https://stogas.ai/catalog),
+policies and request records name it `web_search_cached`. A deployment without it runs the request
+without a search, never with one of the live web.
 
 ### Domain filters
 
@@ -524,19 +500,18 @@ it runs the request without a search, never with one of the live web.
 - Each entry is a bare domain, such as `go.dev`, and also covers its subdomains.
 - Some providers take only one of the lists in a tool[^lists]. `web_search_preview` takes no
   filters.
-- A block list covers only the domains it names. Copies of a site on other domains can still appear.
 
 ### Data handling of hosted tools
 
-A hosted tool can send request content to services other than the model. A search or a fetch can
-run in a place that the provider does not name, and a fetched site's owner can keep the URLs that
-the tool fetches.
+A hosted tool can send request content to services other than the model, and a fetched site's owner can
+keep the URLs that the tool fetches. The [catalog](https://stogas.ai/catalog) shows each tool's data
+handling with its route.
 
 Your [routing policies](/docs/policies/routing) read a deployment's
 [data handling](/docs/policies/routing-fields#data-handling) joined with that of each hosted tool
-that the request lets the model call. The catalog shows each tool's data handling with its route.
-This filter keeps only deployments that process content in the US, so a request that lets the model
-call a `web_search` whose processing location is unknown goes to none of that route's deployments:
+that the request lets the model call. This filter keeps only deployments that process content in the
+US, so a request with a `web_search` whose processing location is unknown goes to none of that route's
+deployments:
 
 ```json title="policy.json"
 {
@@ -546,39 +521,14 @@ call a `web_search` whose processing location is unknown goes to none of that ro
 }
 ```
 
-A tool counts when the request lets the model call it:
-
-- `tool_choice: "none"` lets the model call no tool, and an `allowed_tools` choice only the tools
-  that it lists, so the other tools' data handling does not count.
-- A choice of a hosted tool, such as `{ "type": "web_search" }`, forces only the first call. The
-  model can call every other tool after it, so all of them count.
-- A tool still counts when the input approves its call or sends back a call that has not run, such
-  as an [`mcp` call](#your-data-and-the-server) or a search with the status `in_progress`, because
-  the provider runs that call before the model writes.
-- A [container](/docs/providers/openai#code-interpreter-and-hosted-shells) still counts when the
-  request mounts files or skills in it.
-
-`request.hostedTools` lists the hosted tools that count, and every `mcp`, `code_interpreter` and
-`shell` tool. A web tool that runs the provider's code also counts as
-`code_interpreter`[^web-code]. A policy can also refuse a tool by name:
-
-```json title="policy.json"
-{
-	"routing": {
-		"filter": "!('web_fetch' in request.hostedTools)"
-	}
-}
-```
-
-- A filter judges the request that a deployment gets. A deployment without web fetch passes this one
-  and runs the request [without the tool](#tools-that-a-deployment-lacks).
-- `web_search` and [`web_search_cached`](#search-without-the-live-web) are two names, so a filter that
-  refuses every web search refuses both.
-
-To accept a tool whose data handling a filter would refuse, such as a search that keeps the queries
-that the model writes, compare
-[`deployment.inferenceDataHandling`](/docs/policies/routing-fields#data-handling), the model
-call's own data handling, with `request.hostedTools`.
+- `tool_choice: "none"` and an `allowed_tools` choice leave out the tools that the model cannot call. A
+  forced hosted tool leaves none out, because the model can call the others after it.
+- A tool also counts when the input approves its call or sends back a call that has not run, and a
+  [container](/docs/providers/openai#code-interpreter-and-hosted-shells) when the request mounts files
+  or skills in it.
+- To accept a tool whose data handling a filter would refuse, compare
+  [`deployment.inferenceDataHandling`](/docs/policies/routing-fields#data-handling), the model call's
+  own data handling, with [`request.hostedTools`](#restrict-tools-with-a-policy).
 
 ### Holds for hosted tools
 
@@ -586,17 +536,13 @@ Hosted tools can make many calls in one request, so the [hold](/docs/usage#how-a
 reserves for them:
 
 - Without `max_tool_calls`, the hold covers ten calls of the most expensive hosted tool in the
-  request, and the model decides how many calls it makes. `max_tool_calls` limits the
-  calls[^max-tool-calls], and a value under ten lowers the hold.
+  request. `max_tool_calls` limits the calls[^max-tool-calls], and a value under ten lowers the hold.
 - The hold also covers 8,000 tokens of content for each call[^content], or a fetch's
-  `max_content_tokens`. Larger results cost more than the hold.
-- The model runs again after a call and reads the request's input and the earlier results again.
-  The hold covers one such pass for each call, at the cached input price where the provider caches
-  the pass and at the input price elsewhere.
+  `max_content_tokens`, and one more pass of the model over the request's input.
 - `tool_choice: "none"` turns hosted tools off, so the hold covers no calls.
 
-The provider does not stop at the hold. Settlement charges the calls and tokens that the provider
-reports, even when they are more than the hold.
+The provider does not stop at the hold. You pay for the calls and tokens that it reports, even when
+they are more.
 
 ## Remote MCP servers
 
@@ -678,38 +624,27 @@ approval only for some tools, name them:
 A server decides how long its tool list and its results are, so the
 [hold](/docs/usage#how-a-request-is-charged) reserves 8,000 input tokens for each of these:
 
-- The tool list of each server in `tools`. A server whose `mcp_list_tools` item you send back in
-  `input` adds none.
-- Each `mcp_approval_response` with `approve: true` whose call has not run. A call has run when an
-  `mcp_call` in the input names its `approval_request_id`, so the approvals of earlier turns that
-  you send again add nothing.
-- Ten calls when some tool runs without approval, or `max_tool_calls` if you set
-  it[^max-tool-calls]. Hosted tools share that limit, so a request that also searches the web
-  reserves these calls once.
+- The tool list of each server in `tools`, unless you send its `mcp_list_tools` item back in `input`.
+- Each approved call that has not run.
+- Ten calls when some tool runs without approval, or `max_tool_calls` if you set it[^max-tool-calls].
 
-`tool_choice: "none"`, a choice of one of your functions, or an `allowed_tools` choice without the
-server leaves calls without approval out of the hold. Tool lists still count, because the provider
-fetches them whatever `tool_choice` says, and so do approved calls, because they answer earlier
-requests. You pay for the tokens of tool lists and results, with no price per call. Settlement
-charges what the provider reports, even when it is more than the hold.
+You pay for the tokens of tool lists and results, even when they are more than the hold. There is no
+price per call.
 
 ### Your data and the server
 
 - The server receives the arguments that the model writes, and what it returns goes to the model.
   [Redaction](/docs/pii-redaction) and [policies](/docs/policies) cover what you send, not what
   the server returns.
-- Your request names the server, so the catalog states every data handling fact of the `mcp` tool
-  as unknown. A [routing filter](/docs/policies/routing) on data handling refuses a request that
-  lets the model call an `mcp` tool, or whose input approves a call or sends one back for the
-  provider to run.
+- The catalog states the data handling of the `mcp` tool as unknown, so a
+  [routing filter](/docs/policies/routing) on data handling refuses a request that lets the model call
+  one.
 - To use a server under such a policy, connect to it in your application and pass its tools as
   [functions](#call-a-function). Redaction, [exports](/docs/export) and policies then cover its
-  tools and results as they cover your other tools.
+  tools and results.
 - The gateway sends `authorization`, `headers` and `server_url` to the provider unchanged, and
-  redaction skips the server's settings. The response returns the tool as the provider does, with
-  `<redacted>` for `authorization` and for each header value.
-- Exports and provider error messages show `[omitted]` for those values. An export keeps only the
-  scheme, host and port of `server_url`, because a URL can carry a token too.
+  redaction skips them. Exports and error messages leave the secrets out, and keep only the scheme, host
+  and port of the URL.
 - With redaction on, the arguments of an `mcp_approval_request` that you send back are redacted
   too, so the approved call runs with the redacted arguments.
 
@@ -727,6 +662,22 @@ and one connector:
 }
 ```
 
+| Filter                                                                                                 | Effect                                                             |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `request.clientTools == []`                                                                            | Refuses every tool that your application runs                      |
+| `!('run_shell' in request.clientTools)`                                                                | Refuses requests that let the model call `run_shell`               |
+| `request.clientTools.all(tool, tool.startsWith('crm_'))`                                               | Allows only tools whose names start with `crm_`                    |
+| `!request.clientTools.exists(tool, tool.matches('^(run\|exec)_.*$'))`                                  | Refuses tools whose names match a regular expression               |
+| `request.hostedTools == []`                                                                            | Refuses hosted tools, remote MCP servers included                  |
+| `!('web_fetch' in request.hostedTools)`                                                                | Refuses one hosted tool                                            |
+| `!('mcp' in request.hostedTools)`                                                                      | Refuses remote MCP servers                                         |
+| `!('unknown' in request.hostedTools)`                                                                  | Refuses tools that the gateway doesn't know                        |
+| `!(provider.id == 'anthropic' && request.hostedTools != [])`                                           | Sends requests with hosted tools to providers other than Anthropic |
+| `request.mcpServers.all(server, server.startsWith('mcp.example.com/'))`                                | Allows only the servers of one host                                |
+| `request.mcpServersWithoutApproval == []`                                                              | Refuses MCP calls that run without approval                        |
+| `request.mcpTools.all(tool, tool.startsWith('mcp.example.com/mcp#get_'))`                              | Allows only the tools of one server whose names start with `get_`  |
+| `!request.mcpTools.exists(tool, tool in ['mcp.example.com/mcp#*', 'mcp.example.com/mcp#delete_repo'])` | Refuses one tool of a server                                       |
+
 `request.mcpServers` names each server by one of these:
 
 | The tool sets  | Name                                                                      |
@@ -735,97 +686,35 @@ and one connector:
 | `connector_id` | `connector:` and the ID in lowercase, such as `connector:connector_gmail` |
 | `tunnel_id`    | `tunnel:` and the ID in lowercase                                         |
 
-- Each server has one name, however a request spells its URL. The host is in lowercase, an
-  international name is in its ASCII form, such as `xn--bcher-kva.example`, and the path is as the
-  request wrote it. A URL without a path reads as `mcp.example.com/`.
-- A port shows only when it is not 443, as in `mcp.example.com:8443/mcp`. The query string is left
-  out.
-- One host can serve many servers, each at its own path, so a name holds the path. To allow every
-  server of a host, compare the start of the name: `server.startsWith('mcp.example.com/')`.
-
-This one refuses one tool of a server. `request.mcpTools` names a tool by its server, `#` and the
-tool's name. A server whose `allowed_tools` names no tools reads as `mcp.example.com/mcp#*`,
-because the model can call any of its tools, so the filter refuses that too:
-
-```json title="policy.json"
-{
-	"routing": {
-		"filter": "!request.mcpTools.exists(tool, tool in ['mcp.example.com/mcp#*', 'mcp.example.com/mcp#delete_repo'])"
-	}
-}
-```
-
-This one lets only one server run calls without your application's approval:
-
-```json title="policy.json"
-{
-	"routing": {
-		"filter": "request.mcpServersWithoutApproval.all(server, server == 'mcp.example.com/mcp')"
-	}
-}
-```
-
-| Filter                                                                                   | Effect                                                             |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `request.clientTools == []`                                                              | Refuses every tool that your application runs                      |
-| `!('mcp' in request.hostedTools)`                                                        | Refuses remote MCP servers                                         |
-| `request.mcpServersWithoutApproval == []`                                                | Refuses MCP calls that run without approval                        |
-| `!('run_shell' in request.clientTools)`                                                  | Refuses requests that let the model call `run_shell`               |
-| `request.clientTools.all(tool, tool.startsWith('crm_'))`                                 | Allows only tools whose names start with `crm_`                    |
-| `!request.clientTools.exists(tool, tool.matches('^(run\|exec)_.*$'))`                    | Refuses tools whose names match a regular expression               |
-| `request.mcpServers.all(server, server.startsWith('mcp.example.com/'))`                  | Allows only the servers of one host                                |
-| `request.mcpTools.all(tool, tool.startsWith('mcp.example.com/mcp#get_'))`                | Allows only the tools of one server whose names start with `get_`  |
-| `!request.mcpTools.exists(tool, tool.endsWith('#*') \|\| tool.endsWith('#delete_repo'))` | Refuses a server that offers `delete_repo` or every tool           |
-| `request.hostedTools == []`                                                              | Refuses hosted tools, remote MCP servers included                  |
-| `!('unknown' in request.hostedTools)`                                                    | Refuses tools that the gateway doesn't know                        |
-| `!(provider.id == 'anthropic' && request.hostedTools != [])`                             | Sends requests with hosted tools to providers other than Anthropic |
-
-- A filter compares names with `==`, `in`, `startsWith`, `endsWith`, `contains` and `matches`.
-  `matches` takes an [RE2](https://github.com/google/re2/wiki/Syntax) regular expression and finds
-  it anywhere in a name, so begin it with `^` and end it with `$` to match the whole name.
+- A server has the same name however a request spells its URL. The host is in lowercase, a port shows
+  only when it is not 443, and the query string is left out.
+- `request.mcpTools` names a tool by its server, `#` and the tool's name. A server whose
+  `allowed_tools` names no tools reads as `mcp.example.com/mcp#*`, because the model can call any of
+  them.
 - List the MCP servers and tools to allow rather than those to refuse, because one server can have
   many addresses and a list of refused tools must also refuse `#*`.
-- A `server_url` must be an `https` URL that every URL parser reads as the same server.
-  Otherwise the request returns `400`, with or without a filter, because a provider could connect
-  to another server than the one that a filter checked. This refuses a user name before the host,
-  a space, a backslash, a `.` or `..` path segment, an empty path segment, an encoded slash, and a
-  number in place of a host name, such as `https://2130706433/`.
-- A function name, an MCP server name or an MCP tool name longer than 1,024 bytes returns `400`
-  with the code `invalid_request`.
-- Where one address serves every account and the token selects the account, a filter cannot tell
-  one account from another.
-- `tool_choice: "none"` empties `request.clientTools` and takes web tools, `file_search` and
-  `image_generation` out of `request.hostedTools`, because the model can call none of them. A web
-  tool stays when the input sends back a call of it that has not run, because the provider runs
-  that call before the model writes. A choice of one function still counts every function, and a
-  choice of a hosted tool counts every tool.
-- An `mcp` tool, `code_interpreter` and a hosted `shell` count whenever the request lists them,
-  whatever `tool_choice` says, because the provider can connect to a listed server or start a
-  container before the model chooses a tool. A hosted `shell` counts in `request.hostedTools`, not
-  in `request.clientTools`.
-- `request.clientTools` lists the tools of a namespace by their own names, without the namespace,
-  and the tools that a [tool search](#tool-search) in `input` loaded.
-- An MCP server that your application connects to itself gives the model ordinary tools, so its
-  tools are in `request.clientTools` and no field names the server. Many MCP clients put the
-  server's name in each tool's name, such as `mcp__github__create_issue`, so
-  `request.clientTools.all(tool, !tool.startsWith('mcp__') || tool.startsWith('mcp__github__'))`
-  allows only that server's MCP tools.
-- A tool that the gateway [doesn't know](/docs/reference/provider-behavior#unknown-tools) can run at
-  the provider or in your application. It puts `unknown` in `request.hostedTools` and its name in
-  `request.clientTools`, or its type when it has no name. A new version of a hosted tool also counts
-  as that tool, whatever `tool_choice` says.
-- An `mcp` tool with an unknown field can reach another server. Your own credential at OpenAI sends
-  the field, so the tool also counts as a server without a name, which no list of allowed servers
-  holds, with every tool allowed and no approval.
-- A provider's shell, file editing, memory, computer or video tool[^provider-tools] counts under its
-  name when your application runs it: `shell`, `apply_patch`, `computer`, `browser`, `bash`, `memory`,
-  `str_replace_based_edit_tool` or `video_read`.
-- Your application names its tools, so a filter on `request.clientTools` cannot stop an
-  application that gives a tool another name. The filter reads the tools that a request declares, and
-  a model can still [call another one](#run-the-call), which your application must not run.
-- An MCP server names its tools too, so a filter on `request.mcpTools` holds only while the server
-  keeps those names. Allow the servers that you trust with `request.mcpServers`, because the
-  provider connects only to the servers that the request lists.
+- A `server_url` that URL parsers could read as different servers returns `400`, such as one with a user
+  name or a backslash.
+- A function name, an MCP server name or an MCP tool name longer than 1,024 bytes returns `400`.
+
+What counts as a tool of the request:
+
+- `tool_choice: "none"` leaves out the tools that the model cannot call. An `mcp` tool,
+  `code_interpreter` and a hosted `shell` still count, because the provider can connect to the server or
+  start the container before the model chooses a tool.
+- `request.clientTools` lists the tools of a namespace by their own names, the tools that a
+  [tool search](#tool-search) in `input` loaded, and a provider's tools that your application
+  runs[^provider-tools], such as `shell`, `bash` or `computer`.
+- An MCP server that your application connects to itself gives the model ordinary tools. Many MCP
+  clients put the server's name in each tool's name, such as `mcp__github__create_issue`.
+- A web tool that runs the provider's code also counts as `code_interpreter`[^web-code].
+- A tool that the gateway [doesn't know](/docs/reference/provider-behavior#unknown-tools) puts `unknown`
+  in `request.hostedTools` and its name in `request.clientTools`. An `mcp` tool with an unknown field
+  counts as a server without a name.
+
+A deployment without a hosted tool passes a filter that refuses the tool, and
+[runs the request without it](#tools-that-a-deployment-lacks). Applications and MCP servers choose the
+names of their tools, so a filter on a name holds only while they keep it.
 
 ## Tools that a deployment lacks
 
@@ -841,27 +730,23 @@ This one lets only one server run calls without your application's approval:
 { "dropped_params": ["tools"] }
 ```
 
-Every model that calls functions takes your functions, custom tools and namespaces. Any other tool
-works only with some models: one that the provider runs, such as `web_search`, and one that a model
-knows by its type, such as `apply_patch`[^computer].
+Every model that calls functions takes your functions, custom tools and namespaces. A tool that the
+provider runs, such as `web_search`, or that a model knows by its type, such as
+`apply_patch`[^computer], works only with some models.
 
 The gateway sends a request to deployments that take all of its tools. When there are none, it uses
-those that lack the fewest, and sends the request without the tools that they lack. One list of
-tools therefore works with every model.
+those that lack the fewest, and sends the request without the tools that they lack.
 
 - The record's [`dropped_params`](/docs/request-records#dropped-parameters) lists `tools`. A
   [dry run](/docs/reference/provider-behavior#see-what-the-provider-receives) names each tool, as in
   `tools.web_search`.
 - A `tool_choice` that asks for a missing tool returns `400` with `unsupported_tool`, because no reply
   could hold the call.
-- A limit on what a tool can reach goes with the tool. A deployment that cannot keep a search to its
-  `filters`, or an MCP server to its `allowed_tools`, gets the request without the tool.
+- A deployment that cannot keep a tool to its limits, such as a search to its `filters` or an MCP
+  server to its `allowed_tools`, gets the request without the tool.
 - A setting that only tunes a tool or caps its calls, such as `search_context_size` or `max_uses`,
-  stays out alone, and `dropped_params` lists `tool_settings`.
-- A deployment without a cap on all calls together runs the tools without `max_tool_calls`, and
-  `dropped_params` lists it.
-- When a [policy](#restrict-tools-with-a-policy) or your credentials leave no deployment that takes
-  all of the tools, the request uses the next ones in the same way.
+  stays out alone, and `dropped_params` lists `tool_settings`, or `max_tool_calls` for the cap on all
+  calls.
 
 To get an error in place of a missing tool, let a
 [policy](/docs/policies/routing#dropped-parameters) keep every tool, or send

@@ -42,9 +42,7 @@ Type words to search names, IDs and aliases, or filter on a field that the searc
 - `:` finds text that contains the value, and numbers, `true` or `false` that equal it. `=`, `!=`,
   `<`, `<=`, `>` and `>=` compare. Text ignores case.
 - A list, such as `deployment.inputModalities`, matches when one of its entries matches.
-- `!=` also matches deployments that do not state the field, and other comparisons do not. Routing
-  policies treat these values differently, as
-  [Missing values](/docs/policies/expressions#missing-values) explains.
+- `!=` also matches deployments that do not state the field, and other comparisons do not.
 
 ## Choose a model
 
@@ -87,18 +85,11 @@ When no model has the name but another node of the catalog does, the request ret
 | `openai`             | openai is an author and a provider, not a model. Write author:openai or provider:openai. |
 | `azure/gpt-5.6-sol`  | azure is a provider, not an author. Write provider:azure gpt-5.6-sol.                    |
 
-An alias is another name for one model:
+An alias is a name that the author's API accepts for the model, such as `gpt-5.5` for
+`gpt-5.5-2026-04-23`, or the name of the repository with its weights. When the author points a name at a
+newer model, a catalog update moves the alias. To stay on one model, send its model ID.
 
-- A name that the author's API accepts for it, such as `gpt-5.5` for `gpt-5.5-2026-04-23` or
-  `claude-haiku-4-5-20251001` for `claude-haiku-4-5`.
-- The name of the repository with its weights, such as `mistral-medium-3.5-128b` for
-  `mistral-medium-3-5`.
-
-When the author points a name at a newer model, a catalog update moves the alias. To stay on one
-model, send its model ID.
-
-A request that names a deployment stays on that deployment: the gateway never moves it to
-another tier, region or provider.
+A request that names a deployment never moves to another tier, region or provider.
 
 The response's `model` field names the model that served the request by its model ID, such as
 `gpt-5.6-sol`, whichever form you sent and whichever provider served it. In the request record, each
@@ -109,35 +100,28 @@ that moment.
 ### Checkpoints
 
 `deepseek-v4-pro-0423` and `deepseek-v4-pro-0813` are two models, because DeepSeek published both
-checkpoints under one name. A model ID always names one checkpoint, and every deployment of the
-model runs it, whatever the provider calls it. The name itself is a [group](#groups):
-`group:deepseek-v4-pro` selects among its checkpoints.
+checkpoints under one name. A model ID always names one checkpoint, whatever the provider calls it,
+and `group:deepseek-v4-pro` selects among them.
 
-A provider can offer a name that has several checkpoints without saying which one it runs. The offer
-then belongs to a model of its own in the same group, such as `deepseek-v4-pro-unversioned`, whose
-record states only what all the checkpoints have in common.
+When a provider does not say which checkpoint it runs, its offer is a model of its own in the same
+group, such as `deepseek-v4-pro-unversioned`.
 
 ### The same name from several authors
 
-`glm-5.3-flash-uncensored-dealignai` is the model that dealign.ai published, because other authors
-publish different weights under the same name. The ID of a model whose name says that its refusals
-were removed always ends with its author, and so does the ID of any model that takes a name the
-catalog already holds. You can put the author first instead: `dealignai/glm-5.3-flash-uncensored`
-names the same model. When a provider offers such a name and does not say whose weights it runs, the
-catalog leaves the offer out.
+Several authors can publish different weights under one name. The model ID then ends with the author,
+as `glm-5.3-flash-uncensored-dealignai` does for the model that dealign.ai published. You can put the
+author first instead: `dealignai/glm-5.3-flash-uncensored` names the same model.
 
 ### Models made from other models
 
 A fine-tune, a merge or an edit of another model's weights is a model of its own, and so is a model
-that its author runs with instructions and tools for one field, such as law. The record names every
-model that it was made from, and [policies can read](/docs/policies/routing-fields#model) where it
-comes from: `model.baseModelIds`, `model.originAuthorIds` and `model.originCountries`. Each holds
-`unknown` when an author does not say which model it used. Weights without their refusals also have
+that its author runs with instructions and tools for one field, such as law.
+[Policies can read](/docs/policies/routing-fields#model) where it comes from in `model.baseModelIds`,
+`model.originAuthorIds` and `model.originCountries`, and whether its refusals were removed in
 `model.refusalsRemoved`.
 
-This filter keeps the versions of GLM-5.3 Flash without refusals, whoever published them. Send it as
-a [request policy](/docs/policies/request-policies) with the model `auto`, and add a sort by price to
-take the cheapest:
+This [request policy](/docs/policies/request-policies) with the model `auto` selects the cheapest
+version of GLM-5.3 Flash without refusals, whoever published it:
 
 ```json title="Request policy"
 {
@@ -171,34 +155,12 @@ the two, as this one does for every version of Claude Opus 5:
 
 A group has no order of its own. The [sort criteria](/docs/policies/routing#ordering) of your
 policies choose the model, and when they leave several tied, the request returns `model_ambiguous`
-with their IDs.
+with their IDs. A new organization's policy has the
+[default order](/docs/policies/routing#default-order), which puts the newest model first, so requests
+move to a new model on the day it joins the catalog. To stay on one model, send its model ID.
 
-- A new organization's policy has the [default order](/docs/policies/routing#default-order), a rule
-  that you can change or remove. It puts the newest model first, by release date, so requests move
-  to a new model on the day it joins the catalog. Among models with the same release date, it
-  selects the cheapest. [Models made from other models](#models-made-from-other-models) come last.
-- To stay on one model, send its model ID.
-- A deployment that needs approval joins a group only for a credential that has the
-  [account options](/docs/byok#account-options) that the deployment requires.
-
-```json title="The cheapest model of any group, whatever its age"
-{
-	"routing": {
-		"sort": [{ "by": "blendedPrice(3, 1)" }]
-	}
-}
-```
-
-To limit a key to one group, allow only that group in the key's
-[routing policy](/docs/policies/routing#allow-and-deny-lists):
-
-```json title="Key policy"
-{
-	"routing": {
-		"nodes": { "allow": ["group:claude-opus"] }
-	}
-}
-```
+A deployment that needs approval joins a group only for a credential that has the
+[account options](/docs/byok#account-options) that the deployment requires.
 
 ### How the gateway chooses a deployment
 
@@ -211,15 +173,12 @@ For a model ID, the gateway:
 3. Sends the request to the first deployment.
 
 Only policies order deployments. With the [default order](/docs/policies/routing#default-order), the
-cheapest deployment comes first, with input weighed three times output, like [`blendedPrice(3,
-1)`](/docs/policies/expressions#blended-price). For example, OpenAI and Azure charge the same for a
-model, and your request has credentials for both. The request goes to the Azure deployment, whose ID
-sorts first, then to the OpenAI one. A dearer `-us` deployment comes after both. When the criteria
-leave deployments tied, the request returns [`deployment_ambiguous`](/docs/policies/routing#ties).
+cheapest deployment comes first. When the criteria leave deployments tied, the request returns
+[`deployment_ambiguous`](/docs/policies/routing#ties).
 
 To let your policies choose the model, send `auto`, or leave out `model` where your SDK allows that.
 The gateway then considers the Standard tier, or the tier in `service_tier`, of every model that your
-credentials and policies allow, and the sort criteria choose the model.
+credentials and policies allow.
 
 ### Choose the providers of a request
 
@@ -287,12 +246,9 @@ such as a cheaper Flex tier or US-only inference. Each is a separate deployment 
 and its ID adds a suffix to the standard deployment ID, such as `-flex`, `-fast`, `-pro`, `-us` or
 `-eu`. The [provider pages](/docs/providers) list each provider's options.
 
-When another company runs the model, the ID names it with `-<company>-hosted`, such as
-`azure-claude-opus-5-5-v1-anthropic-hosted`. `-unknown-hosted` marks a deployment whose provider
-forwards requests to a company that it does not name. An Azure model version that Azure numbers
-adds `-v` and the number. The suffixes come in this order: Azure version, hosting, Pro, tier, then
-location, as in `google-cloud-claude-opus-5-5-anthropic-hosted-fast-us`.
-[Companies](/docs/policies/routing-fields#companies) explains the hosting.
+When [another company](/docs/policies/routing-fields#companies) runs the model, the ID names it with
+`-<company>-hosted`, such as `azure-claude-opus-5-5-v1-anthropic-hosted`, or with `-unknown-hosted`
+when the provider does not say who does.
 
 To select one:
 
@@ -306,21 +262,14 @@ To select one:
 
 ### Retired models
 
-A provider names a retirement date for the shutdown of a model, an API or its whole service, and
-the catalog states it on the deployment, route or provider. Requests continue until that date has
-ended in every time zone, at 12:00 UTC the next day. A deployment retires with its last route, and
-a model with its last deployment.
-
-A request whose `model` field selects only what has retired gets `model_retired` with the date.
-Examples are a retired deployment, a group whose models have all retired, and `provider:azure` with
-a model that Azure no longer serves. A request that reaches a provider after its shutdown can
-[fall back](/docs/policies/fallbacks) to the next deployment. Policies keep
-retired IDs, which match nothing.
+The catalog states the date on which a provider shuts down a deployment. Requests continue until that
+date has ended in every time zone, at 12:00 UTC the next day. After that, a request whose `model` field
+selects only what has retired gets `model_retired` with the date. Policies keep retired IDs, which match
+nothing.
 
 ### Deployments that we do not serve
 
-The catalog lists the whole market, so it also lists what we do not support: batch APIs, offers for
-which the provider publishes no price in US dollars, and models that no provider we support offers.
+The catalog lists the whole market, so it also lists what we do not support, such as batch APIs.
 Each deployment states how we serve it:
 
 - `stogasByok` is `true` when we serve it with [your own credential](/docs/byok).

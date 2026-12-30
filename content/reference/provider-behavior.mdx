@@ -50,14 +50,9 @@ returns `400`:
 | Messages                    | `billing_policy`                      | Not available. The credential that sends a request pays for it                                              |
 | Messages                    | A document with a `content` source    | A document with a `text` source                                                                             |
 
-These fields hold a prompt, tools, a format or a limit, so each one also returns `400` on an API that
-lacks it:
-
-| API              | Its own fields                                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Chat Completions | `messages`, `max_completion_tokens`, `response_format`, `web_search_options`                                             |
-| Responses        | `input`, `instructions`, `prompt`, `conversation`, `previous_response_id`, `text`, `max_output_tokens`, `max_tool_calls` |
-| Messages         | `messages`, `system`, `mcp_servers`, `container`, `output_config`                                                        |
+A field of one API that holds a prompt, tools, a format or a limit also returns `400` on an API that does
+not have it, such as `previous_response_id` and `conversation` outside Responses, or `mcp_servers` and
+`output_config` outside Messages.
 
 ## Parameters that a deployment lacks
 
@@ -123,16 +118,12 @@ deployments that have it serve the request, which returns `400` when there is no
 A request runs without a field that the gateway doesn't know, and no provider gets the field. Your
 client therefore keeps working when its next version sends a new one.
 
+- A limit with a misspelled name limits nothing. To get an error that names the field instead, let your
+  policies [drop no parameter](/docs/policies/routing#dropped-parameters).
 - The record says only that the request had such fields. A
   [dry run](#see-what-the-provider-receives) names them by their paths, such as
   `messages.priority`.
-- This applies to every object of a request. A limit with a misspelled name therefore limits
-  nothing. To get an error that names the field instead, let your policies
-  [drop no parameter](/docs/policies/routing#dropped-parameters).
-- A field of a tool goes to the provider that writes the API, with your
-  [own credential](#unknown-tools).
-- The gateway ignores every header that it doesn't know. Of your headers, only
-  [`anthropic-beta`](/docs/providers/anthropic#beta-values) reaches a provider.
+- Of your headers, only [`anthropic-beta`](/docs/providers/anthropic#beta-values) reaches a provider.
 
 An unknown field of `policy`, `provider` or `encryption_keys` returns `400`, because these tell the
 gateway itself what to do. So does an unknown type of message part, because the model would miss
@@ -152,29 +143,23 @@ its release. The gateway sends a tool that it doesn't know as you write it:
 }
 ```
 
-- The same holds for the calls and the results of such a tool, for a `tool_choice` that names it, for
-  an unknown value of `include`, and on Messages for an unknown type of content block.
+- The same holds for the calls and the results of such a tool, for an unknown field of a tool that the
+  gateway knows, for an unknown value of `include`, and on Messages for an unknown type of content
+  block.
 - A model of any other provider gets the request
-  [without the tool](/docs/model-tools#tools-that-a-deployment-lacks), because the gateway cannot
-  translate what it doesn't know. A conversation that holds calls of the tool returns `400` there.
-- The provider checks the tool, and you get its error.
+  [without the tool](/docs/model-tools#tools-that-a-deployment-lacks). A conversation that holds calls
+  of the tool returns `400` there.
 - Your provider account pays for what the tool does. The gateway knows no price for it, so the cost in
-  the request record covers the tokens and the calls of other tools.
-- An unknown field of a tool that the gateway knows goes only to the provider that writes the API:
-  OpenAI on Responses and Anthropic on Messages. Other providers of the same API would refuse it, so
-  they get the tool without the field, unless the request also has an unknown tool.
-- A policy reads such a request as one with the hosted tool `unknown`, whose
-  [data handling](/docs/model-tools#data-handling-of-hosted-tools) nobody states. See
-  [Restrict tools with a policy](/docs/model-tools#restrict-tools-with-a-policy).
-- Under a policy that must read all that a request says, to [redact](/docs/pii-redaction) or
-  [screen](/docs/screening) it, the request runs without an unknown tool and without an unknown field.
+  the request record leaves it out.
+- A policy reads such a request as one with the hosted tool `unknown`, which it can
+  [refuse](/docs/model-tools#restrict-tools-with-a-policy). Under a policy that
+  [redacts](/docs/pii-redaction) or [screens](/docs/screening) the request, it runs without the tool.
 
 A Stogas-managed credential runs only the tools that the gateway knows and whose whole price a reply
 states. Chat Completions takes only `function` and `custom` tools.
 
 ## Fields that the gateway changes
 
-- A field that the gateway doesn't know [stays out](#unknown-fields).
 - `client_metadata`, which Codex sends with each Responses request, is accepted and never sent to
   the provider.
 - `null`, and the defaults that SDKs send, such as `n: 1`, `parallel_tool_calls: true` or a
@@ -183,14 +168,12 @@ states. Chat Completions takes only `function` and `custom` tools.
 - `prompt_cache_key` works with every model, and only the models that use it receive it. See
   [Prompt caching](/docs/prompt-caching#provider-controls).
 - The gateway asks a provider to store a response only when the request sends `store: true` or
-  continues a stored response, with your own credential at a provider that stores responses, such
-  as [OpenAI](/docs/providers/openai#stored-responses). A Stogas-managed credential never stores a
-  response, so such a request returns `400` when no credential of yours can serve it.
+  continues a [stored response](/docs/providers/openai#stored-responses), and only with your own
+  credential.
 - `safety_identifier`, `user` and the `metadata.user_id` of Messages tell the provider which of your
-  users sent a request, so the provider can act on that user instead of your whole account. Send an
-  opaque value, such as a hash of your user ID: redaction doesn't change these fields. With your own
-  credential, providers that accept them receive them. With a Stogas-managed credential, the gateway
-  removes them.
+  users sent a request, so that it can act on that user instead of your whole account. Send an opaque
+  value, such as a hash of your user ID, because redaction doesn't change these fields. With a
+  Stogas-managed credential, the gateway removes them.
 - Models with OpenAI's API take a `metadata.user_id` as `safety_identifier`. A value of more than 64
   characters, such as Claude Code's, goes as the first 63 characters of its SHA-512 hash, which
   [one command](/docs/providers/google-ai-studio#end-users) prints.
@@ -200,10 +183,8 @@ states. Chat Completions takes only `function` and `custom` tools.
 - On Chat Completions, `max_tokens` is another name for `max_completion_tokens`, and `stop_sequences`
   for `stop`. A request can hold both names with the same value.
 - Streamed Chat Completions always include usage.
-- Sampling values, such as `temperature`, reach the provider unchanged, and the provider decides
-  which values its model accepts. GPT models take no `temperature` and no `top_p` while they reason,
-  and Claude takes no [`top_p` beside a `temperature`](/docs/providers/anthropic#sampling), so these
-  stay out.
+- GPT models take no `temperature` and no `top_p` while they reason, and Claude takes no
+  [`top_p` beside a `temperature`](/docs/providers/anthropic#sampling), so these stay out.
 
 ## See what the provider receives
 
@@ -249,12 +230,10 @@ curl https://api.stogas.ai/v1/chat/completions \
   names the first of what they stand for, such as `["tools.web_search", "temprature"]`.
 - `capped_params` names the parameters that your policies'
   [output caps](/docs/policies/output) lowered or set.
-- `headers` lists the headers that the request itself adds, such as `anthropic-beta`. The headers
-  that sign in to the provider and the provider's address depend on your credential and are never
-  shown.
-- A dry run places no hold, costs nothing, doesn't count toward your [limits](/docs/policies/limits)
-  and leaves no request record. An [encrypted policy or credential](/docs/customer-encryption) still
-  needs its key in `encryption_keys`.
+- `headers` lists the headers that the request itself adds, such as `anthropic-beta`.
+- A dry run costs nothing, doesn't count toward your [limits](/docs/policies/limits) and leaves no
+  request record. An [encrypted policy or credential](/docs/customer-encryption) still needs its key in
+  `encryption_keys`.
 
 ## Conversation state
 
@@ -295,12 +274,6 @@ Image and audio output are not available, except the images of the `image_genera
 [OpenAI](/docs/providers/openai#image-generation) and
 [Azure](/docs/providers/azure#image-generation). See
 [Images and files](/docs/input-files) for the input that each provider accepts.
-
-## Streams and cancellation
-
-Errors before the response starts use an HTTP status. Later errors arrive as an event in the
-stream. A cancelled request can still be billed for the usage that the provider reports. See
-[Streaming](/docs/streaming) and [Errors](/docs/reference/errors).
 
 ## Messages
 

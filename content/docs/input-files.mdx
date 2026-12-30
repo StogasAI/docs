@@ -53,9 +53,6 @@ the file itself.
 
 An image can be an HTTP(S) URL or a base64 data URL. On Responses, `file_id` also works[^sources].
 
-Some providers refuse an image whose data URL declares the wrong media type, such as `image/png`
-for a JPEG. The gateway corrects the type of an inline PNG, JPEG, GIF or WebP image.
-
 ## Send a document
 
 ```jsonc tab="Chat Completions"
@@ -294,9 +291,6 @@ office documents away from a model:
   holds up to 64 entries.
 - An attachment passes when `allow` names its type and `deny` does not. Without `allow`, every type
   that `deny` does not name passes. An empty `allow` refuses every attachment.
-- When several policies set lists, an attachment must pass each of them. A [rule](/docs/policies/rules)
-  can set lists for some candidates only, and routing then leaves out the candidates that refuse an
-  attachment.
 
 The gateway reads the type from the data URL or `file_type`, and checks it against the start of the
 content. When neither names a type, the extension of `filename` does.
@@ -320,15 +314,13 @@ content. When neither names a type, the extension of `filename` does.
 An attachment whose type the lists cannot check is refused, so a list that names `image/png`
 refuses an image URL. Send such a file inline with its media type.
 
-A refusal fails the request with `attachment_unsupported`. The error's `param` names the attachment,
-and its message gives the type, such as
-`messages[0].content[1] is image/svg+xml, which input.mediaTypes refuses`.
+A refusal fails the request with `attachment_unsupported`, and the message names the attachment and
+its type.
 
 ## When no candidate reads a file
 
-[Routing](/docs/policies/routing) leaves out each candidate that cannot read an attachment. This
-uses none of the [fallbacks](/docs/policies/fallbacks). A candidate cannot read
-an attachment when:
+[Routing](/docs/policies/routing) leaves out each candidate that cannot read an attachment, before any
+provider is called. A candidate cannot read an attachment when:
 
 - Its deployment or route does not take the input type or the [source](#send-a-document). See
   [Supported formats](#supported-formats).
@@ -338,11 +330,8 @@ an attachment when:
   [PII redaction](/docs/pii-redaction). These need text, so they refuse URLs, file IDs and files
   that the gateway does not [extract](/docs/text-extraction).
 
-When no candidate is left that can read an attachment, the request fails at once with
-`attachment_unsupported`, and `param` names the attachment. If a candidate that can read it left
-for another reason, such as a disabled credential, the error gives that reason. If every attachment
-has a candidate but no candidate reads them all, the error names them. Send them in separate
-requests.
+When no candidate is left, the request fails with `attachment_unsupported`, and `param` names the
+attachment. When no candidate reads all of the attachments together, send them in separate requests.
 
 A file ID names a file in one provider account, so a request with a `file_id` also fails with
 `attachment_unsupported` when more than one BYOK credential can serve it. Name the provider in the

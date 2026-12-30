@@ -37,11 +37,10 @@ If your Anthropic workspace allows only US inference, add this rule to the crede
 
 A Standard request runs on your account's
 [Priority Tier](https://platform.claude.com/docs/en/api/service-tiers) commitment while the
-commitment has capacity, as Anthropic's API does by default. On the
+commitment has capacity. The response then reports the service tier `priority`, and the request
+record's attempt has [`reserved_capacity`](/docs/request-records#reserved-capacity) `true`. On the
 [Messages API](/docs/reference/provider-behavior#messages), send `"service_tier": "standard_only"`
-to keep a request off it. When the commitment ran a request, the response reports the service
-tier `priority`, and the request record's attempt has
-[`reserved_capacity`](/docs/request-records#reserved-capacity) `true`.
+to keep a request off the commitment.
 
 ## Zero data retention
 
@@ -85,19 +84,9 @@ Claude Platform on AWS and Claude Models on Google Cloud (Anthropic managed), th
 
 The agreement leaves out
 [some features](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention#feature-eligibility),
-and Anthropic runs most requests that use one without an error. A request with any of these lists
-neither `hipaa-eligible` nor `hipaa`, so a policy that requires
-[`hipaa`](/docs/policies/routing-fields#certifications) refuses it:
-
-- Web fetch, code execution, a remote MCP server, and a version of web search that
-  [Claude's code can call](#web-tools-that-claudes-code-calls)
-- A [tool search](#tool-search) that Claude runs
-- The browser toolset
-- A file that you name by its ID, because the agreement covers only files inside the request
-- The wait tool, and a tool result with a `status`, which [async tools](#async-tools) use
-- `context_management`, which edits or [compacts](#compaction) the conversation
-- `diagnostics`, which explains a [cache miss](#prompt-caching)
-- `thinking` with `"display": "titles"`
+such as web fetch, code execution, remote MCP servers and files that you name by ID, and Anthropic runs
+most requests that use one without an error. For us, such a request lists neither `hipaa-eligible` nor
+`hipaa`, so a policy that requires [`hipaa`](/docs/policies/routing-fields#certifications) refuses it.
 
 ## Verification programs
 
@@ -107,10 +96,8 @@ for security work and the
 [Life Sciences Verification Program](https://support.claude.com/en/articles/16975617) for biology
 research.
 
-The catalog lists the programs that open a deployment under `requiredAccountOptions`, and a
-credential with any one of them reaches it. When an admin has assigned a program to the workspace
-of your API key, turn on the program's [account option](/docs/byok#account-options) on the
-credential.
+When an admin has assigned a program to the workspace of your API key, turn on the program's
+[account option](/docs/byok#account-options) on the credential.
 
 The Life Sciences Verification Program keeps the requests of its workspace whatever your
 organization agreed, so a credential states either the program or a retention arrangement. The Cyber
@@ -182,10 +169,8 @@ A deployment that lacks `top_k`, `task_budget` or `context_management` runs the 
 }
 ```
 
-- `task_budget` guides the model and does not lower the
-  [hold](/docs/usage#how-a-request-is-charged).
-- `context_management.edits` accepts `clear_thinking_20251015`, `clear_tool_uses_20250919` and, on
-  Responses and the Messages API, `compact_20260112`.
+`context_management.edits` accepts `clear_thinking_20251015`, `clear_tool_uses_20250919` and, on
+Responses and the Messages API, `compact_20260112`.
 
 ## JSON output
 
@@ -249,23 +234,22 @@ summary.
 ## Sampling
 
 - **`temperature` and `top_p` together:** Claude takes one of them at a time, so it gets the
-  `temperature`, and `top_p` stays out.
+  `temperature`.
 - **While Claude reasons:** Claude answers `400` to a `temperature` other than `1`, a `top_p` below
   `0.95` and any `top_k`. Leave them out of a request that asks for reasoning.
 - **On newer models:** some Claude models have no control for `temperature`, `top_p` and `top_k`, and
   run without them.
 
 `dropped_params` in the [request record](/docs/request-records#dropped-parameters) names what stayed
-out. The [Messages API](/docs/reference/provider-behavior#messages) follows the same rules.
+out.
 
 ## Reasoning
 
 On Responses, Claude returns each thinking block as its own reasoning item, whose
 `encrypted_content` holds the whole block for you to [send back](/docs/reasoning#send-reasoning-back).
 
-- On Chat Completions, `reasoning_details` holds the reasoning that starts each reply, which Claude
-  continues from, and `reasoning` holds all of it. Later reasoning, such as a note before a tool
-  call, is for display.
+- On Chat Completions, Claude continues from `reasoning_details`, which holds the reasoning that starts
+  each reply. `reasoning` holds all of it, for display.
 - Claude checks that its reasoning comes back after the same system prompt, tools and earlier
   messages. If one of them changed, some models return a 400 error and the others can bill the
   reasoning. Send the request again without its reasoning to continue.
@@ -275,10 +259,8 @@ On Responses, Claude returns each thinking block as its own reasoning item, whos
   request.
 - To change instructions during a conversation, add a `system` or `developer` message at that point
   and leave the first one as it is. The prompt cache and Claude's earlier reasoning then stay valid.
-- Newer Claude models read the added message as a system message when it follows a user message or
-  tool results, and is the last message or comes right before Claude's reply. At any other place, and
-  on older models, Claude gets it at the same place as a user message inside `<system-reminder>`
-  tags, which has less weight.
+  Older Claude models get the added message as a user message inside `<system-reminder>` tags, which has
+  less weight.
 
 ### Change a conversation as it runs
 
@@ -343,11 +325,8 @@ without the reasoning:
 | `omitted`                            | `none`                          | No reasoning text.                           |
 | `updates`                            | `updates`                       | The updates only.                            |
 
-- Without the field, Chat Completions returns `summarized`, and Responses keeps the model's own
-  default.
 - On Chat Completions, the updates arrive in `reasoning`, with a blank line between two. On
   Responses, each update is a reasoning item with the update as its summary.
-- The effort is optional. Without it, Claude reasons as much as it does by default.
 - A model that writes no updates gets `omitted` in place of `updates`.
 - Send every reasoning entry back unchanged, also when its text is empty.
 
@@ -359,16 +338,11 @@ without the reasoning:
 - `web_search` and `web_fetch` run as Anthropic's basic versions. Name a dated version in `type` to
   run that version. The request goes to deployments whose catalog entry lists the version in the
   tool's `versions`.
-- A version newer than the gateway's release runs on deployments that list the newest version
-  that the release knows, and policies read its data handling as unknown.
 - A `required` or named `tool_choice` makes Claude call the tool without reasoning first, and
   returns a 400 error together with a reasoning token budget.
 - Newer Claude models [cannot be forced to call a tool](https://platform.claude.com/docs/en/api/errors#forced-tool-use-not-supported).
-  The gateway sends a `required` or named `tool_choice` to a deployment that takes one, and returns
-  a 400 error when no deployment that your key can reach does. For those models, use `auto`, ask for
-  the tool in the prompt, and check that the reply holds the call.
-- On Responses, `tool_choice` can also force a web tool by its type, such as
-  `{ "type": "web_fetch" }`.
+  A `required` or named `tool_choice` returns a 400 error when your key reaches no other deployment. Use
+  `auto`, ask for the tool in the prompt, and check that the reply holds the call.
 - Claude calls a `custom` tool [as a function](/docs/model-tools#take-free-form-input), so nothing
   holds it to the tool's grammar.
 
@@ -393,10 +367,8 @@ filters its results, which Anthropic calls
 [dynamic filtering](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool).
 Anthropic runs that code in its code execution container.
 
-- The request goes to deployments whose catalog entry lists the `code_interpreter` hosted tool
-  beside the web tool.
-- `request.hostedTools` lists `code_interpreter` beside the web tool, and the request's
-  [data handling](/docs/model-tools#data-handling-of-hosted-tools) includes the container's.
+- For policies, `request.hostedTools` then lists `code_interpreter` beside the web tool, and the
+  request's [data handling](/docs/model-tools#data-handling-of-hosted-tools) includes the container's.
 - `allowed_callers: ["direct"]` lets only Claude call the tool, so no code runs and
   `code_interpreter` does not count.
 - The response has a `container`, a `code_interpreter_call` item for the code, and a `tool_caller`
@@ -414,15 +386,13 @@ Anthropic runs that code in its code execution container.
 
 Claude writes code and files and runs them in a
 [container](https://platform.claude.com/docs/en/agents-and-tools/tool-use/code-execution-tool) in
-your Anthropic account, which cannot reach the network. The request goes to deployments whose
-catalog entry lists the `code_interpreter` hosted tool.
+your Anthropic account, which cannot reach the network.
 
 - Each request gets a new container. To work on with the files of an earlier one, name the
   container that the reply returned, as in `"container": "container_123"`. On the Messages API,
   `container` stands beside `tools`.
-- Claude's containers take no files by ID and no network, so a tool whose `container` asks for them
-  [stays out of the request](/docs/model-tools#tools-that-a-deployment-lacks). Without a place for
-  `memory_limit`, Claude runs the tool without that setting.
+- A tool whose `container` asks for files by ID or for a network
+  [stays out of the request](/docs/model-tools#tools-that-a-deployment-lacks).
 - Each run is a `code_interpreter_call` item, whose `outputs` hold what the code printed. Send the
   items back unchanged.
 - `code_interpreter` runs as Anthropic's basic version. Name a dated version, such as
@@ -431,8 +401,6 @@ catalog entry lists the `code_interpreter` hosted tool.
 - Anthropic bills the time of the container to your account, as its
   [pricing](https://platform.claude.com/docs/en/about-claude/pricing#code-execution-tool) shows. The
   cost of the request leaves it out.
-- A `tool_choice` that names the tool returns a 400 error, because Claude cannot be made to start a
-  run.
 
 ### Agent Skills
 
@@ -452,8 +420,6 @@ A [skill](https://platform.claude.com/docs/en/build-with-claude/skills-guide) ho
 files that Claude reads while it runs code. Anthropic has its own, such as `xlsx` for spreadsheets,
 and your Anthropic account can hold others. Only the Messages API takes skills.
 
-- Every request that names a skill bills its name and description as input. Claude reads the rest
-  when it uses the skill.
 - The reply's `container` names the version of each skill that it loaded. To go on with the
   container's files, send its `id` beside `skills`.
 - To download a file that Claude made, call Anthropic's
@@ -483,23 +449,18 @@ and your Anthropic account can hold others. Only the Messages API takes skills.
 ```
 
 Anthropic's [MCP connector](https://platform.claude.com/docs/en/agents-and-tools/mcp-connector)
-calls the server on the deployments whose catalog entry lists the `mcp` hosted tool.
+calls the server.
 
 - Claude takes only a server with `"require_approval": "never"` and with tool names in
   `allowed_tools`, and has no place for `connector_id`, `tunnel_id`, `headers` and `allowed_callers`.
   Any other server [stays out of the request](/docs/model-tools#tools-that-a-deployment-lacks).
-- Claude runs a server without its `server_description`. A `tool_choice` that selects a server
-  returns a 400 error.
 - With `defer_loading`, Claude loads the server's tools through a [tool search](#tool-search).
 - A deployment whose `mcp` entry in the catalog lists the version `mcp-client-2026-09-15` starts
   each response with an `mcp_list_tools` item for each server. Send it back, and the
   [hold](/docs/model-tools#holds-for-mcp) reserves nothing for that server's tool list.
-- On the Messages API, send `mcp_servers` with one `mcp_toolset` in `tools` for each server, and
-  the `anthropic-beta` value `mcp-client-2025-11-20`. The value `mcp-client-2026-09-15` adds the
-  `mcp_tool_listing` block and a toolset's `tools`, and `mcp-client-2026-11-21` also returns the
-  images of a server's tools. Send one of these values. A deployment whose `mcp` entry does not list
-  `mcp-client-2026-09-15` runs a server without the block, and leaves out a server whose toolset has
-  `tools`.
+- On the Messages API, send `mcp_servers` with one `mcp_toolset` in `tools` for each server, and one
+  of the `anthropic-beta` values `mcp-client-2025-11-20`, `mcp-client-2026-09-15` and
+  `mcp-client-2026-11-21`.
 
 ### Calls that run in the next response
 
@@ -655,11 +616,6 @@ On the Messages API, `safeguards` asks the provider to review each tool call of 
 `safeguard_results` then says for each call whether the review flagged it. Claude Code sends the field
 in its [auto mode](https://code.claude.com/docs/en/permission-modes). Only Claude's providers review
 calls, so any other model runs the request without the review.
-
-## Files
-
-Send text files, including Markdown and CSV, as `text/plain`, for example
-`data:text/plain;base64,...`. Anthropic downloads file URLs itself.
 
 ## Refusals
 

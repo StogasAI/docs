@@ -26,10 +26,7 @@ provider rejects is not saved. To check a customer-encrypted credential, run
 [`stogas byok check`](/docs/cli#check-a-credential) with its encryption key. A check does not prove
 quota or access to every model, and requests keep using a credential whose later check fails.
 
-A provider can still refuse one model through a credential that passes its check, such as a
-model that your provider account can't use. The request's
-[result](/docs/request-records#provider-results) names the refusal, and
-[Analytics](/docs/analytics) filtered by the credential shows every refused call. To keep such
+A provider can still refuse one model through a credential that passes its check. To keep such
 requests away from the credential, set its [model access](#model-access).
 
 ## Federation
@@ -63,8 +60,8 @@ or needs rotation. The provider pages of the clouds that support federation show
 
 - Each organization has its own issuer, so a cloud that trusts yours accepts no other
   organization's token.
-- The subject is the organization. Every member who can add a credential can use what trusts it,
-  so give the role or account in your cloud only the access that the organization needs.
+- Every member who can add a credential can use what trusts the organization, so give the role or
+  account in your cloud only the access that it needs.
 - Let your cloud read the keys from the issuer. We replace them without notice, and a copy that you
   upload stops working.
 - To revoke the access, remove the trust in your cloud. Access that your cloud already gave ends
@@ -106,10 +103,8 @@ no stored credentials. To move an organization over:
 2. Put it in place of the stored credential in each key's [list](#order-credentials).
 3. Delete the stored credentials, then turn the setting on.
 
-After that, the dashboard takes a provider secret only as `stogas encrypt` prints it. A call to the
-dashboard API that sends a secret in plain text gets `409 CUSTOMER_ENCRYPTION_REQUIRED`, and we
-neither store that secret nor send it to the provider. That request still carried the secret to
-us, so replace it at the provider if your rules forbid that.
+After that, a provider secret that is sent in plain text gets `409 CUSTOMER_ENCRYPTION_REQUIRED` and
+is not stored.
 
 ## AWS and Google Cloud
 
@@ -137,23 +132,17 @@ gets for requests through that credential.
 Each provider's page in the [catalog](https://stogas.ai/catalog) lists its options, with the routes
 that each one covers and the facts that it sets.
 
-- An option changes only the deployments that list it under `accountOptions`. A provider can leave
-  a deployment out of an agreement, such as a preview, and so can a model whose developer requires
-  a longer retention.
-- Each fact that an option states replaces the deployment's, including the companies that receive
-  your content in [`sharedWith`](/docs/policies/routing-fields#companies). A
-  [hosted tool](/docs/model-tools#data-handling-of-hosted-tools) that the request lets the model
-  call still joins its own data handling afterward, so a tool that stores content removes zero data
-  retention. So does a request that [stores its response](/docs/providers/openai#stored-responses).
+- An option changes only the deployments that list it under `accountOptions`, because an agreement
+  can leave some out, such as previews.
+- A [hosted tool](/docs/model-tools#data-handling-of-hosted-tools) that stores content still removes
+  zero data retention from a request. So does a request that
+  [stores its response](/docs/providers/openai#stored-responses).
 - An account has at most one of the options that share a `group`. A credential that states two of
   them gets neither.
 - An option can add the certification [`hipaa`](/docs/policies/routing-fields#certifications) to
   deployments that list `hipaa-eligible`.
 - A deployment that lists options under `requiredAccountOptions` works only for accounts that the
-  provider has approved for one of them. A credential with none of them never reaches it, and a
-  request that only such deployments can serve fails with `byok_target_unavailable`.
-- Stogas-managed credentials have no options.
-- An option whose deployments have all retired states a `retirementDate`.
+  provider has approved for one of them. A credential with none of them never reaches it.
 
 ### Regions
 
@@ -173,19 +162,13 @@ one that offers its model, and the credential serves no deployment that none of 
 - With `null` or without a list, the account can call every Region.
 - On Google Cloud, `global`, `us` and `eu` count as Regions, beside those such as `us-east5`.
 - Models that Anthropic runs on the cloud do not depend on the list.
-- Saving other Regions for a stored AWS credential [checks](#checks) it again, in the first of them.
-- A change through the [Dashboard API](/docs/reference/dashboard/byok/updateByokCredential) sends the Regions
-  that it replaces as `previousRegions`, so it cannot undo a change that you have not seen.
 
 ### Options are your statement
 
 We cannot verify an option. Turn one on only when your account has it, because policies and
-request records then state its data handling as fact.
-
-- A change needs **Manage** on the credential. [Activity](/docs/activity) records the option's ID
-  with its old and new value.
-- Each provider attempt in a [request record](/docs/request-records#account-options) lists the
-  options that applied.
+request records then state its data handling as fact. Each provider attempt in a
+[request record](/docs/request-records#account-options) lists the options that applied, and
+[Activity](/docs/activity) records each change.
 
 ## Model access
 
@@ -216,18 +199,14 @@ decide which models requests may use, set
 - The entries are those of a policy's [allow and deny lists](/docs/policies/routing#allow-and-deny-lists),
   such as `gpt-5.6-sol`, `group:claude` or `route:aws-bedrock-mantle-messages`. Both lists together
   hold up to 1,000.
-- When you add or edit a credential, the dashboard shows how many of the provider's deployments the
-  credential can call. Open that line to see each deployment, and what keeps the credential from the
-  others: its model access, a missing [account option](#account-options), the company that runs the
-  model, or its [Regions](#regions). A program gets the same list from the
+- When you add or edit a credential, the dashboard lists the deployments that it can call, and what
+  keeps it from the others. A program gets the same list from the
   [Dashboard API](/docs/reference/dashboard/byok/listByokReach).
-- An Azure credential lists its [deployments](/docs/providers/azure#deployments), so the dashboard
-  asks for its model access only with an Instant project, which serves models without a deployment.
-- A name that the catalog does not list matches nothing.
-- With `allow`, the credential serves a model that the catalog adds later only when an entry covers
-  it, such as its group. With `deny`, it serves that model at once unless an entry covers it.
+- An Azure credential lists its [deployments](/docs/providers/azure#deployments), so it needs model
+  access only with an Instant project, which serves models without a deployment.
+- With `deny`, the credential also serves models that the catalog adds later. With `allow`, it serves
+  them only when an entry covers them, such as their group.
 - A request that no credential of the key can serve fails with `byok_target_unavailable`.
-- A change needs **Manage** on the credential, and [Activity](/docs/activity) records it.
 
 ## Order credentials
 
@@ -252,8 +231,6 @@ credential.
   or removing needs only **Manage** on the key.
 - Removing a member's **Use** stops new assignments, and existing assignments keep working. Disable
   the credential to stop them all.
-- If a key's policies and credentials grow too large, requests fail with
-  `key_configuration_too_large`.
 
 ### Balance credentials
 
@@ -266,27 +243,18 @@ request by weight:
 | Team B     | 2      | 40% of requests       |
 | Spare      | 0      | Only after the others |
 
-- That order takes the place of the list order: the first credential that can serve the
-  deployment takes the call, and a
-  [fallback](/docs/policies/fallbacks#which-candidate-comes-next) after a failure of the
-  provider account calls the next one.
-- Credentials with weight 0 come after the others, in list order.
-- The order follows the request, as a [random order](/docs/policies/routing#random-order) does.
-  Requests of the same [session](/docs/request-records#sessions), or else with the same
+- A [fallback](/docs/policies/fallbacks#which-candidate-comes-next) after a failure of the provider
+  account calls the next credential of that order.
+- Requests of the same [session](/docs/request-records#sessions), or else with the same
   `prompt_cache_key`, get the same order, so they keep reaching the account that holds their
   [prompt cache](/docs/prompt-caching). To draw every request on its own, set
-  [`routing.affinity`](/docs/policies/routing#keep-conversations-together) to `none`. A
-  credential that you add takes requests only from the others' shares.
-- In the [Dashboard API](/docs/reference/dashboard), every credential of a balanced list has a
-  `weight`. An ordered list leaves it out, and records show `"weight": null`.
+  [`routing.affinity`](/docs/policies/routing#keep-conversations-together) to `none`.
 
 ## Allowlist the gateway's IP address
 
-Requests and [checks](#checks) come from `15.204.217.217`.
-
-- Every customer's requests come from this address.
-- A planned change appears on our [Notices](https://stogas.ai/notices) page 30 days before it takes
-  effect. To get it by email as well, set an address for your organization's email notifications.
+Requests and [checks](#checks) come from `15.204.217.217`, for every customer. A planned change appears
+on our [Notices](https://stogas.ai/notices) page 30 days before it takes effect. To get it by email as
+well, set an address for your organization's email notifications.
 
 ## Rotate or revoke a credential
 
