@@ -7,10 +7,10 @@ The gateway accepts the OpenAI Chat Completions and Responses formats for every 
 Anthropic's [Messages](#messages) format for Claude. What you write reaches the provider as you wrote
 it, translated into the provider's own format, and the provider's error reaches you in its own words.
 
-A field that decides what the reply holds, which tools the model can call, what the request costs or
-where its data is kept returns `400` when the selected deployment has no place for it, and costs
-nothing. A request runs without two other kinds of field: a
-[parameter that the deployment lacks](#parameters-that-a-deployment-lacks) and a
+A field that decides what the reply holds, what the request costs or where its data is kept returns
+`400` when no deployment for the request has a place for it, and costs nothing. A request runs without
+three other things: a [parameter that the deployment lacks](#parameters-that-a-deployment-lacks), a
+[tool that it lacks](/docs/model-tools#tools-that-a-deployment-lacks) and a
 [field that the gateway doesn't know](#unknown-fields). A policy can
 [return an error instead](/docs/policies/routing#dropped-parameters). Each
 [provider page](/docs/providers) lists the fields and tools that only that provider accepts.
@@ -78,18 +78,18 @@ provider caches the prompt. A deployment that has no control for one of them run
 it, so one request works for every model and a fallback never fails over such a parameter.
 
 A parameter is never left out when the reply could then have another form, the model would miss
-content or tools, the request could cost more than you allowed, or your data could go or stay
-somewhere else. Only deployments that have it serve the request, which returns `400` when there is
-none.
+content, the request could cost more than you allowed, or your data could go or stay somewhere else.
+Only deployments that have it serve the request, which returns `400` when there is none.
 
-| Left out where a deployment lacks it                                                                   | Needs a deployment that has it             |
-| ------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
-| `temperature`, `top_p`, `top_k`, `frequency_penalty`, `presence_penalty`, `repetition_penalty`, `seed` | `logit_bias`, `logprobs`, `top_logprobs`   |
-| `verbosity`, `prediction`, `task_budget`, `truncation`, `parallel_tool_calls`                          | `response_format`, `tools`, `tool_choice`  |
-| `cache_control` and every `prompt_cache` parameter                                                     | `web_search_options`, `context_management` |
-| `user`, `safety_identifier`, `labels`                                                                  | Images, files, audio and videos            |
-| A message's `name`, the `detail` of a file on Responses, most `include` values                         |                                            |
-| The grammar of a [custom tool](/docs/model-tools#take-free-form-input), which the model reads as text  |                                            |
+| Left out where a deployment lacks it                                                                             | Needs a deployment that has it           |
+| ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `temperature`, `top_p`, `top_k`, `frequency_penalty`, `presence_penalty`, `repetition_penalty`, `seed`           | `logit_bias`, `logprobs`, `top_logprobs` |
+| `verbosity`, `prediction`, `task_budget`, `truncation`, `parallel_tool_calls`                                    | `response_format`, `tool_choice`         |
+| `cache_control` and every `prompt_cache` parameter                                                               | `context_management`                     |
+| `user`, `safety_identifier`, `labels`                                                                            | Images, files, audio and videos          |
+| A message's `name`, the `detail` of a file on Responses, most `include` values                                   |                                          |
+| [Tools](/docs/model-tools#tools-that-a-deployment-lacks) that only some providers have, and `web_search_options` |                                          |
+| The grammar of a [custom tool](/docs/model-tools#take-free-form-input), which the model reads as text            |                                          |
 
 - A [reasoning](/docs/reasoning) control becomes the nearest one of each deployment, and a
   [service tier](/docs/service-tiers) of `fast` or `ultrafast` the best tier that it has.
@@ -156,8 +156,9 @@ its release. The gateway sends a tool that it doesn't know as you write it:
 
 - The same holds for the calls and the results of such a tool, for a `tool_choice` that names it, for
   an unknown value of `include`, and on Messages for an unknown type of content block.
-- With a model of any other provider, the request returns `400`, because the gateway cannot translate
-  what it doesn't know.
+- A model of any other provider gets the request
+  [without the tool](/docs/model-tools#tools-that-a-deployment-lacks), because the gateway cannot
+  translate what it doesn't know. A conversation that holds calls of the tool returns `400` there.
 - The provider checks the tool, and you get its error.
 - Your provider account pays for what the tool does. The gateway knows no price for it, so the cost in
   the request record covers the tokens and the calls of other tools.
@@ -169,8 +170,8 @@ its release. The gateway sends a tool that it doesn't know as you write it:
 - A policy reads such a request as one with the hosted tool `unknown`, whose
   [data handling](/docs/model-tools#data-handling-of-hosted-tools) nobody states. See
   [Restrict tools with a policy](/docs/model-tools#restrict-tools-with-a-policy).
-- A policy that must read all that a request says, to [redact](/docs/pii-redaction) or
-  [screen](/docs/screening) it, returns `400` for an unknown tool and drops an unknown field.
+- Under a policy that must read all that a request says, to [redact](/docs/pii-redaction) or
+  [screen](/docs/screening) it, the request runs without an unknown tool and without an unknown field.
 
 A Stogas-managed credential runs only the tools that the gateway knows and whose whole price a reply
 states. Chat Completions takes only `function` and `custom` tools.
@@ -245,8 +246,8 @@ curl https://api.stogas.ai/v1/chat/completions \
   provider's format. A deployment that the gateway would skip has an `error` instead.
 - `byok` names your credential, and is `null` for a Stogas-managed one.
 - `dropped_params` names the [parameters](#parameters-that-a-deployment-lacks) that the call would
-  run without. When `unknown_fields` is one of them, a list of that name holds the paths of the
-  first of these [fields](#unknown-fields), such as `["messages.priority", "temprature"]`.
+  run without. When `tools`, `tool_settings` or `unknown_fields` is one of them, `dropped_fields`
+  names the first of what they stand for, such as `["tools.web_search", "temprature"]`.
 - `capped_params` names the parameters that your policies'
   [output caps](/docs/policies/output) lowered or set.
 - `headers` lists the headers that the request itself adds, such as `anthropic-beta`. The headers

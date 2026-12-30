@@ -295,10 +295,11 @@ without the reasoning:
 ## Tools
 
 - Claude caps the calls of each web tool separately. In a request with both `web_search` and
-  `web_fetch`, set `max_uses` on each tool, because `max_tool_calls` returns a 400 error.
+  `web_fetch`, set `max_uses` on each tool. With `max_tool_calls`, which would cap only the searches,
+  Claude runs [without `web_fetch`](/docs/model-tools#tools-that-a-deployment-lacks).
 - `web_search` and `web_fetch` run as Anthropic's basic versions. Name a dated version in `type` to
-  run that version. The request goes only to deployments whose catalog entry lists the version in
-  the tool's `versions`.
+  run that version. The request goes to deployments whose catalog entry lists the version in the
+  tool's `versions`.
 - A version newer than the gateway's release runs on deployments that list the newest version
   that the release knows, and policies read its data handling as unknown.
 - A `required` or named `tool_choice` makes Claude call the tool without reasoning first, and
@@ -333,7 +334,7 @@ filters its results, which Anthropic calls
 [dynamic filtering](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool).
 Anthropic runs that code in its code execution container.
 
-- The request goes only to deployments whose catalog entry lists the `code_interpreter` hosted tool
+- The request goes to deployments whose catalog entry lists the `code_interpreter` hosted tool
   beside the web tool.
 - `request.hostedTools` lists `code_interpreter` beside the web tool, and the request's
   [data handling](/docs/model-tools#data-handling-of-hosted-tools) includes the container's.
@@ -354,13 +355,15 @@ Anthropic runs that code in its code execution container.
 
 Claude writes code and files and runs them in a
 [container](https://platform.claude.com/docs/en/agents-and-tools/tool-use/code-execution-tool) in
-your Anthropic account, which cannot reach the network. The request goes only to deployments whose
+your Anthropic account, which cannot reach the network. The request goes to deployments whose
 catalog entry lists the `code_interpreter` hosted tool.
 
 - Each request gets a new container. To work on with the files of an earlier one, name the
   container that the reply returned, as in `"container": "container_123"`. On the Messages API,
   `container` stands beside `tools`.
-- `container` takes no other settings, such as `file_ids`.
+- Claude's containers take no files by ID and no network, so a tool whose `container` asks for them
+  [stays out of the request](/docs/model-tools#tools-that-a-deployment-lacks). Without a place for
+  `memory_limit`, Claude runs the tool without that setting.
 - Each run is a `code_interpreter_call` item, whose `outputs` hold what the code printed. Send the
   items back unchanged.
 - `code_interpreter` runs as Anthropic's basic version. Name a dated version, such as
@@ -369,8 +372,9 @@ catalog entry lists the `code_interpreter` hosted tool.
 - Anthropic bills the time of the container to your account, as its
   [pricing](https://platform.claude.com/docs/en/about-claude/pricing#code-execution-tool) shows. The
   cost of the request leaves it out.
-- `max_tool_calls` and a `tool_choice` that names the tool return a 400 error, because Claude takes
-  no cap on its runs and cannot be made to start one.
+- Claude takes no cap on its runs, so the tool stays out of a request with `max_tool_calls`. A
+  `tool_choice` that names the tool returns a 400 error, because Claude cannot be made to start a
+  run.
 
 ### Remote MCP servers
 
@@ -394,17 +398,20 @@ catalog entry lists the `code_interpreter` hosted tool.
 Anthropic's [MCP connector](https://platform.claude.com/docs/en/agents-and-tools/mcp-connector)
 calls the server on the deployments whose catalog entry lists the `mcp` hosted tool.
 
-- `require_approval` must be `"never"`, and `allowed_tools` must be a list of tool names.
-- `connector_id`, `tunnel_id`, `headers`, `server_description`, `allowed_callers` and
-  `max_tool_calls` return a 400 error, and so does a `tool_choice` that selects a server.
+- Claude takes only a server with `"require_approval": "never"` and with tool names in
+  `allowed_tools`, and has no place for `connector_id`, `tunnel_id`, `headers`, `allowed_callers` and
+  `max_tool_calls`. Any other server
+  [stays out of the request](/docs/model-tools#tools-that-a-deployment-lacks).
+- Claude runs a server without its `server_description`. A `tool_choice` that selects a server
+  returns a 400 error.
 - With `defer_loading`, Claude loads the server's tools through a [tool search](#tool-search).
 - A deployment whose `mcp` entry in the catalog lists the version `mcp-client-2026-09-15` starts
   each response with an `mcp_list_tools` item for each server. Send it back, and the
   [hold](/docs/model-tools#holds-for-mcp) reserves nothing for that server's tool list.
 - On the Messages API, send `mcp_servers` with one `mcp_toolset` in `tools` for each server, and
   the `anthropic-beta` value `mcp-client-2025-11-20`. The value `mcp-client-2026-09-15` adds the
-  `mcp_tool_listing` block and a toolset's `tools`, and runs only on deployments whose `mcp` entry
-  lists that version.
+  `mcp_tool_listing` block and a toolset's `tools`. A deployment whose `mcp` entry does not list that
+  version runs a server without the block, and leaves out a server whose toolset has `tools`.
 
 ### Calls that run in the next response
 
@@ -467,7 +474,8 @@ arguments and results.
 - On the Messages API, Claude also takes its
   [computer](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool) and
   [browser](https://platform.claude.com/docs/en/agents-and-tools/tool-use/browser-use-tool) toolsets,
-  `computer_toolset_20260801` and `browser_toolset_20260801`. Older computer tools return a 400 error.
+  `computer_toolset_20260801` and `browser_toolset_20260801`. Any other version goes to Claude
+  [as you write it](/docs/reference/provider-behavior#unknown-tools).
 
 ### Tool search
 
@@ -494,7 +502,7 @@ arguments and results.
 
 Claude searches the tools that set `defer_loading` and loads those that it needs. Responses takes
 the same tools, and OpenAI's [`tool_search`](/docs/model-tools#tool-search), which runs as Claude's
-`tool_search_tool_bm25`.
+`tool_search_tool_bm25`. Models of OpenAI that search tools run Claude's two tools as `tool_search`.
 
 - On Responses, a search is one `tool_search_call` item, which names the loaded tools in
   `tool_references`. Send it back unchanged.

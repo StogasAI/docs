@@ -275,8 +275,12 @@ A Responses request runs these tools at Google:
 | `code_interpreter`      | Code execution               | `"container": { "type": "auto" }`                |
 | `vertex_ai_search`      | Grounding with Agent Search  | `datastore` or `engine`, `filter`, `max_results` |
 
-Any other option returns `400`, and so do `max_tool_calls` and a request with both `web_search` and
-`enterprise_web_search`.
+Gemini runs a tool without an option that only tunes it, such as `search_context_size`. These tools
+[stay out of the request](/docs/model-tools#tools-that-a-deployment-lacks):
+
+- a tool with an option that limits it and that Gemini doesn't have, such as `filters`
+- every tool of the table in a request with `max_tool_calls`, because Gemini takes no cap
+- `web_search` in a request that also lists `enterprise_web_search`
 
 Google has no setting that makes Gemini call one of these tools. A `tool_choice` that names one, or
 `required` in a request without functions, returns `400`. Ask for the tool in the prompt instead.
@@ -442,8 +446,8 @@ Completions [through Responses](/docs/providers#chat-completions-through-respons
 
 - Send each reasoning item back unchanged, through the same credential. Google refuses changed
   reasoning, and the gateway leaves out reasoning that another model or credential returned.
-- Function, custom and namespace tools work. Hosted tools, such as `web_search` and `mcp`, return
-  `400`.
+- Function, custom and namespace tools work. Google runs no hosted tools for these models, so a
+  request [runs without them](/docs/model-tools#tools-that-a-deployment-lacks).
 - Send images and documents inline or as URLs that Google can fetch. Google reads what a URL holds,
   whatever type the request names, so [media type lists](/docs/input-files#allow-or-deny-file-types)
   refuse URLs. File IDs return `400`.
@@ -470,8 +474,9 @@ of the credential. The gateway translates Chat Completions
 
 - Function, custom and namespace tools work, and so do a
   [`shell`](/docs/providers/openai#shell-and-apply_patch) and a
-  [`tool_search`](/docs/model-tools#tool-search) that your app runs. Hosted tools, `apply_patch` and
-  `computer` return `400`.
+  [`tool_search`](/docs/model-tools#tool-search) that your app runs. A request
+  [runs without](/docs/model-tools#tools-that-a-deployment-lacks) hosted tools, `apply_patch` and
+  `computer`.
 - Send the whole conversation in each request, with each reasoning item unchanged. `store: true`
   and `previous_response_id` return `400`. [Compaction](/docs/providers/openai#compaction) works as
   on OpenAI.

@@ -209,7 +209,7 @@ Every model that calls functions can call a custom tool. A deployment whose
 `capabilities.customTools` is true takes the tool as you wrote it and keeps the text to the grammar.
 Any other model gets a function with one text argument, whose description holds the grammar, and you
 still get a custom call. Nothing holds that model to the grammar, so check the text in your app.
-[`dropped_params`](/docs/request-records#dropped-parameters) then lists `tool_grammar`.
+[`dropped_params`](/docs/request-records#dropped-parameters) then lists `tool_settings`.
 
 ## Group tools in namespaces
 
@@ -374,8 +374,8 @@ Continue until the reply holds a `program_output` and the model's message.
 
 - A reply that holds only the program's next calls uses no tokens and costs nothing, because no model
   ran.
-- A tool that lists only `programmatic` rules out models without programs. With `direct` in the list,
-  or without a list, the tool works on every model.
+- A function that lists only `programmatic` needs a model that runs programs, and returns `400` with
+  any other. With `direct` in the list, or without a list, the function works on every model.
 - Only the provider account that ran a program can go on with it.
   [Another model](/docs/reference/provider-behavior#conversations-that-change-the-model) gets the
   program and its output as text.
@@ -401,10 +401,11 @@ Continue until the reply holds a `program_output` and the model's message.
 [Compare providers](/docs/providers) shows which providers run each tool, and the
 [catalog](https://stogas.ai/catalog) lists the hosted tools of each route.
 
-A request that lists a hosted tool goes only to deployments that run it, even when `tool_choice`
-lets the model call no tool. When no deployment for the request runs the tool, the gateway returns
-`400` with `unsupported_tool`. A tool that is in no table here goes to the provider as you write it,
-with your [own provider credential](/docs/reference/provider-behavior#unknown-tools).
+A request goes to deployments that run each hosted tool that it lists, even when `tool_choice` lets
+the model call no tool. When no deployment runs them all, the request
+[runs without the missing ones](#tools-that-a-deployment-lacks). A tool that is in no table here goes
+to the provider as you write it, with your
+[own provider credential](/docs/reference/provider-behavior#unknown-tools).
 
 ```jsonc title="Responses"
 {
@@ -432,6 +433,22 @@ without the other calls.
 
 An `image_generation_call` reaches only OpenAI and Azure, which read its image from a
 [stored response](/docs/providers/openai#image-generation) in your account.
+
+### Search without the live web
+
+```json title="Responses"
+{
+	"model": "provider:openai",
+	"input": "What is new in Go?",
+	"tools": [{ "type": "web_search", "external_web_access": false }]
+}
+```
+
+With `external_web_access: false`, `web_search` reads only the pages that the provider already
+holds[^cached], and the search sends nothing to other sites. It is a hosted tool of its own, named
+`web_search_cached` in the [catalog](https://stogas.ai/catalog), in `request.hostedTools` and in
+request records, with its own [data handling](#data-handling-of-hosted-tools). A deployment without
+it runs the request without a search, never with one of the live web.
 
 ### Domain filters
 
@@ -501,6 +518,11 @@ A tool counts when the request lets the model call it:
 	}
 }
 ```
+
+- A filter judges the request that a deployment gets. A deployment without web fetch passes this one
+  and runs the request [without the tool](#tools-that-a-deployment-lacks).
+- `web_search` and [`web_search_cached`](#search-without-the-live-web) are two names, so a filter that
+  refuses every web search refuses both.
 
 To accept a tool whose data handling a filter would refuse, such as a search that keeps the queries
 that the model writes, compare
@@ -752,15 +774,52 @@ This one lets only one server run calls without your application's approval:
   keeps those names. Allow the servers that you trust with `request.mcpServers`, because the
   provider connects only to the servers that the request lists.
 
-## Unavailable tools
+## Tools that a deployment lacks
 
-These tools return `400` before the gateway calls a provider:
+```json title="A model without web search"
+{
+	"model": "provider:aws group:gpt",
+	"input": "Name three rivers.",
+	"tools": [{ "type": "web_search" }]
+}
+```
 
-- Remote MCP servers on routes that do not run the `mcp` hosted tool
-- Hosted tools that need a translation and are not in [the table above](#hosted-tools), such as
-  Google's RAG Engine
-- Computer tools[^computer]
-- Memory that the provider keeps
+```json title="In the request record"
+{ "dropped_params": ["tools"] }
+```
+
+Every model that calls functions takes your functions, custom tools and namespaces. Any other tool
+works only with some models: one that the provider runs, such as `web_search`, and one that a model
+knows by its type, such as `apply_patch`[^computer].
+
+The gateway sends a request to deployments that take all of its tools. When there are none, it uses
+those that lack the fewest, and sends the request without the tools that they lack. One list of
+tools therefore works with every model.
+
+- The record's [`dropped_params`](/docs/request-records#dropped-parameters) lists `tools`. A
+  [dry run](/docs/reference/provider-behavior#see-what-the-provider-receives) names each tool, as in
+  `tools.web_search`.
+- A `tool_choice` that asks for a missing tool returns `400` with `unsupported_tool`, because no reply
+  could hold the call.
+- A limit goes with its tool. A deployment that cannot hold a tool to a limit that you set, such as
+  `max_uses`, `max_tool_calls` or the `allowed_tools` of an MCP server, gets the request without the
+  tool.
+- A setting that only tunes a tool, such as `search_context_size`, stays out alone, and
+  `dropped_params` lists `tool_settings`.
+- When a [policy](#restrict-tools-with-a-policy) or your credentials leave no deployment that takes
+  all of the tools, the request uses the next ones in the same way.
+
+To get an error in place of a missing tool, let a
+[policy](/docs/policies/routing#dropped-parameters) keep every tool, or send
+[`provider.require_parameters`](/docs/models#how-the-gateway-chooses-a-deployment):
+
+```json title="Return an error when a tool is missing"
+{
+	"routing": { "dropParameters": { "deny": ["tools", "tool_settings"] } }
+}
+```
+
+Chat Completions takes only `function` and `custom` tools, and returns `400` for any other type.
 
 [^grammar]:
     [OpenAI's guide](https://developers.openai.com/api/docs/guides/function-calling) lists the Lark
@@ -772,9 +831,14 @@ These tools return `400` before the gateway calls a provider:
     [Anthropic's bash, text editor, memory and computer tools](/docs/providers/anthropic#client-tools).
 
 [^computer]:
-    Except [OpenAI's `computer` tool](/docs/providers/openai#computer-use) on OpenAI,
-    [Azure](/docs/providers/azure#tools) and [AWS](/docs/providers/aws#openai-models), and
-    [Claude's toolsets](/docs/providers/anthropic#client-tools) on the Messages API.
+    [OpenAI's `shell` and `apply_patch`](/docs/providers/openai#shell-and-apply_patch) and
+    [`computer`](/docs/providers/openai#computer-use) work with GPT models. The pages of
+    [Azure](/docs/providers/azure#tools), [AWS](/docs/providers/aws#openai-models) and
+    [Google Cloud](/docs/providers/google-cloud#openai-models) say which of them each takes.
+    [Anthropic's bash, text editor and memory tools](/docs/providers/anthropic#client-tools) work with
+    Claude on every provider.
+
+[^cached]: OpenAI's own index, on [OpenAI](/docs/providers/openai#tools) and [Azure](/docs/providers/azure#tools).
 
 [^allowed-tools]:
     [OpenAI's models](/docs/providers/openai#tools) still read every declared tool, so a new list keeps
@@ -801,7 +865,7 @@ These tools return `400` before the gateway calls a provider:
 [^tool-search]:
     The [catalog](https://stogas.ai/catalog) shows which models take one, and a policy reads it as
     [`deployment.capabilities.toolSearch`](/docs/policies/routing-fields#capabilities). Other models
-    return `400` for a `tool_search` tool. OpenAI's models on
+    get every tool at once, [without the search](#tools-that-a-deployment-lacks). OpenAI's models on
     [AWS](/docs/providers/aws#openai-models) and
     [Google Cloud](/docs/providers/google-cloud#openai-models) take only a search that your app runs.
     Leave the tools that it can load out of `tools` there, because the model gets a deferred tool at
@@ -810,7 +874,7 @@ These tools return `400` before the gateway calls a provider:
 [^programs]:
     The [catalog](https://stogas.ai/catalog) shows which models run programs, and a policy reads it as
     [`deployment.capabilities.programmaticToolCalling`](/docs/policies/routing-fields#capabilities).
-    Other models return `400` for a `programmatic_tool_calling` tool.
+    Other models get the request [without the tool](#tools-that-a-deployment-lacks).
 
 [^deferred]:
     OpenAI's models on OpenAI and Azure. Claude sees such a tool only after
