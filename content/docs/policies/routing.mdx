@@ -383,11 +383,12 @@ The failure decides the next step:
 - When a provider's error carries an `x-should-retry` header, the header decides whether the gateway
   retries, and a fallback can still follow.
 - A candidate that the gateway refuses before its call counts as a fallback.
-- When a provider asks for more than 8 seconds on your own credential, the gateway that got the
-  answer makes no call with that credential and deployment until the wait ends. It does so only
-  while another candidate remains. The candidate still counts as a fallback that failed as the
-  earlier call did, a request's last candidate still gets its call, and a successful call ends the
-  wait early.
+- A candidate that keeps failing is passed over while another one remains: for 30 seconds after
+  three failed calls in a row, or for as long as its provider asks when that is more than 8
+  seconds. It still counts as a fallback that failed as the earlier call did. Then one request tries
+  it again, and a successful call ends the pause. An error that a request itself causes does not
+  count, and a call without output within `outputIdleSeconds` counts only for requests with the
+  same limit. Each gateway counts the calls of your organization by itself.
 - When every candidate fails after a fallback, the error lists each candidate's deployment and
   error in `failures`. Its code is `fallbacks_exhausted`, or the code that every candidate failed
   with. Its status and `Retry-After` come from the failure that passes soonest when you wait, so
