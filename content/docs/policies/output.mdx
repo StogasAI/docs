@@ -1,11 +1,11 @@
 ---
 title: Output caps
-description: Lower the output limit and the reasoning effort of requests that ask for more.
+description: Cap how much a model can write and reason for each request.
 icon: ArrowDownToLine
 ---
 
 `output` caps how much a model can write and how much it can reason for each request. A request that
-asks for more runs at the cap and does not fail:
+asks for more runs at the cap, or [fails](#refuse-a-request-instead) if you prefer:
 
 ```json title="policy.json"
 {
@@ -25,8 +25,8 @@ asks for more runs at the cap and does not fail:
 | The reasoning effort `high`                                       | `medium`          |
 | No reasoning effort, to a model that reasons at `high` by default | `medium`          |
 
-You can set one field or both. Caps also work for clients whose requests you cannot change, such as
-a coding agent that sends no output limit.
+Caps also work for clients whose requests you cannot change, such as a coding agent that sends no
+output limit.
 
 ## Output tokens
 
@@ -34,6 +34,8 @@ a coding agent that sends no output limit.
 
 - When a reply reaches the cap, it ends there, as at any output limit. A model can use up a low cap
   with reasoning before it writes an answer, so also cap the effort.
+- Some coding agents send a request again when its reply ends at the limit, and pay for it each time.
+  Leave them enough room for a long file.
 - A [token budget](/docs/reasoning#set-a-token-budget) for reasoning keeps its share of the output
   limit. A request with a limit of 20,000 and a budget of 10,000 runs with 8,192 and 4,096.
 - A cap also lowers the [hold](/docs/usage#how-a-request-is-charged) of each request, so more
@@ -88,19 +90,37 @@ Put `output` in a [rule](/docs/policies/rules) to cap only what the rule matches
 
 ## Refuse a request instead
 
-A [filter](/docs/policies/routing-fields#the-parameters-of-a-request) returns an error for a request
-that would go above your maximum:
+Set `onExceed` to `refuse` where a shorter reply is worse than an error:
 
 ```json title="policy.json"
 {
-	"routing": {
-		"filter": "request.maxOutputTokens <= 8192"
+	"output": {
+		"maxTokens": 8192,
+		"maxReasoningEffort": "medium",
+		"onExceed": "refuse"
 	}
 }
 ```
 
-It also refuses a request without an output limit, on every deployment that could write more. Use it
-where a shorter reply is worse than an error.
+```json title="A request with an output limit of 20,000 tokens"
+{
+	"error": {
+		"message": "max_output_tokens must be at most 8192, as output.maxTokens of the key policy requires",
+		"type": "invalid_request_error",
+		"code": "parameter_limit_exceeded",
+		"param": "max_output_tokens"
+	}
+}
+```
+
+- What the request states decides, whatever the model could do. A request that states no output limit
+  or effort still runs at the cap.
+- A token budget for reasoning fails when it is above the
+  [budget of the capped effort](/docs/reasoning#set-a-token-budget), or as large as
+  `maxTokens` in a request without an output limit.
+- If one policy that applies refuses, the request fails, also for a cap that another policy sets.
+- A cap in a [rule](/docs/policies/rules) refuses only what the rule matches, so another model can
+  still serve the request.
 
 ## Fields
 
