@@ -4433,7 +4433,7 @@
 			},
 			"ResponsesInputItem": {
 				"type": "object",
-				"description": "An output item: a message, a tool call, reasoning, a hosted tool call, a tool search, a program, an MCP item, a compaction, or the `configuration_update` that OpenAI writes after a compaction.",
+				"description": "An output item: a message, a tool call, reasoning, a hosted tool call, a tool search, a video call, a program, an MCP item, a compaction, or the `configuration_update` that OpenAI writes after a compaction.",
 				"properties": {
 					"id": {
 						"type": "string"
@@ -4449,6 +4449,10 @@
 							"image_generation_call",
 							"tool_search_call",
 							"tool_search_output",
+							"video_metadata_call",
+							"video_metadata_call_output",
+							"video_read_call",
+							"video_read_call_output",
 							"program",
 							"program_output",
 							"function_call",
@@ -4491,7 +4495,7 @@
 							"server",
 							"client"
 						],
-						"description": "Where a `tool_search_call` or `tool_search_output` runs: `server` for the provider's own search, or `client` for a search that your app runs and answers by `call_id`."
+						"description": "Where a tool search or a [video call](/docs/providers/openai#video) runs: `server` for the provider, or `client` for your app, which answers the call by `call_id`."
 					},
 					"name": {
 						"type": "string"
@@ -4565,6 +4569,77 @@
 						"items": {
 							"type": "object"
 						}
+					},
+					"file_id": {
+						"type": "string",
+						"description": "The video of a [video call](/docs/providers/openai#video), a file in your OpenAI account."
+					},
+					"video_id": {
+						"type": "string",
+						"description": "The video of a call that your app runs, by the name that you gave it."
+					},
+					"start_seconds": {
+						"type": "number",
+						"description": "Where the part of the video that a `video_read_call` reads begins."
+					},
+					"end_seconds": {
+						"type": "number",
+						"description": "Where that part ends."
+					},
+					"modalities": {
+						"type": "array",
+						"description": "Whether a `video_read_call` asks for `frames`, `audio` or both.",
+						"items": {
+							"type": "string",
+							"enum": [
+								"frames",
+								"audio"
+							]
+						}
+					},
+					"frames": {
+						"type": "object",
+						"description": "The frames that a `video_read_call` asks for.",
+						"properties": {
+							"fps": {
+								"type": "number",
+								"description": "Frames per second of the video."
+							},
+							"size": {
+								"type": "object",
+								"description": "Their size in pixels.",
+								"properties": {
+									"width": {
+										"type": "integer"
+									},
+									"height": {
+										"type": "integer"
+									}
+								}
+							},
+							"crop": {
+								"type": "object",
+								"description": "The part of the picture to show.",
+								"properties": {
+									"x": {
+										"type": "number"
+									},
+									"y": {
+										"type": "number"
+									},
+									"width": {
+										"type": "number"
+									},
+									"height": {
+										"type": "number"
+									}
+								}
+							}
+						}
+					},
+					"compression": {
+						"type": "number",
+						"description": "How far OpenAI compresses the frames, from 0 to 1."
 					}
 				}
 			},
@@ -4685,7 +4760,7 @@
 			"ResponsesRequestInputItem": {
 				"type": "object",
 				"additionalProperties": false,
-				"description": "An input item: a message, a tool call, a tool output, reasoning, a hosted tool call, a tool search, a program or an MCP item from an earlier response, a [message from one of your agents to another](/docs/coding-agents#agents-that-codex-starts), tools that a client declares or [settings that it changes](/docs/reasoning#change-the-effort-in-a-conversation) during the conversation, or OpenAI's compaction items. Send items back as the reply returned them.",
+				"description": "An input item: a message, a tool call, a tool output, reasoning, a hosted tool call, a tool search, a video call, a program or an MCP item from an earlier response, a [message from one of your agents to another](/docs/coding-agents#agents-that-codex-starts), tools that a client declares or [settings that it changes](/docs/reasoning#change-the-effort-in-a-conversation) during the conversation, or OpenAI's compaction items. Send items back as the reply returned them.",
 				"properties": {
 					"id": {
 						"type": "string"
@@ -4717,6 +4792,10 @@
 							"image_generation_call",
 							"tool_search_call",
 							"tool_search_output",
+							"video_metadata_call",
+							"video_metadata_call_output",
+							"video_read_call",
+							"video_read_call_output",
 							"program",
 							"program_output",
 							"additional_tools",
@@ -4763,7 +4842,7 @@
 					},
 					"execution": {
 						"type": "string",
-						"description": "Where a `tool_search_call` or `tool_search_output` ran: `server` for the provider's own search, or `client` for a search that your app ran."
+						"description": "Where a tool search or a [video call](/docs/providers/openai#video) ran: `server` for the provider, or `client` for your app."
 					},
 					"server_label": {
 						"type": "string",
@@ -4820,7 +4899,7 @@
 						"type": "string"
 					},
 					"output": {
-						"description": "A tool output: text, a list of [text, image, file, audio and video blocks](/docs/input-files#files-in-tool-results), the output of each command of a `shell_call_output`, or the screenshot of a `computer_call_output`.",
+						"description": "A tool output: text, a list of [text, image, file, audio and video blocks](/docs/input-files#files-in-tool-results), the output of each command of a `shell_call_output`, the screenshot of a `computer_call_output`, or what a [video call](/docs/providers/openai#video) returned.",
 						"oneOf": [
 							{
 								"type": "string"
@@ -4924,6 +5003,83 @@
 										]
 									}
 								]
+							},
+							{
+								"type": "object",
+								"description": "The facts of a `video_metadata_call_output`.",
+								"additionalProperties": false,
+								"required": [
+									"duration_seconds",
+									"width",
+									"height",
+									"has_audio"
+								],
+								"properties": {
+									"duration_seconds": {
+										"type": "number"
+									},
+									"width": {
+										"type": "integer"
+									},
+									"height": {
+										"type": "integer"
+									},
+									"source_fps": {
+										"type": "number"
+									},
+									"has_audio": {
+										"type": "boolean"
+									}
+								}
+							},
+							{
+								"type": "object",
+								"description": "The frames and the sound of a `video_read_call_output`.",
+								"additionalProperties": false,
+								"properties": {
+									"frames": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"additionalProperties": false,
+											"required": [
+												"timestamp_seconds",
+												"image_url"
+											],
+											"properties": {
+												"timestamp_seconds": {
+													"type": "number",
+													"description": "The time of the frame in the video."
+												},
+												"image_url": {
+													"type": "string",
+													"description": "The frame as a base64 data URL."
+												}
+											}
+										}
+									},
+									"audio": {
+										"type": "object",
+										"additionalProperties": false,
+										"required": [
+											"start_seconds",
+											"audio_url"
+										],
+										"properties": {
+											"start_seconds": {
+												"type": "number",
+												"description": "Where the sound begins in the video."
+											},
+											"audio_url": {
+												"type": "string",
+												"description": "The sound as a base64 data URL."
+											}
+										}
+									},
+									"prompt_cache_breakpoint": {
+										"$ref": "#/components/schemas/PromptCacheBreakpoint"
+									}
+								}
 							}
 						]
 					},
@@ -5423,6 +5579,73 @@
 						"items": {
 							"type": "object"
 						}
+					},
+					"file_id": {
+						"type": "string",
+						"description": "The video of a [video call](/docs/providers/openai#video), a file in your OpenAI account."
+					},
+					"video_id": {
+						"type": "string",
+						"description": "The video of a call that your app runs, by the name that you gave it."
+					},
+					"start_seconds": {
+						"type": "number",
+						"description": "Where the part of the video that a `video_read_call` reads begins."
+					},
+					"end_seconds": {
+						"type": "number",
+						"description": "Where that part ends."
+					},
+					"modalities": {
+						"type": "array",
+						"description": "Whether a `video_read_call` asks for `frames`, `audio` or both.",
+						"items": {
+							"type": "string"
+						}
+					},
+					"frames": {
+						"type": "object",
+						"description": "The frames that a `video_read_call` asks for.",
+						"properties": {
+							"fps": {
+								"type": "number",
+								"description": "Frames per second of the video."
+							},
+							"size": {
+								"type": "object",
+								"description": "Their size in pixels.",
+								"properties": {
+									"width": {
+										"type": "integer"
+									},
+									"height": {
+										"type": "integer"
+									}
+								}
+							},
+							"crop": {
+								"type": "object",
+								"description": "The part of the picture to show.",
+								"properties": {
+									"x": {
+										"type": "number"
+									},
+									"y": {
+										"type": "number"
+									},
+									"width": {
+										"type": "number"
+									},
+									"height": {
+										"type": "number"
+									}
+								}
+							}
+						}
+					},
+					"compression": {
+						"type": "number",
+						"description": "How far OpenAI compresses the frames, from 0 to 1."
 					}
 				}
 			},
@@ -5488,6 +5711,9 @@
 					},
 					{
 						"$ref": "#/components/schemas/ResponsesInputVideoBlock"
+					},
+					{
+						"$ref": "#/components/schemas/ResponsesInputVideoReferenceBlock"
 					},
 					{
 						"$ref": "#/components/schemas/ResponsesCompactionBlock"
@@ -7147,6 +7373,48 @@
 						"description": "Anthropic prompt caching for this block. See [Prompt caching](/docs/prompt-caching)."
 					}
 				}
+			},
+			"ResponsesInputVideoReferenceBlock": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A video that the model reads with the [`video_read` tool](/docs/providers/openai#video).",
+				"required": [
+					"type",
+					"execution"
+				],
+				"properties": {
+					"type": {
+						"const": "input_video_reference"
+					},
+					"execution": {
+						"type": "string",
+						"description": "Who reads the video: `server` for OpenAI, or `client` for your app. The tool names the same one."
+					},
+					"file_id": {
+						"type": "string",
+						"description": "With `server`, a file in your OpenAI account."
+					},
+					"video_id": {
+						"type": "string",
+						"description": "With `client`, your own name for the video."
+					},
+					"prompt_cache_breakpoint": {
+						"$ref": "#/components/schemas/PromptCacheBreakpoint",
+						"description": "Marks the end of a cached prefix when `prompt_cache_options` is explicit."
+					}
+				},
+				"oneOf": [
+					{
+						"required": [
+							"file_id"
+						]
+					},
+					{
+						"required": [
+							"video_id"
+						]
+					}
+				]
 			},
 			"RequestPolicy": {
 				"type": "object",

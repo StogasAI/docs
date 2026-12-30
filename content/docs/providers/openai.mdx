@@ -124,6 +124,7 @@ Besides `function` and [`custom`](/docs/model-tools#take-free-form-input) tools,
 [tool search](/docs/model-tools#tool-search), [programs](/docs/model-tools#programs), `web_search`,
 [`file_search`](#file-search),
 [`code_interpreter`, hosted shells](#code-interpreter-and-hosted-shells),
+[`video_read`](#video),
 [`image_generation`](#image-generation) and
 [remote MCP servers](/docs/model-tools#remote-mcp-servers). Search models take `web_search_options`
 on Chat Completions instead of `tools`, and a Responses request for one runs
@@ -149,6 +150,88 @@ Your application performs the `actions` of each `computer_call`, as OpenAI's
 [computer use guide](https://developers.openai.com/api/docs/guides/tools-computer-use) describes. A
 screenshot follows the rules of an [image](/docs/input-files#send-an-image), and the
 [hold](/docs/usage#input-estimates) counts it as one.
+
+### Video
+
+```jsonc title="Responses"
+{
+	"model": "provider:openai",
+	"input": [
+		{
+			"role": "user",
+			"content": [
+				{ "type": "input_video_reference", "execution": "server", "file_id": "file-123" },
+				{ "type": "input_text", "text": "When does the presenter show the new price?" }
+			]
+		}
+	],
+	"tools": [{ "type": "video_read", "execution": "server" }]
+}
+```
+
+The model watches only the parts of the video that it needs[^video]. Each `video_read_call` names a
+range of seconds, and its `video_read_call_output` holds the frames and the sound of that range.
+OpenAI bills them as input tokens and charges nothing for the call.
+
+With `"execution": "server"`, OpenAI reads a file of your OpenAI account. With `"client"`, your app
+reads the video, and OpenAI never gets the whole file:
+
+```jsonc title="Responses"
+{
+	"model": "provider:openai",
+	"input": [
+		{
+			"role": "user",
+			"content": [
+				// Your own name for the video, which each call repeats.
+				{ "type": "input_video_reference", "execution": "client", "video_id": "launch" },
+				{ "type": "input_text", "text": "When does the presenter show the new price?" }
+			]
+		},
+		// The output of the last reply.
+		{
+			"type": "video_read_call",
+			"id": "vrc_1",
+			"call_id": "call_1",
+			"status": "completed",
+			"execution": "client",
+			"video_id": "launch",
+			"start_seconds": 60,
+			"end_seconds": 62,
+			"modalities": ["frames", "audio"],
+			"frames": { "fps": 1, "size": { "width": 768, "height": 432 } }
+		},
+		{
+			"type": "video_read_call_output",
+			"call_id": "call_1",
+			"status": "completed",
+			"execution": "client",
+			"output": {
+				"frames": [
+					{ "timestamp_seconds": 60, "image_url": "data:image/jpeg;base64,/9j/4AAQ..." },
+					{ "timestamp_seconds": 61, "image_url": "data:image/jpeg;base64,/9j/4AAQ..." }
+				],
+				"audio": { "start_seconds": 60, "audio_url": "data:audio/wav;base64,UklGR..." }
+			}
+		}
+	],
+	"tools": [{ "type": "video_read", "execution": "client" }]
+}
+```
+
+OpenAI's [guide](https://developers.openai.com/api/docs/guides/tools-video-understanding) describes
+each call and its result.
+
+- Send the tool, the video and the earlier calls with their results in every later request. Their
+  frames and sound count toward the [128 MiB request limit](/docs/reference/security#limits). Before a
+  conversation reaches it, start a new one with a summary of what the model found.
+- A conversation with a video can't move to a model without `video_read`. A request to one returns
+  `400` with `unsupported_tool`.
+- A [`mediaTypes` list](/docs/input-files#allow-or-deny-file-types) checks the frames and the sound
+  that your app sends as images and audio. Of a video that OpenAI reads, it knows only `video/*`.
+- A video that OpenAI reads is [content in your OpenAI account](#content-in-your-openai-account). Its
+  [hold](/docs/usage#input-estimates) covers the full input limit, because the model decides how much
+  it watches.
 
 ### File search
 
@@ -328,3 +411,9 @@ deployments:
   [image generation](#image-generation).
 - Prompt templates (`prompt`) and background mode (`background: true`).
 - WebSocket mode and the Scale tier.
+
+[^video]:
+    The [catalog](https://stogas.ai/catalog) shows which models do, and a policy reads it as
+    [`deployment.capabilities.videoRead`](/docs/policies/routing-fields#capabilities). A request with
+    a video reaches only these models, and one that only offers the tool runs on any other model
+    [without it](/docs/model-tools#tools-that-a-deployment-lacks).
