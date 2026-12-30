@@ -119,20 +119,34 @@ record states only what all the checkpoints have in common.
 ### The same name from several authors
 
 `glm-5.3-flash-uncensored-dealignai` is the model that dealign.ai published, because other authors
-publish different weights under the same name. The ID of a model whose refusals its author removed
-always ends with that author, and so does the ID of any model that takes a name the catalog already
-holds. You can put the author first instead: `dealignai/glm-5.3-flash-uncensored` names the same
-model. When a provider offers such a name and does not say whose weights it runs, the catalog leaves
-the offer out.
+publish different weights under the same name. The ID of a model whose name says that its refusals
+were removed always ends with its author, and so does the ID of any model that takes a name the
+catalog already holds. You can put the author first instead: `dealignai/glm-5.3-flash-uncensored`
+names the same model. When a provider offers such a name and does not say whose weights it runs, the
+catalog leaves the offer out.
 
-The name without an author is the [group](#groups) of all such weights.
-`group:glm-5.3-flash-uncensored` selects among every author's, and
-`author:dealignai group:glm-5.3-flash-uncensored` among one author's. To take the cheapest, sort by
-price as in the next section.
+### Models made from other models
 
-These models never join the groups of the original's author. A request for `group:glm`, or a policy
-that allows `group:glm`, therefore never reaches one. The catalog marks each of them with
-[`model.refusalsRemoved`](/docs/policies/routing-fields#model).
+A fine-tune, a merge or an edit of another model's weights is a model of its own. Its record names
+every model that the weights were made from, and [policies can read](/docs/policies/routing-fields#model)
+where they come from: `model.baseModelIds`, `model.originAuthorIds` and `model.originCountries`.
+Weights without their refusals also have `model.refusalsRemoved`.
+
+This filter keeps the versions of GLM-5.3 Flash without refusals, whoever published them. Send it as
+a [request policy](/docs/policies/request-policies) with the model `auto`, and add a sort by price to
+take the cheapest:
+
+```json title="Request policy"
+{
+	"routing": {
+		"filter": "model.refusalsRemoved && 'glm-5.3-flash' in model.baseModelIds",
+		"sort": [{ "by": "blendedPrice(3, 1)" }]
+	}
+}
+```
+
+Such a model never joins the groups of the original's author. A request for `group:glm`, or a policy
+that allows `group:glm`, therefore never reaches one.
 
 ### Groups
 
