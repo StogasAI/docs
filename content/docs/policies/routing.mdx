@@ -348,8 +348,8 @@ The criteria of every policy apply, in this order:
 
 ## Retries and fallbacks
 
-A request makes one call unless a policy says otherwise. When a call fails, the gateway can call
-the same candidate again, a **retry**, or call another candidate, a **fallback**:
+A request makes one call unless a policy or the request itself allows more. When a call fails, the
+gateway can call the same candidate again, a **retry**, or call another candidate, a **fallback**:
 
 ```json title="Retry each candidate once, then try up to two other candidates"
 {
@@ -362,7 +362,10 @@ the same candidate again, a **retry**, or call another candidate, a **fallback**
 
 - `retries`, from 0 to 3, sets how many more calls the same candidate gets after a failure that can
   pass on a second call.
-- `fallbacks`, from 0 to 2, sets how many other candidates a request can call.
+- `fallbacks`, from 0 to 2, sets how many other candidates a request can call. When no policy sets
+  it, a request that [lists several models](/docs/models#try-other-models-after-a-failure) or
+  [orders several providers](/docs/models#choose-the-providers-of-a-request) can call two, and any
+  other request none.
 
 The failure decides the next step:
 
@@ -457,6 +460,9 @@ each of deployments A and B:
   the gateway refuses before its call. The next candidate in routing order follows.
 - After any other failure, such as a server error, a timeout or a prompt beyond the context window,
   the deployment's other credentials wait until no other deployment is left.
+- A request that [lists several models](/docs/models#try-other-models-after-a-failure) goes through
+  them in the order of its list, and no model is left without a call because another one took a
+  second.
 - `routing.sort` decides the routing order. Your key's credential list orders the credentials of
   one deployment that the sort leaves equal, or draws their order for each request when the list is
   [balanced](/docs/byok#balance-credentials).

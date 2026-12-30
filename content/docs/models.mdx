@@ -219,16 +219,18 @@ The gateway then considers the Standard tier, or the tier in `service_tier`, of 
 credentials and policies allow, and the sort criteria choose the model. With the default order, that
 is the newest model.
 
+### Choose the providers of a request
+
 The gateway does not prefer the model author's own provider. To limit or order providers
 for one request, add `provider`:
 
 ```jsonc
 {
-	"model": "group:gpt",
+	"model": "gpt-5.6-sol",
 	"input": "Hello",
 	"provider": {
 		"only": ["azure", "openai"], // Never use another provider.
-		"order": ["azure"], // Try Azure first when both can serve the request.
+		"order": ["openai", "azure"], // Try OpenAI first, and Azure when OpenAI fails.
 		"require_parameters": true // Use only deployments that take each parameter.
 	}
 }
@@ -236,6 +238,9 @@ for one request, add `provider`:
 
 - A string such as `"provider": "azure"` allows only that provider.
 - `order` applies after the required sort criteria of the key's policies and before their defaults.
+  An order of several providers lets the request [fall back](#try-other-models-after-a-failure).
+- `"allow_fallbacks": true` lets a request fall back without an order. `false` keeps it at the
+  providers in `order`, or without one at the provider that comes first.
 - With `require_parameters`, a deployment that
   [lacks a parameter](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks) of the
   request doesn't serve it. When none is left, the request fails with `unsupported_parameter`.
@@ -244,6 +249,33 @@ for one request, add `provider`:
 
 The gateway removes `provider` before it calls the provider. To apply the same rules to every
 request from a key, use a [routing policy](/docs/policies/routing).
+
+### Try other models after a failure
+
+`models` lists the models to try, in order, when `model` fails:
+
+```json title="Flex first, then Standard, then another model"
+{
+	"model": "deployment:openai-gpt-5.6-sol-flex",
+	"models": ["gpt-5.6-sol", "claude-sonnet-5-5"],
+	"input": "Hello"
+}
+```
+
+- Each entry takes what `model` takes. The order of the list stands above every sort criterion, and
+  the criteria order the deployments of each entry.
+- The request calls up to three deployments or credentials, and each of the first three models gets
+  a call. When a policy sets [`routing.fallbacks`](/docs/policies/routing#retries-and-fallbacks),
+  that number applies instead, and `0` means one call.
+- [What failed](/docs/policies/routing#the-candidate-that-a-fallback-calls) decides what comes next.
+  After a rate limit, that is the deployment's next credential, and after a server error, another
+  deployment or model.
+- The gateway passes over a model that has retired, or that your credentials, your policies or the
+  request rule out, while another one can serve. A name that the catalog doesn't have fails the
+  request.
+- The response's `model` names the model that answered. You pay for that call at its price.
+- `fallbacks` is another name for the list, whose entries can also be objects such as
+  `{ "model": "gpt-5.6-sol" }`.
 
 ## Tiers and variants
 
