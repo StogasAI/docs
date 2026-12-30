@@ -171,6 +171,22 @@ not Claude returns `400` for `context_management`.
 - `context_management.edits` accepts `clear_thinking_20251015`, `clear_tool_uses_20250919` and, on
   Responses and the Messages API, `compact_20260112`.
 
+## Beta values
+
+```http title="Headers of a Messages request"
+anthropic-beta: interleaved-thinking-2025-05-14
+```
+
+On the Messages API, you can send any of
+[Anthropic's beta values](https://platform.claude.com/docs/en/api/beta-headers), a new one on the day
+of its release too.
+
+- The gateway adds each value that a field of your request needs.
+- Anthropic gets your values as you send them, on Claude Platform on AWS and Claude Models on Google
+  Cloud (Anthropic managed) too. It returns `400` for a value that it doesn't know.
+- On Azure, Amazon Bedrock and Google's own service, Claude gets only the values that the service
+  takes, because the service would refuse the request over any other.
+
 ## Compaction
 
 ```json title="Responses"
@@ -376,6 +392,33 @@ catalog entry lists the `code_interpreter` hosted tool.
   `tool_choice` that names the tool returns a 400 error, because Claude cannot be made to start a
   run.
 
+### Agent Skills
+
+```jsonc title="Messages"
+{
+	"model": "provider:anthropic",
+	"max_tokens": 4096,
+	"messages": [{ "role": "user", "content": "Make a spreadsheet of these sales: 12, 19, 7." }],
+	"tools": [{ "type": "code_execution_20260521", "name": "code_execution" }],
+	"container": {
+		"skills": [{ "type": "anthropic", "skill_id": "xlsx", "version": "latest" }]
+	}
+}
+```
+
+A [skill](https://platform.claude.com/docs/en/build-with-claude/skills-guide) holds instructions and
+files that Claude reads while it runs code. Anthropic has its own, such as `xlsx` for spreadsheets,
+and your Anthropic account can hold others. Only the Messages API takes skills.
+
+- Every request that names a skill bills its name and description as input. Claude reads the rest
+  when it uses the skill.
+- The reply's `container` names the version of each skill that it loaded. To go on with the
+  container's files, send its `id` beside `skills`.
+- To download a file that Claude made, call Anthropic's
+  [Files API](https://platform.claude.com/docs/en/build-with-claude/files) with your Anthropic key.
+- A skill of your own account, of type `custom`, needs a Stogas key with one Anthropic credential. No
+  policy can read the skill, so a policy that checks input refuses it.
+
 ### Remote MCP servers
 
 ```jsonc title="Responses"
@@ -410,8 +453,10 @@ calls the server on the deployments whose catalog entry lists the `mcp` hosted t
   [hold](/docs/model-tools#holds-for-mcp) reserves nothing for that server's tool list.
 - On the Messages API, send `mcp_servers` with one `mcp_toolset` in `tools` for each server, and
   the `anthropic-beta` value `mcp-client-2025-11-20`. The value `mcp-client-2026-09-15` adds the
-  `mcp_tool_listing` block and a toolset's `tools`. A deployment whose `mcp` entry does not list that
-  version runs a server without the block, and leaves out a server whose toolset has `tools`.
+  `mcp_tool_listing` block and a toolset's `tools`, and `mcp-client-2026-11-21` also returns the
+  images of a server's tools. Send one of these values. A deployment whose `mcp` entry does not list
+  `mcp-client-2026-09-15` runs a server without the block, and leaves out a server whose toolset has
+  `tools`.
 
 ### Calls that run in the next response
 
@@ -476,6 +521,48 @@ arguments and results.
   [browser](https://platform.claude.com/docs/en/agents-and-tools/tool-use/browser-use-tool) toolsets,
   `computer_toolset_20260801` and `browser_toolset_20260801`. Any other version goes to Claude
   [as you write it](/docs/reference/provider-behavior#unknown-tools).
+
+### Async tools
+
+```jsonc title="Messages"
+{
+	"model": "provider:anthropic",
+	"max_tokens": 1024,
+	"tools": [
+		{ "name": "run_tests", "input_schema": { "type": "object" } },
+		{ "type": "wait_20261101", "name": "wait", "max_wait_seconds": 600 }
+	],
+	"messages": [
+		{ "role": "user", "content": "Run the tests, and tell me what failed." },
+		{
+			"role": "assistant",
+			"content": [{ "type": "tool_use", "id": "toolu_1", "name": "run_tests", "input": {} }]
+		},
+		{
+			"role": "user",
+			"content": [
+				{
+					"type": "tool_result",
+					"tool_use_id": "toolu_1",
+					"content": "Started job 12.",
+					"status": "running" // The tests still run.
+				}
+			]
+		}
+	]
+}
+```
+
+On the Messages API, a `tool_result` with the status `running` lets Claude go on while your app runs
+the tool. When the tool is done, send another `tool_result` for the same call, with `completed` or
+`failed`.
+
+- Declare the wait tool in each of these requests. Claude calls it when only a result can help it
+  on, and your app answers once one has arrived.
+- [Anthropic's guide](https://platform.claude.com/docs/en/agents-and-tools/tool-use/async-tools)
+  lists the models and explains the loop.
+- On Responses, `async: true` [marks the tool](/docs/model-tools#async-tools). Claude gets the tool
+  without the mark there and waits for its output.
 
 ### Tool search
 

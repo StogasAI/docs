@@ -382,6 +382,56 @@ Continue until the reply holds a `program_output` and the model's message.
 - A program costs only the tokens that the model reads and writes. The model reads everything that
   the program returns, so have it return a short result.
 
+## Async tools
+
+On some models[^async], a tool with `async: true` lets the model go on while your app runs it:
+
+```jsonc title="Responses"
+{
+	"model": "provider:openai",
+	"input": "Run the tests of the api package. Meanwhile, draft the release notes.",
+	"tools": [
+		{
+			"type": "function",
+			"name": "run_tests",
+			"parameters": {
+				"type": "object",
+				"properties": { "package": { "type": "string" } },
+				"required": ["package"]
+			},
+			"async": true // A custom tool takes it too.
+		}
+	]
+}
+```
+
+The call in the reply then has `"async": true`. Send it back with the mark and without an output, and
+add the output to the request that you send when the tool is done:
+
+```jsonc
+"input": [
+	{ "role": "user", "content": "Run the tests of the api package. Meanwhile, draft the release notes." },
+	{
+		"type": "function_call",
+		"call_id": "call_1",
+		"name": "run_tests",
+		"arguments": "{\"package\":\"api\"}",
+		"async": true
+	},
+	{ "role": "assistant", "content": "The tests are running. Here is a draft: …" },
+	{ "role": "user", "content": "Make it shorter." },
+	{ "role": "assistant", "content": "…" },
+	{ "type": "function_call_output", "call_id": "call_1", "output": "227 passed, 1 failed: test_login" }
+]
+```
+
+- Any other model gets the tool without the mark, and its call has none. Send the output in the next
+  request then, as for any tool. `dropped_params` lists `tool_settings`.
+- Before a conversation moves to another model, send an output for each open call, such as
+  `Still running.` A model without async tools returns `400` for a call without one.
+- On the Messages API, you [mark the result](/docs/providers/anthropic#async-tools) instead of the
+  tool.
+
 ## Hosted tools
 
 | Tool                    | Endpoint                             |
@@ -875,6 +925,11 @@ Chat Completions takes only `function` and `custom` tools, and returns `400` for
     The [catalog](https://stogas.ai/catalog) shows which models run programs, and a policy reads it as
     [`deployment.capabilities.programmaticToolCalling`](/docs/policies/routing-fields#capabilities).
     Other models get the request [without the tool](#tools-that-a-deployment-lacks).
+
+[^async]:
+    The models that
+    [OpenAI's guide](https://developers.openai.com/api/docs/guides/async-tool-calling) names, on
+    OpenAI and Azure.
 
 [^deferred]:
     OpenAI's models on OpenAI and Azure. Claude sees such a tool only after
