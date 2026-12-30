@@ -31,12 +31,12 @@ Type words to search names, IDs and aliases, or filter on a field that the searc
 [filter syntax](/docs/reference/filters). Words match as the `model` field does, so
 `claude-opus-5.5` finds `claude-opus-5-5`.
 
-| Search                                              | Finds                                        |
-| --------------------------------------------------- | -------------------------------------------- |
-| `deployment.dataHandling.zeroDataRetention:true`    | Deployments with zero data retention         |
-| `deployment.contextWindowTokens>=1000000`           | Context windows of at least 1,000,000 tokens |
-| `deployment.pricing.input_tokens.per_mill_tokens<1` | Input under $1 per million tokens            |
-| `model.groupIds=claude NOT provider:anthropic`      | Claude models from other providers           |
+| Search                                            | Finds                                        |
+| ------------------------------------------------- | -------------------------------------------- |
+| `deployment.dataHandling.zeroDataRetention:true`  | Deployments with zero data retention         |
+| `deployment.contextWindowTokens>=1000000`         | Context windows of at least 1,000,000 tokens |
+| `deployment.pricing.input_tokens.per_1m_tokens<1` | Input under $1 per million tokens            |
+| `model.groupIds=claude NOT provider:anthropic`    | Claude models from other providers           |
 
 - `:` finds text that contains the value, and numbers, `true` or `false` that equal it. `=`, `!=`,
   `<`, `<=`, `>` and `>=` compare. Text ignores case.
@@ -127,10 +127,11 @@ catalog leaves the offer out.
 
 ### Models made from other models
 
-A fine-tune, a merge or an edit of another model's weights is a model of its own. Its record names
-every model that the weights were made from, and [policies can read](/docs/policies/routing-fields#model)
-where they come from: `model.baseModelIds`, `model.originAuthorIds` and `model.originCountries`.
-Weights without their refusals also have `model.refusalsRemoved`.
+A fine-tune, a merge or an edit of another model's weights is a model of its own, and so is a model
+that its author runs with instructions and tools for one field, such as law. The record names every
+model that it was made from, and [policies can read](/docs/policies/routing-fields#model) where it
+comes from: `model.baseModelIds`, `model.originAuthorIds` and `model.originCountries`. Weights without
+their refusals also have `model.refusalsRemoved`.
 
 This filter keeps the versions of GLM-5.3 Flash without refusals, whoever published them. Send it as
 a [request policy](/docs/policies/request-policies) with the model `auto`, and add a sort by price to
@@ -156,6 +157,13 @@ OpenAI, and `group:gpt-5.6` names every GPT-5.6 model.
 
 `group:claude-opus` selects among the group's models that your credentials and policies allow. Terms
 work on groups too: `provider:openai group:gpt-6` selects among the GPT-6 models that OpenAI serves.
+
+A model belongs to the group of its version and to the group of its line, so a filter can combine
+the two, as this one does for every version of Claude Opus 5:
+
+```cel
+'claude-5' in model.groupIds && 'claude-opus' in model.groupIds
+```
 
 A group has no order of its own. The [sort criteria](/docs/policies/routing#ordering) of your
 policies choose the model, and when they leave several tied, the request returns `model_ambiguous`
@@ -275,8 +283,9 @@ retired IDs, which match nothing.
 
 ### Deployments that we do not serve
 
-The catalog lists the whole market, so it also lists what we do not support, such as batch APIs,
-and models that no provider we support offers. Each deployment states how we serve it:
+The catalog lists the whole market, so it also lists what we do not support: batch APIs, offers for
+which the provider publishes no price in US dollars, and models that no provider we support offers.
+Each deployment states how we serve it:
 
 - `stogasByok` is `true` when we serve it with [your own credential](/docs/byok).
 - `stogasManaged` is `true` when we serve it with our own provider account.
