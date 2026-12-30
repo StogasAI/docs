@@ -251,7 +251,7 @@ test('nested schemas open in their card with keyboard focus and their own filter
 	await page.setViewportSize({ width: 333, height: 504 });
 	await page.goto('/docs/policies/rules');
 	await waitForGuide(page);
-	const schema = page.locator('[id="policy-fields.rule"]');
+	const schema = page.locator('[id="policy-settings.rule"]');
 	const filter = schema.getByRole('textbox', { name: 'Filter Properties' });
 	const current = schema.locator('[aria-current="page"]');
 	await filter.fill('routing');

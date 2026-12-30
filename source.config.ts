@@ -25,7 +25,7 @@ function remarkComponentMarkdown() {
 			);
 			if (node.name === 'RoutingFields' && attributes.group)
 				replaceSource(file, node, routingFieldsMarkdown(attributes.group as RoutingFieldGroup));
-			if (node.name === 'PolicyFields' && attributes.section)
+			if (node.name === 'PolicySettings' && attributes.section)
 				replaceSource(file, node, policySectionMarkdown(attributes.section as PolicySection));
 			// A card becomes one list item, so the cards of a group form a Markdown list of links.
 			if (node.name === 'Card') {

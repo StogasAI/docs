@@ -14,28 +14,26 @@ const topics = [
 ];
 
 for (const width of [390, 1440]) {
-	test(`policy topics expose fields and nested constraints at ${width}px`, async ({ page }) => {
+	test(`policy topics expose settings and nested constraints at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 950 });
 		await page.goto('/docs/policies');
-		const fieldsTable = page.getByRole('table', { name: 'Policy document fields' });
-		await expect(fieldsTable.getByRole('button')).toHaveCount(0);
-		await expect(fieldsTable.getByRole('row')).toHaveCount(
-			Object.keys(schema.properties).length + 1
-		);
-		await expect(fieldsTable.getByRole('link', { name: 'version', exact: true })).toHaveCount(0);
+		const sections = page.getByRole('table', { name: 'Sections of a policy' });
+		await expect(sections.getByRole('button')).toHaveCount(0);
+		await expect(sections.getByRole('row')).toHaveCount(Object.keys(schema.properties).length + 1);
+		await expect(sections.getByRole('link', { name: 'version', exact: true })).toHaveCount(0);
 		expect(
-			await fieldsTable.evaluate((table) => table.scrollWidth <= table.parentElement!.clientWidth)
+			await sections.evaluate((table) => table.scrollWidth <= table.parentElement!.clientWidth)
 		).toBe(true);
 		for (const key of Object.keys(schema.properties)) {
-			const row = fieldsTable
+			const row = sections
 				.getByRole('row')
 				.filter({ has: page.getByRole('link', { name: key, exact: true }) });
 			await expect(row.getByRole('cell').last()).not.toBeEmpty();
 		}
-		await fieldsTable.getByRole('link', { name: 'limits', exact: true }).click();
+		await sections.getByRole('link', { name: 'limits', exact: true }).click();
 		await expect(page).toHaveURL(/\/docs\/policies\/limits$/);
 		await waitForGuide(page);
-		const fields = page.locator('[id="policy-fields.limit"]');
+		const fields = page.locator('[id="policy-settings.limit"]');
 		await fields.getByRole('textbox').fill('per');
 		await fields.getByRole('button', { name: 'object', exact: true }).click();
 		await expect(fields.locator('[aria-current="page"]')).toHaveText('per');
@@ -43,12 +41,12 @@ for (const width of [390, 1440]) {
 		await expect(fields).toContainText('gradual');
 		await expect(fields).toContainText('week');
 		await page.goto('/docs/pii-redaction');
-		const literal = page.locator('[id="policy-fields.literalRule"]');
+		const literal = page.locator('[id="policy-settings.literalRule"]');
 		await expect(literal.getByText('wholeWord?', { exact: true })).toBeVisible();
 		await expect(literal).toContainText('true');
 		await expect(literal).toContainText('The exact texts to find.');
 		await expect(
-			page.locator('[id="policy-fields.input"]').getByText('asciiOnly', { exact: true })
+			page.locator('[id="policy-settings.input"]').getByText('asciiOnly', { exact: true })
 		).toBeVisible();
 		for (const path of topics) {
 			await page.goto(path);
@@ -116,7 +114,7 @@ test('policy topics retain complete field exports and working links to their own
 		const response = await request.get(new URL(markdownUrl!).pathname);
 		expect(response.ok()).toBe(true);
 		const markdown = await response.text();
-		expect(markdown).not.toMatch(/<(?:PolicyFields|RoutingFields)/);
+		expect(markdown).not.toMatch(/<(?:PolicySettings|RoutingFields)/);
 		// A block ends at a fence with its own indentation, so a block inside a list item ends there.
 		const json = Array.from(
 			markdown.matchAll(/^([ \t]*)```json(?: [^\n]*)?\n([\s\S]*?)\n\1```/gm),
@@ -206,7 +204,7 @@ test('pages on content processing are discoverable through the sidebar and searc
 	await expect(page.getByRole('heading', { name: 'PII redaction', exact: true })).toBeVisible();
 	await openFromSidebar(page, 'Export', /\/docs\/export$/);
 	await expect(page.getByRole('heading', { name: 'Export', exact: true })).toBeVisible();
-	const destination = page.locator('[id="policy-fields.exportDestination"]');
+	const destination = page.locator('[id="policy-settings.exportDestination"]');
 	await expect(destination).toContainText('url');
 	await expect(destination).toContainText('headers');
 	await (await openSearch(page)).fill('export');

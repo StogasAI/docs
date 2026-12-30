@@ -37,7 +37,7 @@ export const policySectionNames: Record<PolicySection, string> = {
 	literalRule: 'redaction.literals[]'
 };
 
-export function policyDocumentFields() {
+export function policySections() {
 	return Object.entries(policy.properties).map(([name, field]) => {
 		// A section that can be encrypted has its type in its first form.
 		const { type } = policySettings(field) as { type: string };
@@ -58,11 +58,11 @@ export function policySection(section: PolicySection) {
 // Use the same definitions in the page, Copy Markdown, search and llms-full.txt.
 export function policySectionMarkdown(section: PolicySection) {
 	if (section === 'document') {
-		const rows = policyDocumentFields().map(
+		const rows = policySections().map(
 			({ name, type, description, href }) =>
 				`| [\`${name}\`](${href}) | \`${type}\` | ${description.replaceAll('|', '\\|')} |`
 		);
-		return `\n| Field | Type | Description |\n| --- | --- | --- |\n${rows.join('\n')}\n`;
+		return `\n| Section | Type | Description |\n| --- | --- | --- |\n${rows.join('\n')}\n`;
 	}
 	return `\n\`\`\`json\n${JSON.stringify(policySection(section), null, 2)}\n\`\`\`\n`;
 }

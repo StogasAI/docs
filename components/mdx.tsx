@@ -6,7 +6,7 @@ import type { MDXComponents } from 'mdx/types';
 import { OpenAPIPage } from './openapi-page';
 import { StogasLink } from './stogas-link';
 import { RoutingFields } from './routing-fields';
-import { PolicyFields } from './policy-fields';
+import { PolicySettings } from './policy-settings';
 
 export function getMDXComponents(components?: MDXComponents) {
 	return {
@@ -14,7 +14,7 @@ export function getMDXComponents(components?: MDXComponents) {
 		Accordion,
 		Accordions,
 		OpenAPIPage,
-		PolicyFields,
+		PolicySettings,
 		RoutingFields,
 		Step,
 		Steps,

@@ -5,7 +5,7 @@ import { InlineCode } from './inline-code';
 import { schemaTransform } from '@/lib/schema-tags';
 import type { JsonSchema } from '@fumadocs/json-schema';
 
-export function PolicyFieldsClient({
+export function PolicySettingsClient({
 	root,
 	name,
 	rootId

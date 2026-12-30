@@ -13,12 +13,20 @@ export interface ReferenceField {
 
 // On narrow screens each row puts the name and type above a description of full width. Browsers can
 // drop table semantics when table elements change display, so the roles are explicit.
-export function FieldTable({ fields, label }: { fields: ReferenceField[]; label: string }) {
+export function FieldTable({
+	fields,
+	heading,
+	label
+}: {
+	fields: ReferenceField[];
+	heading: 'Field' | 'Section';
+	label: string;
+}) {
 	return (
 		<Table aria-label={label} role="table" className="max-sm:block">
 			<thead role="rowgroup" className="max-sm:sr-only">
 				<tr role="row">
-					<th role="columnheader">Field</th>
+					<th role="columnheader">{heading}</th>
 					<th role="columnheader">Type</th>
 					<th role="columnheader">Description</th>
 				</tr>

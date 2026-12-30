@@ -7,6 +7,7 @@ const { MarkdownServer } = createMarkdownRenderer();
 export function RoutingFields({ group }: { group: RoutingFieldGroup }) {
 	return (
 		<FieldTable
+			heading="Field"
 			label={`${group} routing fields`}
 			fields={routingFields(group).map(({ description, ...field }) => ({
 				...field,

@@ -2,29 +2,30 @@ import type { JsonSchema } from '@fumadocs/json-schema';
 import {
 	policySection,
 	policySectionNames,
-	policyDocumentFields,
+	policySections,
 	type PolicySection
 } from '@/lib/policy-reference';
-import { PolicyFieldsClient } from './policy-fields.client';
+import { PolicySettingsClient } from './policy-settings.client';
 import { FieldTable } from './field-table';
 import { InlineCode } from './inline-code';
 
-export function PolicyFields({ section }: { section: PolicySection }) {
+export function PolicySettings({ section }: { section: PolicySection }) {
 	if (section === 'document')
 		return (
 			<FieldTable
-				label="Policy document fields"
-				fields={policyDocumentFields().map(({ description, ...field }) => ({
+				heading="Section"
+				label="Sections of a policy"
+				fields={policySections().map(({ description, ...field }) => ({
 					...field,
 					description: <InlineCode>{description}</InlineCode>
 				}))}
 			/>
 		);
 	return (
-		<PolicyFieldsClient
+		<PolicySettingsClient
 			root={policySection(section) as JsonSchema}
 			name={policySectionNames[section]}
-			rootId={`policy-fields.${section}`}
+			rootId={`policy-settings.${section}`}
 		/>
 	);
 }
