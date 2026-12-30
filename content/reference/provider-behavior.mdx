@@ -127,18 +127,53 @@ client therefore keeps working when its next version sends a new one.
 - The record says only that the request had such fields. A
   [dry run](#see-what-the-provider-receives) names them by their paths, such as
   `messages.priority`.
-- This applies to every object of a request, also to a tool and to an MCP server. A limit with a
-  misspelled name therefore limits nothing. To get an error that names the field instead, let your
-  policies [drop no parameter](/docs/policies/routing#dropped-parameters).
+- This applies to every object of a request. A limit with a misspelled name therefore limits
+  nothing. To get an error that names the field instead, let your policies
+  [drop no parameter](/docs/policies/routing#dropped-parameters).
+- A field of a tool goes to the provider that writes the API, with your
+  [own credential](#unknown-tools).
 - On Messages, an `anthropic-beta` value that the gateway doesn't know counts as an unknown field.
 - The gateway ignores every other header that it doesn't know. No header of yours reaches the
   provider.
 
-These still return `400`:
+An unknown field of `policy`, `provider` or `encryption_keys` returns `400`, because these tell the
+gateway itself what to do. So does an unknown type of message part, because the model would miss
+what it holds.
 
-- An unknown field of `policy`, `provider` or `encryption_keys`, which tell the gateway itself what
-  to do.
-- An unknown type of message part, item or tool, because the model would miss what it holds.
+## Unknown tools
+
+With your [own credential](/docs/byok) at a provider that takes the API that you call, such as OpenAI
+for Responses or Anthropic for Messages, you can use every tool that the provider has, on the day of
+its release. The gateway sends a tool that it doesn't know as you write it:
+
+```json title="Responses request"
+{
+	"model": "provider:openai",
+	"input": "Remind me in ten minutes.",
+	"tools": [{ "type": "future_tool", "interval": 600 }]
+}
+```
+
+- The same holds for the calls and the results of such a tool, for a `tool_choice` that names it, for
+  an unknown value of `include`, and on Messages for an unknown type of content block.
+- With a model of any other provider, the request returns `400`, because the gateway cannot translate
+  what it doesn't know.
+- The provider checks the tool, and you get its error.
+- Your provider account pays for what the tool does. The gateway knows no price for it, so the cost in
+  the request record covers the tokens and the calls of other tools.
+- An unknown field of a tool that the gateway knows goes only to the provider that writes the API:
+  OpenAI on Responses and Anthropic on Messages. Other providers of the same API would refuse it, so
+  they get the tool without the field, unless the request also has an unknown tool.
+- Anthropic also gets the `anthropic-beta` values that the gateway doesn't know, in a request with an
+  unknown tool or an unknown field of one.
+- A policy reads such a request as one with the hosted tool `unknown`, whose
+  [data handling](/docs/model-tools#data-handling-of-hosted-tools) nobody states. See
+  [Restrict tools with a policy](/docs/model-tools#restrict-tools-with-a-policy).
+- A policy that must read all that a request says, to [redact](/docs/pii-redaction) or
+  [screen](/docs/screening) it, returns `400` for an unknown tool and drops an unknown field.
+
+A Stogas-managed credential runs only the tools that the gateway knows and whose whole price a reply
+states. Chat Completions takes only `function` and `custom` tools.
 
 ## Fields that the gateway changes
 

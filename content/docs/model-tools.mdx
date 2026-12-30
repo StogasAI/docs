@@ -403,7 +403,8 @@ Continue until the reply holds a `program_output` and the model's message.
 
 A request that lists a hosted tool goes only to deployments that run it, even when `tool_choice`
 lets the model call no tool. When no deployment for the request runs the tool, the gateway returns
-`400` with `unsupported_tool`.
+`400` with `unsupported_tool`. A tool that is in no table here goes to the provider as you write it,
+with your [own provider credential](/docs/reference/provider-behavior#unknown-tools).
 
 ```jsonc title="Responses"
 {
@@ -702,6 +703,7 @@ This one lets only one server run calls without your application's approval:
 | `request.mcpTools.all(tool, tool.startsWith('mcp.example.com/mcp#get_'))`                | Allows only the tools of one server whose names start with `get_`  |
 | `!request.mcpTools.exists(tool, tool.endsWith('#*') \|\| tool.endsWith('#delete_repo'))` | Refuses a server that offers `delete_repo` or every tool           |
 | `request.hostedTools == []`                                                              | Refuses hosted tools, remote MCP servers included                  |
+| `!('unknown' in request.hostedTools)`                                                    | Refuses tools that the gateway doesn't know                        |
 | `!(provider.id == 'anthropic' && request.hostedTools != [])`                             | Sends requests with hosted tools to providers other than Anthropic |
 
 - A filter compares names with `==`, `in`, `startsWith`, `endsWith`, `contains` and `matches`.
@@ -734,6 +736,13 @@ This one lets only one server run calls without your application's approval:
   server's name in each tool's name, such as `mcp__github__create_issue`, so
   `request.clientTools.all(tool, !tool.startsWith('mcp__') || tool.startsWith('mcp__github__'))`
   allows only that server's MCP tools.
+- A tool that the gateway [doesn't know](/docs/reference/provider-behavior#unknown-tools) can run at
+  the provider or in your application. It puts `unknown` in `request.hostedTools` and its name in
+  `request.clientTools`, or its type when it has no name. A new version of a hosted tool also counts
+  as that tool, whatever `tool_choice` says.
+- An `mcp` tool with an unknown field can reach another server. Your own credential at OpenAI sends
+  the field, so the tool also counts as a server without a name, which no list of allowed servers
+  holds, with every tool allowed and no approval.
 - A provider's shell, file editing, memory or computer tool[^provider-tools] counts under its name:
   `shell`, `apply_patch`, `computer`, `browser`, `bash`, `memory` or `str_replace_based_edit_tool`.
 - Your application names its tools, so a filter on `request.clientTools` cannot stop an
@@ -748,9 +757,9 @@ This one lets only one server run calls without your application's approval:
 These tools return `400` before the gateway calls a provider:
 
 - Remote MCP servers on routes that do not run the `mcp` hosted tool
-- Hosted tools other than those in [the table above](#hosted-tools), such as Google's RAG Engine
+- Hosted tools that need a translation and are not in [the table above](#hosted-tools), such as
+  Google's RAG Engine
 - Computer tools[^computer]
-- Claude's `advisor`, which runs a second model
 - Memory that the provider keeps
 
 [^grammar]:
