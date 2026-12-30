@@ -249,27 +249,25 @@ test('nested schemas open in their card with keyboard focus and their own filter
 	page
 }) => {
 	await page.setViewportSize({ width: 333, height: 504 });
-	await page.goto('/docs/policies/rules');
+	await page.goto('/docs/policies/routing');
 	await waitForGuide(page);
-	const schema = page.locator('[id="policy-settings.rule"]');
+	const schema = page.locator('[id="policy-settings.routing"]');
 	const filter = schema.getByRole('textbox', { name: 'Filter Properties' });
 	const current = schema.locator('[aria-current="page"]');
-	await filter.fill('routing');
+	await filter.fill('nodes');
 	await expect(schema.getByRole('button', { name: 'object', exact: true })).toHaveCount(1);
 	await schema.getByRole('button', { name: 'object', exact: true }).focus();
 	await page.keyboard.press('Enter');
-	await expect(current).toHaveText('routing');
+	await expect(current).toHaveText('nodes');
 	await expect(current).toBeFocused();
 	await expect(current).toBeInViewport({ ratio: 1 });
 	await expect(filter).toHaveValue('');
 	await filter.fill('zzznoproperty');
 	await expect(schema).toContainText('No property matching "zzznoproperty"');
-	await schema.getByRole('button', { name: 'rules.<name>', exact: true }).click();
-	await expect(current).toHaveText('rules.<name>');
+	await schema.getByRole('button', { name: 'routing', exact: true }).click();
+	await expect(current).toHaveText('routing');
 	await expect(current).toBeFocused();
-	await expect(
-		schema.getByRole('button', { name: 'Copy Link: routing', exact: true })
-	).toBeVisible();
+	await expect(schema.getByRole('button', { name: 'Copy Link: nodes', exact: true })).toBeVisible();
 });
 
 test('a long list of choices shows its first values and opens in full', async ({ page }) => {

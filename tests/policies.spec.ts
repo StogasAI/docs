@@ -70,8 +70,15 @@ test('policy topics retain complete field exports and working links to their own
 	// The test loads every policy topic and fetches each page that they link to, which takes over
 	// 30 seconds on a busy machine.
 	test.slow();
+	// A rule's page has the settings of a rule alone, because its sections are those of the policy.
+	const { when, mode, include, exclude } = schema.properties.rules.additionalProperties.properties;
 	const definitions: Record<string, unknown[]> = {
-		'/docs/policies/rules': [schema.properties.rules.additionalProperties],
+		'/docs/policies/rules': [
+			{
+				...schema.properties.rules.additionalProperties,
+				properties: { when, mode, include, exclude }
+			}
+		],
 		'/docs/policies/delegation': [schema.properties.delegation],
 		'/docs/policies/routing': [schema.properties.routing],
 		'/docs/policies/limits': [
@@ -80,14 +87,14 @@ test('policy topics retain complete field exports and working links to their own
 		],
 		'/docs/policies/access': [schema.properties.access.properties.schedule.properties.deny.items],
 		'/docs/pii-redaction': [
-			schema.properties.redaction.anyOf[0]!.properties.literals!.anyOf[0]!.items!.anyOf[0]!,
+			schema.properties.redaction.anyOf[0]!.properties!.literals.anyOf[0]!.items!.anyOf[0]!,
 			schema.properties.input
 		],
 		'/docs/export': [
-			schema.properties.export.anyOf[0]!.properties.destinations!.anyOf[0]!.items!.anyOf[0]!
+			schema.properties.export.anyOf[0]!.properties!.destinations.anyOf[0]!.items!.anyOf[0]!
 		],
 		'/docs/screening': [
-			schema.properties.screening.anyOf[0]!.properties.services!.anyOf[0]!.items!.anyOf[0]!
+			schema.properties.screening.anyOf[0]!.properties!.services.anyOf[0]!.items!.anyOf[0]!
 		]
 	};
 	const links = new Set<string>();

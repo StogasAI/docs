@@ -41,6 +41,19 @@ function jsonObject(value: unknown): JsonObject | undefined {
 }
 
 /**
+ * What a page says in place of a policy's schema, which would fill most of an inference endpoint's
+ * page although the guides explain its settings. The published documents hold the schemas.
+ */
+const LINKED_SCHEMAS = new Map([
+	['Policy', 'See [Policies](/docs/policies) and the [JSON Schema](/schemas/policy-v1.json).'],
+	['RequestPolicy', 'See [Request policies](/docs/policies/request-policies).'],
+	[
+		'EffectivePolicy',
+		'See [Policies](/docs/policies) and the [OpenAPI document](/dashboard-openapi.json).'
+	]
+]);
+
+/**
  * Returns a copy of a document with only the given operations and the tags, security schemes and
  * components that they use. Each page carries this instead of the whole document.
  */
@@ -59,8 +72,15 @@ export function scopeOpenApiDocument(
 			throw new Error(`OpenAPI has no component ${category}/${name}.`);
 		}
 		if (used[category] && Object.hasOwn(used[category], name)) return;
-		(used[category] ??= {})[name] = definitions[name];
-		visit(definitions[name]);
+		const link = category === 'schemas' && LINKED_SCHEMAS.get(name);
+		const definition = link
+			? {
+					type: 'object',
+					description: [jsonObject(definitions[name])?.description, link].filter(Boolean).join(' ')
+				}
+			: definitions[name];
+		(used[category] ??= {})[name] = definition;
+		visit(definition);
 	}
 
 	function visit(value: unknown) {

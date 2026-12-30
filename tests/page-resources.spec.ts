@@ -58,6 +58,7 @@ test('every indexed page exports readable Markdown and complete operation schema
 		expect(response.status(), path).toBe(200);
 		expect(response.headers()['content-type'], path).toBe('text/markdown; charset=utf-8');
 		const text = await response.text();
+		expect(text.length, `${path} fits an agent's context`).toBeLessThan(150_000);
 		const metadata = parseMarkdown(text);
 		expect(path, 'Markdown is at the page URL with .md added').toBe(
 			`${new URL(metadata.url).pathname}.md`

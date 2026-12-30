@@ -1,23 +1,30 @@
 import policy from '@/content/schemas/policy-v1.json';
 import { policySettings } from '@/lib/policy-settings';
 
+const rule = policy.properties.rules.additionalProperties;
 const sections = {
 	document: policy,
 	routing: policy.properties.routing,
-	rule: policy.properties.rules.additionalProperties,
+	// A rule also takes sections of the policy, which its schema refers to and their pages document.
+	rule: {
+		...rule,
+		properties: Object.fromEntries(
+			Object.entries(rule.properties).filter(([, setting]) => !('$ref' in setting))
+		)
+	},
 	delegation: policy.properties.delegation,
 	input: policy.properties.input,
 	output: policy.properties.output,
 	timeouts: policy.properties.timeouts,
 	// A value that can be encrypted takes its settings, the first form, or an envelope.
 	exportDestination:
-		policy.properties.export.anyOf[0]!.properties.destinations!.anyOf[0]!.items!.anyOf[0]!,
+		policy.properties.export.anyOf[0]!.properties!.destinations.anyOf[0]!.items!.anyOf[0]!,
 	screeningService:
-		policy.properties.screening.anyOf[0]!.properties.services!.anyOf[0]!.items!.anyOf[0]!,
+		policy.properties.screening.anyOf[0]!.properties!.services.anyOf[0]!.items!.anyOf[0]!,
 	limit: policy.properties.limits.additionalProperties,
 	limitPeriod: policy.properties.limits.additionalProperties.properties.per,
 	accessPeriod: policy.properties.access.properties.schedule.properties.allow.items,
-	literalRule: policy.properties.redaction.anyOf[0]!.properties.literals!.anyOf[0]!.items!.anyOf[0]!
+	literalRule: policy.properties.redaction.anyOf[0]!.properties!.literals.anyOf[0]!.items!.anyOf[0]!
 };
 export type PolicySection = keyof typeof sections;
 

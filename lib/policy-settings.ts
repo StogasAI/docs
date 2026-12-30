@@ -8,14 +8,14 @@ const EDITOR_KEYWORDS = new Set([
 
 /**
  * A policy's schema as the reference shows it: its settings, each with the value that holds without
- * it. A setting that a key can encrypt also takes an encrypted envelope, the last form of its anyOf,
+ * it. A setting that a key can encrypt also takes the encrypted form, the last one of its anyOf,
  * which Customer encryption documents.
  */
 export function policySettings(schema: unknown): unknown {
 	if (Array.isArray(schema)) return schema.map(policySettings);
 	if (!schema || typeof schema !== 'object') return schema;
 	const { anyOf, ...rest } = schema as Record<string, unknown>;
-	if (Array.isArray(anyOf) && anyOf.length === 2 && isEnvelope(anyOf[1]))
+	if (Array.isArray(anyOf) && anyOf.length === 2 && isEncryptedForm(anyOf[1]))
 		return { ...(policySettings(anyOf[0]) as object), ...(policySettings(rest) as object) };
 	return Object.fromEntries(
 		Object.entries(schema)
@@ -24,7 +24,6 @@ export function policySettings(schema: unknown): unknown {
 	);
 }
 
-function isEnvelope(schema: unknown): boolean {
-	const properties = (schema as { properties?: object } | null)?.properties;
-	return !!properties && Object.keys(properties).length === 1 && 'encrypted' in properties;
+function isEncryptedForm(schema: unknown): boolean {
+	return (schema as { $ref?: string } | null)?.$ref === '#/$defs/encrypted';
 }
