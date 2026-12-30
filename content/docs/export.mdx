@@ -205,6 +205,46 @@ that reads sessions, such as a trace or evaluation tool.
 - Destinations that differ only in how they sample each get their own records, and a record that
   both choose is sent once.
 
+## Redact the records of one destination
+
+```jsonc title="policy.json"
+{
+	"plugins": {
+		"export": {
+			"destinations": [
+				// Your audit store gets each record as your policies redact it.
+				{ "url": "https://audit.contoso.com/records" },
+				// Your trace tool gets the same records without contact details and project names.
+				{
+					"url": "https://traces.contoso.com/records",
+					"redaction": {
+						"presets": ["email_address", "phone_number"],
+						"literals": [{ "values": ["Project Aurora"], "ignoreCase": true }]
+					}
+				}
+			]
+		}
+	}
+}
+```
+
+`redaction` replaces each match in the `request`, `response` and `events` of a destination's records
+with a placeholder, such as `<EMAIL_ADDRESS>`. The provider and your application still get the
+original text. It takes the [presets](/docs/pii-redaction#presets),
+[terms](/docs/pii-redaction#terms-and-phrases) and
+[custom pattern](/docs/pii-redaction#custom-pattern) of the `redaction` plugin, without its `parts`
+and `action`.
+
+- Every record already has the placeholders of your policies' own
+  [redactions](/docs/pii-redaction). The redaction of a destination replaces more, and puts no value
+  back.
+- The other fields of a record, such as `metadata` and `labels`, stay as they are, and so do file
+  URLs and file IDs.
+- Destinations that name one URL with different redactions each get a record of the same request,
+  with the same `Idempotency-Key`. Give each of them its own URL, so that your receiver does not
+  take one record for a repetition of the other.
+- One policy, counting its rules and destinations, can have up to 1,000 terms and 16 patterns.
+
 ## Send traces to an OpenTelemetry receiver
 
 ```jsonc title="policy.json"
@@ -366,17 +406,22 @@ Each record is the request record with these fields added:
 }
 ```
 
-| Field      | Content                                                                                                                                                                               |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `request`  | The request after redaction and other changes, without policies, encryption keys or removed fields. `null` if the request ended before the gateway copied it, as a rejected one does. |
-| `response` | The response of a buffered request, or the error that ended it.                                                                                                                       |
-| `events`   | Each JSON event of a stream, in order, including the error that ended it. Comments, keepalives and `[DONE]` are left out.                                                             |
-| `stogas`   | The object that [`Stogas-Metadata: v1`](/docs/receipts) returned, without its `salts`. Only the record of a request that received one has it.                                         |
+| Field           | Content                                                                                                                                                                                                                                          |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request`       | The request after redaction and other changes, without policies, encryption keys or removed fields. `null` if the request ended before the gateway copied it, as a rejected one does.                                                            |
+| `response`      | The response of a buffered request after redaction, or the error that ended it.                                                                                                                                                                  |
+| `events`        | Each JSON event of a stream after redaction, in order, including the error that ended it. Comments, keepalives and `[DONE]` are left out.                                                                                                        |
+| `content_error` | `redaction_failed` when a redaction needs more than its [work budget](/docs/pii-redaction#work-budget) for the bodies. `request` and `response` are then `null`, also for a stream. A trace names it `stogas.content_error` and has no messages. |
+| `stogas`        | The object that [`Stogas-Metadata: v1`](/docs/receipts) returned, without its `salts`. Only the record of a request that received one has it.                                                                                                    |
 
 - A record without bodies has no `request`, `response` or `events`.
 
+- What a [redaction](/docs/pii-redaction) replaces is a placeholder in the `request`, `response` and
+  `events` too. With the action `restore`, only your application gets the values back. A response that
+  a redaction refuses leaves only its error in the record.
+
 - The `request` of a [Messages](/docs/reference/provider-behavior#messages) request is in the
-  Responses format. Its `response` and `events` are Claude's, as you received them.
+  Responses format. Its `response` and `events` are Claude's.
 
 - In `request`, each tool's `authorization` and header values read `"[omitted]"`, and
   `server_url` keeps only its scheme, host and port, so the credentials of a
@@ -409,10 +454,11 @@ Each record is the request record with these fields added:
 - If the client disconnects, the provider still finishes, and the record has the whole output and
   final usage.[^cancellation]
 - The record never contains API keys, provider credentials, webhook headers or signing secrets.
-  Your prompt text is only [redacted](/docs/pii-redaction) if a policy turns redaction on.
-- A record has no salts, so it cannot prove a request or response, and its request is the one after
-  redaction and policy changes. To [check a receipt](/docs/receipts#check-a-receipt-later), keep
-  the request, the response and the `stogas` object that the client received.
+  Your prompt text is only redacted if a [policy](/docs/pii-redaction) or
+  [the destination](#redact-the-records-of-one-destination) turns redaction on.
+- A record has no salts, so it cannot prove a request or response, and it holds both after redaction
+  and policy changes. To [check a receipt](/docs/receipts#check-a-receipt-later), keep the request,
+  the response and the `stogas` object that the client received.
 
 ## Delivery
 
