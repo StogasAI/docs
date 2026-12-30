@@ -1,0 +1,137 @@
+---
+title: Retries and fallbacks
+description: What the gateway does when a provider call fails or starts late.
+icon: RefreshCw
+---
+
+A request makes one call unless a policy or the request itself allows more. When a call fails, the
+gateway can call the same [candidate](/docs/policies/routing) again, a **retry**, or call another
+candidate, a **fallback**:
+
+```json title="Retry each candidate once, then try up to two other candidates"
+{
+	"routing": {
+		"retries": 1,
+		"fallbacks": 2
+	}
+}
+```
+
+- `retries`, from 0 to 3, sets how many more calls the same candidate gets after a failure that can
+  pass.
+- `fallbacks`, from 0 to 2, sets how many other candidates a request can call. When no policy sets
+  it, a request that [lists several models](/docs/models#try-other-models-after-a-failure) or
+  [orders several providers](/docs/models#choose-the-providers-of-a-request) can call two, and any
+  other request none.
+
+## What follows a failure
+
+| Failure                           | Examples                                                                                                                                                                   | Next step                                                                 |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| The call can pass on a second try | A `408`, `409`, `429` or `5xx` response, a lost connection, or a call on your own credential that sent [no output in time](/docs/policies/timeouts#when-a-timeout-expires) | A retry. With no retries left, a fallback.                                |
+| The provider refuses the request  | Any other `4xx` response, such as for a refused credential, a retired model, a content filter or a prompt that is too long                                                 | A fallback.                                                               |
+| The model declines the request    | A reply in which [Claude refuses](/docs/providers/anthropic#refusals) before any output, at no charge                                                                      | A fallback to another model. With none left, the refusal is the response. |
+| The gateway refuses the candidate | A [limit](/docs/policies/limits), your balance, or a credential that is disabled or expired                                                                                | A fallback, which can cost less.                                          |
+| The provider ran the request      | A response that started or reports usage, or one that the gateway cannot read                                                                                              | The request ends with the error.                                          |
+| The request ended on your side    | You disconnected, or the request ran out of [time](/docs/policies/timeouts)                                                                                                | The request ends.                                                         |
+
+- Before the first, second and third retry, the gateway waits about 0.5, 1 and 2 seconds, or as long
+  as the provider asks. If the provider asks for more than 8 seconds, a fallback follows at once.
+- While another candidate remains, the gateway passes over one whose last three calls failed, for 30
+  seconds, and one whose provider asks for a wait of more than 8 seconds, for as long as that. Each
+  counts as a fallback that failed.
+- When every candidate fails, the error lists each failure. See
+  [When every fallback fails](/docs/reference/errors#when-every-fallback-fails).
+- The [request record](/docs/request-records#provider-attempts) lists each call, and each candidate
+  that got none with the [reason](/docs/request-records#skipped-candidates).
+
+## Fall back when a stream starts late
+
+A provider can accept a request and then send nothing. `fallbackAfterSeconds` is how long a stream
+can take to start before the next candidate gets the request:
+
+```json title="Try the next candidate when a stream has not started after 10 seconds"
+{
+	"routing": { "fallbacks": 1, "fallbackAfterSeconds": 10 }
+}
+```
+
+- A stream has started when the provider sends output, or shows in another way that the model works,
+  such as the start of reasoning that it keeps hidden. Some providers send nothing until the model
+  has reasoned, so allow for that time.
+- The last candidate is never stopped, so this setting alone never fails a request.
+- The gateway stops a call only on your own credential, and your provider can bill you for the work
+  that it did.
+- Only streams use it, because any other response shows nothing until it is complete. To limit how
+  long those take, use [`outputIdleSeconds`](/docs/policies/timeouts).
+
+## Which candidate comes next
+
+What failed decides. With two fallbacks, and two credentials on each of deployments A and B:
+
+| Failures                                   | Calls                                                              |
+| ------------------------------------------ | ------------------------------------------------------------------ |
+| An account failure first                   | A with credential 1, A with credential 2, then B with credential 1 |
+| Any other failure, then an account failure | A with credential 1, B with credential 1, then B with credential 2 |
+| Any other failure twice                    | A with credential 1, B with credential 1, then A with credential 2 |
+
+- An account failure is a rate limit, a refused credential, an account without credit, or a
+  candidate that the gateway refuses. The next candidate in [order](/docs/policies/routing#ordering)
+  follows.
+- After any other failure, such as a server error or a prompt that is too long, the deployment's
+  other credentials wait until no other deployment is left.
+- After Claude declines the request, no other candidate of that model follows.
+- A request that lists several models goes through them in its own order.
+
+A [routing simulation](/docs/policies/editing#simulate-routing) lists every candidate that a request
+can reach.
+
+### Fix the order
+
+`fallbackOrder` replaces the rule above with one order for every failure:
+
+```json title="Always try a deployment's other credentials first"
+{
+	"routing": { "fallbacks": 2, "fallbackOrder": "credentials" }
+}
+```
+
+| Value                                        | What comes next                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `failure`, the default                       | What failed decides                                                                         |
+| `credentials`                                | The next candidate in order, so a deployment's other credentials come first                 |
+| `deployments`                                | Another deployment, for accounts that share one rate limit                                  |
+| `routes`, `providers`, `models` or `authors` | Another route, provider, model or author, for an outage that reaches all deployments of one |
+
+The other candidates of the failed deployment, route, provider, model or author wait until no
+candidate of another one is left.
+
+## Requests that must not run twice
+
+A provider that fails a call may still have run it, in part or in full. A failed call that reports
+no usage costs you nothing here, but the provider can bill your own credential for it. A request whose work must not run twice, such as one with a remote MCP server
+that changes data, keeps both numbers at 0:
+
+```json title="Call once when the request has a remote MCP server"
+{
+	"routing": { "retries": 1, "fallbacks": 2 },
+	"rules": {
+		"tools_once": {
+			"when": "request.mcpServers != []",
+			"routing": { "retries": 0, "fallbacks": 0 }
+		}
+	}
+}
+```
+
+Set your SDK's own retries to zero as well, because it repeats a `5xx` and a lost connection by
+itself.
+
+## Settings from several policies
+
+- The smallest `retries`, `fallbacks` and `fallbackAfterSeconds` that a policy requires apply.
+- The broadest policy that requires a `fallbackOrder` decides, and without one the closest
+  [default](/docs/policies/rules#defaults).
+- `retries` and `fallbackAfterSeconds` belong to a candidate, so a credential's policy or a
+  [rule for one provider](/docs/policies/rules#conditional-rules) can set them. `fallbacks` and
+  `fallbackOrder` belong to the whole request.

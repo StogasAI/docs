@@ -4,11 +4,8 @@ description: Control spending, providers, access and content processing for your
 ---
 
 A policy is a JSON document that controls which requests an API key can make, how much it can use,
-what text reaches a provider and where request data goes. You can save a policy on an organization,
-folder, role, member, provider credential or key. Every request follows all the policies
-that apply to it.
-
-This policy allows only providers that do not train on prompts, and caps spending at $10:
+what text reaches a provider and where request data goes. This one allows only providers that do not
+train on prompts, and caps spending at $10:
 
 ```json title="policy.json"
 {
@@ -21,52 +18,28 @@ This policy allows only providers that do not train on prompts, and caps spendin
 }
 ```
 
-On an organization, all its keys share the $10. On a key, the $10 is for that key only. A key
-policy cannot raise a cap that an organization or folder policy sets.
+You can save a policy on an organization, folder, role, member, provider credential or key. On an
+organization, all its keys share the $10. On a key, the $10 is for that key only.
 
 ## How policies work
 
-Every policy follows these rules. The topic pages give the details.
-
-- **Policies only narrow.** A policy limits and configures what a key does. It cannot give a key
-  credentials or permissions that the key does not already have.
-- **A policy changes a request only where it says so.** [Output caps](/docs/policies/output) lower its
-  output limit and its reasoning effort, and [`textExtraction`](/docs/text-extraction), [`redaction`](/docs/pii-redaction), [`instructions`](/docs/instructions) and [`promptCaching`](/docs/prompt-caching#cache-requests-that-mark-nothing) convert, replace or add content.
-  Every other setting decides whether and where the request runs. The
-  [request record](/docs/request-records) shows each change.
-- **Every policy applies, in any order.** Every restriction from every policy holds, such as
-  filters, lists, timeouts and limits, and every processing step that a policy asks for runs, such
-  as redaction and export. No scope outranks another, except that the
-  [sort criteria](/docs/policies/routing#orders-from-several-policies) of broader policies come
-  first, because each criterion orders only the ties of those before it. See
-  [How settings combine](/docs/policies/scopes#how-settings-combine).
-- **Defaults give way.** A [default rule](/docs/policies/rules#defaults) applies only when no
-  policy requires the same kind of setting, and the default of a closer policy replaces it. Default
-  sort criteria come after the required ones.
-- **The plan is decided before the first call.** Which deployments can serve a request, and in
-  which order, depends only on what is known when the request arrives: the catalog, the key and the
-  request's model, interface, time and size. A failed call only decides which of these deployments
-  a [fallback](/docs/policies/routing#the-candidate-that-a-fallback-calls) calls, so a
-  [routing simulation](/docs/policies/editing#simulate-routing) shows every call that can run.
-- **Settings for one deployment can depend on it, but settings for the whole request cannot.** A
-  rule for AWS can raise retries for AWS. Fallbacks, the order and the total timeout cover
-  the whole request, so a rule that reads what
-  [differs by deployment](/docs/policies/rules#conditional-rules) cannot set them.
-- **A missing value skips one deployment.** When a deployment does not state a field that a filter
-  or condition reads, the gateway skips that deployment and tries the others. See
-  [Missing values](/docs/policies/expressions#missing-values).
-- **Mistakes fail when you save.** Unknown settings, wrong types and impossible values fail at save.
-  If a later change makes saved policies conflict, requests fail with `400` until a policy changes.
-  See [Check a policy before saving](/docs/policies/editing#check-a-policy-before-saving).
-- **Managers choose what others may change.** [Delegation](/docs/policies/delegation) decides which
-  sections the policies below a scope can add or change. It never changes what applies to a
-  request.
-- **Requests can only narrow further.** A [request policy](/docs/policies/request-policies) can
-  add the settings that saved policies permit. It cannot set limits or delegation.
-- **You can see the result.** A key's combined policy, `effectiveConfig` in the
-  [Dashboard API](/docs/reference/dashboard), names the policy behind each setting, limit, rule
-  and order, and a [routing simulation](/docs/policies/editing#simulate-routing) lists what a
-  request tries.
+- **Every policy that applies to a request holds.** A key policy cannot raise a cap of its folder or
+  organization. See [Scopes and inheritance](/docs/policies/scopes).
+- **A policy only narrows.** It cannot give a key credentials or permissions that the key does not
+  have.
+- **Defaults give way.** A [default](/docs/policies/rules#defaults) applies only when no policy
+  requires the same setting, and the default of a closer policy replaces it.
+- **A policy changes a request only where it says so.** [Output caps](/docs/policies/output) lower
+  what a request asks for, and [text extraction](/docs/text-extraction),
+  [redaction](/docs/pii-redaction), [instructions](/docs/instructions) and
+  [prompt caching](/docs/prompt-caching#cache-requests-that-mark-nothing) convert, replace or add
+  content. The [request record](/docs/request-records) shows each change.
+- **Mistakes fail when you save.** If saved policies stop fitting together later, requests fail with
+  `400` until one changes.
+- **Managers choose what others may change**, with [delegation](/docs/policies/delegation). A
+  [request policy](/docs/policies/request-policies) can add only what it permits.
+- **You can see the result.** A key's combined policy names the policy behind each setting, and a
+  [routing simulation](/docs/policies/editing#simulate-routing) lists what a request tries.
 
 <Cards>
 	<Card title="Examples" href="/docs/policies/examples">
@@ -89,6 +62,9 @@ Every policy follows these rules. The topic pages give the details.
 	</Card>
 	<Card title="Routing" href="/docs/policies/routing">
 		Which deployments can serve a request, and in which order.
+	</Card>
+	<Card title="Retries and fallbacks" href="/docs/policies/fallbacks">
+		What follows a call that fails or starts late.
 	</Card>
 	<Card title="Expressions" href="/docs/policies/expressions">
 		The CEL syntax of filters, sorts and rule conditions.

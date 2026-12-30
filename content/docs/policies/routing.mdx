@@ -1,6 +1,6 @@
 ---
 title: Routing
-description: Choose which deployments can serve a request, in which order, and what happens when a call fails.
+description: Choose which deployments can serve a request, and in which order.
 icon: Route
 ---
 
@@ -23,14 +23,10 @@ A **candidate** is one deployment with one of your provider credentials. For eac
 }
 ```
 
-Filter on what you require, then sort by what you prefer. For example, require zero data retention
-and sort by price, instead of writing a filter that matches exactly one deployment. Filters and
-sorts are [expressions](/docs/policies/expressions) over the fields in the
-[field reference](/docs/policies/routing-fields).
-
-A candidate whose `deployment.maxOutputTokens` is below the request's output limit still serves the
-request, and its model can write up to that maximum. To try the deployments that write the most
-first, sort by `{ "by": "deployment.maxOutputTokens", "direction": "desc" }`.
+Filter on what you require, then sort by what you prefer. Filters and sorts are
+[expressions](/docs/policies/expressions) over the fields in the
+[field reference](/docs/policies/routing-fields). When a call fails, a policy can allow
+[retries and fallbacks](/docs/policies/fallbacks).
 
 ## When no deployment fits
 
@@ -45,10 +41,7 @@ first, sort by `{ "by": "deployment.maxOutputTokens", "direction": "desc" }`.
 | `unsupported_parameter`                   | Your policies or the request let no candidate drop a parameter that it lacks. The message names the parameters.                           | Leave them out, or change [`dropParameters`](#dropped-parameters).        |
 | `provider_state_unsupported`              | No candidate can keep or read a stored response, named by `param`.                                                                        | See [Stored responses](/docs/providers/openai#stored-responses).          |
 
-Filters and lists from every policy apply together, so an OpenAI-only policy and an Anthropic-only
-policy leave no candidate. Sending the request again does not help, and a policy cannot widen the
-request's `model`. When filters and lists removed every candidate, the message says which policy
-did:
+When filters and lists removed every candidate, the message says which policy did:
 
 ```json title="Response when one rule removed every candidate"
 {
@@ -61,11 +54,9 @@ did:
 }
 ```
 
-- A rule's name can say why, as `no-stored-replies` does.
-- When several policies removed candidates, the message names their scopes, such as "the
-  organization and key policies", and never each policy or expression.
-- A [routing simulation](/docs/policies/editing#simulate-routing) shows the candidates that remain with
-  a draft.
+A rule's name can say why, as `no-stored-replies` does. A
+[routing simulation](/docs/policies/editing#simulate-routing) shows the candidates that remain with a
+draft.
 
 ## Allow and deny lists
 
@@ -80,9 +71,9 @@ did:
 }
 ```
 
-`routing.nodes` takes `allow`, `deny` or both. A candidate passes when an entry of `allow` covers it
-and no entry of `deny` does. An entry names a node of the catalog, as a request's
-[`model` field](/docs/models#choose-a-model) does, and covers every deployment under that node:
+A candidate passes when an entry of `allow` covers it and no entry of `deny` does. An entry names a
+node of the catalog, as a request's [`model` field](/docs/models#choose-a-model) does, and covers
+every deployment under that node:
 
 | Entry                                | Covers                                                                     |
 | ------------------------------------ | -------------------------------------------------------------------------- |
@@ -94,43 +85,23 @@ and no entry of `deny` does. An entry names a node of the catalog, as a request'
 | `deployment:openai-gpt-5.6-sol`      | That deployment                                                            |
 | `group:claude provider:aws`          | Each deployment that matches every term, so the Claude models that AWS has |
 
-- An entry without a kind is a model. A save refuses one that names only another kind of node, and
-  says what to write, such as `group:claude` for `claude`.
-
+- An entry without a kind is a model. When it names another kind of node, a save says what to write,
+  such as `group:claude` for `claude`.
 - Entries add up, and terms within one entry narrow it. To combine several models with several
-  providers, list the models and `filter` the providers:
-
-  ```json title="Claude and GPT models, from AWS and Azure alone"
-  {
-  	"routing": {
-  		"nodes": { "allow": ["group:claude", "group:gpt"] },
-  		"filter": "provider.id in ['aws', 'azure']"
-  	}
-  }
-  ```
-
+  providers, list the models and `filter` the providers, such as
+  `"filter": "provider.id in ['aws', 'azure']"`.
 - A candidate must pass the lists of every policy. When the organization allows `group:claude` and a
-  key allows `group:claude-opus`, the key can use the Claude Opus models. When it allows `group:gpt`
-  instead, no candidate is left.
-- The lists judge what would serve a request, however its `model` field names it. When a policy
-  allows only `group:claude-sonnet`, a request for `provider:anthropic` gets a Claude Sonnet model.
-- An alias follows the catalog, so name the ID to keep one model. An entry takes no wildcard: for
-  every model of OpenAI, write `author:openai` and not `openai/*`.
-- An ID that the current catalog does not list matches nothing and gets a
-  [warning](/docs/policies/editing#warnings) when you save it.
-- `{ "deny": [] }` replaces a [default](/docs/policies/rules#defaults) list and removes no candidate.
-- A list names the nodes that you choose. To require a property, such as where data is kept, use a
-  `filter` on the [field](/docs/policies/routing-fields) instead, which also admits the deployments
-  that the catalog adds later.
-
-A policy never replaces the model that a request names. It refuses the request instead, so an answer
-never comes from a model that the client did not ask for. See
-[Use one model for every request](/docs/policies/examples#use-one-model-for-every-request).
+  key allows `group:claude-opus`, the key can use the Claude Opus models.
+- The lists judge what would serve a request, however its `model` field names it. A policy never
+  replaces a model that a request names. It refuses the request instead. See
+  [Use one model for every request](/docs/policies/examples#use-one-model-for-every-request).
+- An entry takes no wildcard. For every model of OpenAI, write `author:openai` and not `openai/*`.
+- To require a property, such as where data is kept, use a `filter`, which also admits the
+  deployments that the catalog adds later.
 
 ## Ordering
 
-The gateway tries candidates in the order that `sort` gives. Each criterion orders the candidates
-that the criteria before it leave tied:
+Each criterion of `sort` orders the candidates that the criteria before it leave tied:
 
 ```json title="Prefer two providers, then the cheapest"
 {
@@ -140,23 +111,20 @@ that the criteria before it leave tied:
 }
 ```
 
-A criterion is one of these:
+| Criterion                                         | Orders candidates by                                                                                                                                        |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{ "by": "<expression>", "direction": "asc" }`    | The value of an [expression](/docs/policies/expressions). `direction` is `asc` or `desc`, `asc` by default.                                                 |
+| `{ "order": ["provider:azure", "group:claude"] }` | The first entry that covers them. Entries take the same terms as an [allow or deny list](#allow-and-deny-lists). Candidates that no entry covers come last. |
 
-| Criterion                                         | Orders candidates by                                                                                                                                                                          |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `{ "by": "<expression>", "direction": "asc" }`    | The value of an [expression](/docs/policies/expressions). `direction` is `asc` or `desc`, `asc` by default.                                                                                   |
-| `{ "order": ["provider:azure", "group:claude"] }` | The first entry that covers them. Entries take the same terms as an [allow or deny list](#allow-and-deny-lists). Candidates that no entry covers come last, and `order` takes no `direction`. |
-
-- A policy can have up to four criteria, and cannot repeat one.
-- `order` never adds a candidate that the request's `model`, filters, allow lists or credentials
-  exclude.
-- The credentials of one deployment stay together, in the order that the key assigns them, unless
-  a criterion ranks them apart. A [fallback](#the-candidate-that-a-fallback-calls) follows the same
-  order unless the deployment failed.
+- A policy can have up to four criteria. A criterion never adds a candidate that the model, filters,
+  lists or credentials exclude.
+- The credentials of one deployment follow the order of the key's credential list, unless a
+  criterion ranks them apart.
 
 ### Default order
 
-A new organization's policy has this [default rule](/docs/policies/rules#defaults):
+A new organization's policy has this [default rule](/docs/policies/rules#defaults), which you can edit
+or remove:
 
 ```json title="Organization policy"
 {
@@ -175,54 +143,24 @@ A new organization's policy has this [default rule](/docs/policies/rules#default
 }
 ```
 
-- A [group](/docs/models#groups) such as `group:claude` reaches its newest model, and a request without a
-  model reaches the newest model that the key can use.
-- Among the deployments of one model, the cheapest comes first. When prices are equal, the
-  deployment whose ID sorts first comes first, so requests keep reaching the same provider and its
-  prompt cache.
-- The criteria of every other policy come before these. To change the default for the whole
-  organization, edit or remove the rule.
+A [group](/docs/models#groups) such as `group:claude`, or a request without a model, reaches the newest
+model that the key can use, at its cheapest deployment. The criteria of every other policy come
+before these.
 
 ### Ties
 
-When the criteria leave a tie that decides which candidates a request tries, or in which order, the
-request fails before any provider call:
+When the criteria leave a tie that decides which candidates a request tries, the request fails
+before any provider call. The error names up to three of the tied models or deployments:
 
 | Error                  | Tied candidates           | Fix                                                                                                                      |
 | ---------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `model_ambiguous`      | Deployments of two models | Name one model, or add a criterion that orders the models, such as `{ "by": "model.releaseDate", "direction": "desc" }`. |
 | `deployment_ambiguous` | Deployments of one model  | Add a criterion that orders them, such as `{ "order": ["provider:azure"] }` or `{ "by": "random()" }`.                   |
 
-The error message names up to three of the tied models or deployments. Ties among candidates that
-no [fallback](#the-candidate-that-a-fallback-calls) can reach change nothing, so they do not fail
-the request.
-
 ### Sort by an expression
 
-Each `by` expression reads `author`, `model`, `deployment`, `route`, `provider` or `credential` fields:
-
-```json title="Cheapest output, then largest context"
-{
-	"routing": {
-		"sort": [
-			{ "by": "deployment.pricing.output_tokens.per_1m_tokens" },
-			{ "by": "deployment.contextWindowTokens", "direction": "desc" }
-		]
-	}
-}
-```
-
-- Missing values sort last. Booleans sort `false` first when ascending, and text sorts in
-  alphabetical order. Lists cannot be sorted.
-- A criterion that reads a `credential` field, such as `credential.kind == 'managed' ? 1 : 0`,
-  ranks credentials across deployments. Your key's credential list orders only the credentials that
-  every criterion leaves tied.
-- An expression that two policies use orders candidates once. A later copy is left out, in either
-  direction, because it cannot break the ties of the first.
-
 An expression can also read [request fields](/docs/policies/routing-fields#request), so one policy
-orders candidates differently for different requests. A [rule](/docs/policies/rules) with `when`
-cannot set `routing.sort`.
+orders candidates differently for different requests:
 
 ```json title="Largest context first for requests over 200,000 standard text tokens"
 {
@@ -237,20 +175,12 @@ cannot set `routing.sort`.
 }
 ```
 
-When a request names no model, the criteria choose the model:
-
-```json title="Cheapest Claude model"
-{
-	"routing": {
-		"nodes": { "allow": ["group:claude"] },
-		"sort": [{ "by": "blendedPrice(3, 1)" }]
-	}
-}
-```
-
-One request can reach at most 8,192 deployments, and a request over that limit fails with
-`invalid_request`. A policy that chooses the model therefore needs a list or a filter that limits
-the models, as this one does.
+- Missing values sort last. Booleans sort `false` first when ascending, text sorts in alphabetical
+  order, and lists cannot be sorted.
+- A criterion that reads a `credential` field, such as `credential.kind == 'managed' ? 1 : 0`, ranks
+  credentials across deployments.
+- One request can reach at most 8,192 deployments, or it fails with `invalid_request`. A policy that
+  chooses the model of a request therefore needs a list or a filter that limits the models.
 
 ### Random order
 
@@ -265,34 +195,19 @@ each deployment a share of first places in proportion to an integer weight:
 }
 ```
 
-With one Azure and one OpenAI deployment, Azure comes first in about three of four requests, and
-the other deployment is its fallback.
-
-The gateway hashes the request's [session](/docs/request-records#sessions) ID, or else its
-`prompt_cache_key`, or else the request ID, with each deployment's ID.
-
-- Requests of the same session, or with the same `prompt_cache_key`, reach the same deployment
-  first, so a conversation keeps its provider's prompt cache. Send one of them on every turn to
-  keep a conversation together. Where a request sends both, the session decides.
-- A request without either draws by its own request ID, so such requests spread by weight and a
-  request that you send again draws again.
-- To spread every request by weight, even within a session, set
-  [`affinity`](#keep-conversations-together) to `none`.
-- Every gateway computes the same order without shared state.
-- A deployment's share does not depend on how many credentials reach it.
+- Requests of one [conversation](#keep-conversations-together) reach the same deployment first, on
+  every gateway. A request without one draws anew.
+- A deployment's share does not depend on how many credentials reach it. To spread requests across
+  your credentials instead, use a [balanced credential list](/docs/byok#balance-credentials).
 - A weight below 1 puts the deployment after the others.
-- `random` takes no `direction`, and filters and rule conditions cannot use it.
-- Criteria before `random()` come first:
-  `[{ "by": "provider.id == 'azure'", "direction": "desc" }, { "by": "random()" }]` tries Azure
-  deployments in random order, then the others in random order.
-- No two deployments tie after `random()`, so criteria after it, from other policies, change
-  nothing.
-- A [routing simulation](/docs/policies/editing#simulate-routing) sends no conversation, so it lists
-  deployments by weight, the heaviest first.
-- To spread requests across your credentials for one provider instead, give the key a
-  [balanced credential list](/docs/byok#balance-credentials).
+- No two deployments tie after `random()`, so criteria after it change nothing.
 
 ### Keep conversations together
+
+`random()` and [balanced credential lists](/docs/byok#balance-credentials) draw by the request's
+[session](/docs/request-records#sessions) ID, else its `prompt_cache_key`, else the request ID. The
+turns of a conversation that send one of the first two therefore read the prompt cache that earlier
+turns wrote. To spread them as well, set `affinity`:
 
 ```json title="Spread every request by weight"
 {
@@ -300,269 +215,29 @@ The gateway hashes the request's [session](/docs/request-records#sessions) ID, o
 }
 ```
 
-`routing.affinity` decides what `random()` and [balanced credential lists](/docs/byok#balance-credentials)
-draw from:
-
-| Value                    | Draws from                                                       | Use it when                                                                                                         |
-| ------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `conversation` (default) | The session ID, else the `prompt_cache_key`, else the request ID | Turns of a conversation should read the prompt cache that earlier turns wrote                                       |
-| `none`                   | The request ID                                                   | One session sends more requests than one account's rate limit allows, or you compare deployments request by request |
-
-With `none`, the turns of one conversation can reach different deployments and accounts, so each
-pays full price for input that another account cached. The session ID still groups the requests
-in [analytics](/docs/request-records#sessions).
-
-Organization, folder, key and request policies can set it at the top level, where it is required,
-or in one rule with `"mode": "default"` and no `when` or `exclude`. The broadest policy that requires
-a value decides. Without one, the closest default decides. A key's `effectiveConfig` names the
-policy in `routing.affinityFrom`.
+Use `none` when one session sends more requests than one account's rate limit allows, or when you
+compare deployments request by request. The broadest policy that requires a value decides, and
+without one the closest default.
 
 ### Orders from several policies
 
-Organization, folder, key and request policies can each set criteria in two places:
-
-- At the top level, the criteria are required.
-- In one rule with `"mode": "default"` and no `when`, they are
-  [defaults](/docs/policies/rules#defaults).
-
-The criteria of every policy apply, in this order:
+Organization, folder, key and request policies can set criteria, at the top level or as
+[defaults](/docs/policies/rules#defaults) in one rule without `when`, `include` or `exclude`. All of
+them apply, in this order:
 
 1. Required criteria, from the organization policy down to the request policy.
 2. The request's [`provider.order`](/docs/models#how-the-gateway-chooses-a-deployment), as a list of
    providers.
 3. Default criteria, from the request policy up to the organization policy.
 
-| Criteria that policies set                                                                    | Combined order                                                                                   |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Key requires `[{ "order": ["provider:azure"] }]`. The organization has the default order.     | Azure deployments first, then the others. Within each, the default order.                        |
-| Organization requires zero data retention first. A request sets `provider.order: ["openai"]`. | Zero-retention deployments first. Among each, OpenAI first, then the default order.              |
-| Folder default `[{ "by": "blendedPrice(3, 1)" }]`. The organization has the default order.    | Cheapest first, then newest model, then deployment ID. The repeated price criterion is left out. |
+For example, a key that requires `[{ "order": ["provider:azure"] }]` under the default order gets
+Azure deployments first, and the default order within each group. A criterion that repeats an
+earlier one is left out.
 
-- A key's `effectiveConfig` has the combined criteria in `routing.sort`, and the policy that set
-  each run of them in `routing.sortFrom`.
-- To decide the order for every request, end the organization's required criteria with a criterion
-  that leaves no tie, such as `random()`.
-- To stop other policies from adding criteria, deny `routing.sort` in the organization's
-  [`delegation.resources`](/docs/policies/delegation#every-resource-or-one-kind), and leave it out
-  of `delegation.requests`.
-
-## Retries and fallbacks
-
-A request makes one call unless a policy or the request itself allows more. When a call fails, the
-gateway can call the same candidate again, a **retry**, or call another candidate, a **fallback**:
-
-```json title="Retry each candidate once, then try up to two other candidates"
-{
-	"routing": {
-		"retries": 1,
-		"fallbacks": 2
-	}
-}
-```
-
-- `retries`, from 0 to 3, sets how many more calls the same candidate gets after a failure that can
-  pass on a second call.
-- `fallbacks`, from 0 to 2, sets how many other candidates a request can call. When no policy sets
-  it, a request that [lists several models](/docs/models#try-other-models-after-a-failure) or
-  [orders several providers](/docs/models#choose-the-providers-of-a-request) can call two, and any
-  other request none.
-
-The failure decides the next step:
-
-| Failure                           | Examples                                                                                                                                                                                      | Next step                                                                 |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| The call can pass on a second try | A `409` or `429` response, a lost connection, a timeout, including [`outputIdleSeconds`](/docs/policies/timeouts#when-a-timeout-expires) on your own credential, or a `408` or `5xx` response | A retry. With no retries left, a fallback.                                |
-| The provider refuses the request  | Any other `4xx` response: a refused credential, a provider account out of credit, a retired model, a prompt beyond the context window, a content filter, an invalid request                   | A fallback.                                                               |
-| The model declines the request    | A reply in which [Claude refuses](/docs/providers/anthropic#refusals) before any output, at no charge                                                                                         | A fallback to another model. With none left, the refusal is the response. |
-| The gateway refuses the candidate | A [limit](/docs/policies/limits), your balance, or a credential that is disabled, expired or unavailable                                                                                      | A fallback, which can cost less.                                          |
-| The provider ran the request      | A response that reports usage, a response that started, or an answer that the gateway cannot read                                                                                             | The request ends with the error.                                          |
-| The request ended on your side    | You disconnected, or a [timeout](/docs/policies/timeouts) expired                                                                                                                             | The request ends.                                                         |
-
-- A provider's refusal is its own reading of the request, so another candidate can accept what one
-  refused, such as a prompt that one provider's content filter blocks.
-- Before the first, second and third retry, the gateway waits about 0.5, 1 and 2 seconds, or
-  as long as the provider asks with `Retry-After`. If the provider asks for more than 8 seconds,
-  or the wait would pass a [timeout](/docs/policies/timeouts), the gateway uses a fallback at
-  once.
-- When a provider's error carries an `x-should-retry` header, the header decides whether the gateway
-  retries, and a fallback can still follow.
-- A candidate that the gateway refuses before its call counts as a fallback.
-- A candidate that keeps failing is passed over while another one remains: for 30 seconds after
-  three failed calls in a row, or for as long as its provider asks when that is more than 8
-  seconds. It still counts as a fallback that failed as the earlier call did. Then one request tries
-  it again, and a successful call ends the pause. An error that a request itself causes does not
-  count, and a call without output within `outputIdleSeconds` counts only for requests with the
-  same limit. Each gateway counts the calls of your organization by itself.
-- When every candidate fails after a fallback, the error lists each candidate's deployment and
-  error in `failures`. Its code is `fallbacks_exhausted`, or the code that every candidate failed
-  with. Its status, reason and `Retry-After` come from the failure that passes soonest when you
-  wait, so your SDK's retries still work. See [Retries](/docs/reference/errors#retries).
-- The [request record](/docs/request-records#provider-attempts) lists each call with its start time,
-  duration and status, and each candidate that got no call with the
-  [reason](/docs/request-records#skipped-candidates). A request makes at most twelve calls: three
-  candidates with four calls each.
-
-When several policies set a count, the smallest value applies.
-
-### Requests that must not run twice
-
-A provider that fails a call after the gateway sent the request may still have run it, in part or
-in full. A failed call that reports no usage costs you nothing here, but the provider can bill your
-own credential for it.
-
-A request whose work must not run twice, such as one with a remote MCP server that changes data,
-keeps `retries` and `fallbacks` at 0, which a rule can set for those requests alone:
-
-```json title="Call once when the request has a remote MCP server"
-{
-	"routing": { "retries": 1, "fallbacks": 2 },
-	"rules": {
-		"tools_once": {
-			"when": "request.mcpServers != []",
-			"routing": { "retries": 0, "fallbacks": 0 }
-		}
-	}
-}
-```
-
-Set your SDK's own retries to zero as well, because it retries a `5xx` and a lost connection by
-itself.
-
-### Settings for some candidates
-
-Credential policies, and rules whose `when` reads `author`, `model`, `deployment`, `route`,
-`provider` or `credential` fields, apply to the candidates that they match. They can set `retries`,
-`missingEncryptionKeys` and `dropParameters`, which belong to one candidate, but not `fallbacks`,
-which belongs to the whole request:
-
-```json title="Retry AWS deployments up to three times"
-{
-	"rules": {
-		"aws": {
-			"when": "provider.id == 'aws'",
-			"routing": { "retries": 3 }
-		}
-	}
-}
-```
-
-### The candidate that a fallback calls
-
-What failed decides which candidate a fallback calls. With two fallbacks, and two credentials on
-each of deployments A and B:
-
-| Failures                                   | Calls                                                              |
-| ------------------------------------------ | ------------------------------------------------------------------ |
-| An account failure first                   | A with credential 1, A with credential 2, then B with credential 1 |
-| Any other failure, then an account failure | A with credential 1, B with credential 1, then B with credential 2 |
-| Any other failure twice                    | A with credential 1, B with credential 1, then A with credential 2 |
-
-- An account failure is a call whose [result](/docs/request-records#provider-results) is
-  `authentication_error`, `permission_error`, `over_budget` or `rate_limited`, or a candidate that
-  the gateway refuses before its call. The next candidate in routing order follows.
-- After any other failure, such as a server error, a timeout or a prompt beyond the context window,
-  the deployment's other credentials wait until no other deployment is left.
-- After [Claude declines the request](/docs/providers/anthropic#refusals), no other candidate of
-  that model follows, whatever the order.
-- A request that [lists several models](/docs/models#try-other-models-after-a-failure) goes through
-  them in the order of its list, and no model is left without a call because another one took a
-  second.
-- `routing.sort` decides the routing order. Your key's credential list orders the credentials of
-  one deployment that the sort leaves equal, or draws their order for each request when the list is
-  [balanced](/docs/byok#balance-credentials).
-- The [routing simulation](/docs/policies/editing#simulate-routing) lists every candidate that some
-  run of failures reaches, in routing order, with the retries of each.
-
-### Fix the order of fallbacks
-
-```json title="Always try a deployment's other credentials first"
-{
-	"routing": { "fallbacks": 2, "fallbackOrder": "credentials" }
-}
-```
-
-`routing.fallbackOrder` replaces the rule above with one order for every failure. With two fallbacks
-and these candidates in routing order:
-
-| Candidate | Deployment      | Provider | Model |
-| --------- | --------------- | -------- | ----- |
-| 1         | A, credential 1 | P        | M     |
-| 2         | A, credential 2 | P        | M     |
-| 3         | B               | P        | N     |
-| 4         | C               | Q        | M     |
-
-| `fallbackOrder`        | Calls after each failure                      |
-| ---------------------- | --------------------------------------------- |
-| `failure`, the default | What failed decides, as the table above shows |
-| `credentials`          | 1, 2, then 3                                  |
-| `deployments`          | 1, 3, then 4                                  |
-| `providers`            | 1, 4, then 2                                  |
-| `models`               | 1, 3, then 2                                  |
-
-- `credentials` always calls the next candidate in routing order. Use it when your accounts of one
-  deployment fail for separate reasons, such as separate regions or capacity reservations.
-- `deployments`, `routes`, `providers`, `models` and `authors` make the other candidates of the
-  failed candidate's deployment, route, provider, model or author wait after any failure, until no
-  candidate of another one is left. Then the rest follow in routing order.
-- Use `deployments` when another account of the same deployment rarely helps, such as accounts that
-  share one rate limit, and `providers` when an outage of a provider reaches all of its deployments.
-  Use `models` or `authors` when a request can use several models, such as a request for a
-  [group](/docs/models#groups), and you want another model to answer before the same model is tried
-  again.
-- The broadest policy that requires it decides: the organization's, then each folder's from the top
-  level inward, the key's and the request's. Without a requirement, the closest
-  [default](/docs/policies/rules#defaults) does. A role, member or credential policy cannot set it,
-  and neither can a rule whose condition reads what
-  [differs by deployment](/docs/policies/rules#conditional-rules).
-- A rule that sets it replaces its own policy's order for the requests that it matches. A policy
-  sets it in one rule at most.
-
-### Everything together
-
-```json title="Every routing setting of one policy at once"
-{
-	"routing": {
-		"nodes": { "deny": ["provider:azure"] },
-		"filter": "deployment.dataHandling.zeroDataRetention == true",
-		"sort": [
-			{ "order": ["provider:anthropic", "provider:google-cloud"] },
-			{ "by": "credential.kind == 'managed' ? 1 : 0" },
-			{ "by": "blendedPrice(3, 1)" },
-			{ "by": "deployment.id" }
-		],
-		"retries": 1,
-		"fallbacks": 2
-	},
-	"rules": {
-		"tee_retries": {
-			"when": "deployment.dataHandling.tee == true",
-			"routing": { "retries": 3 }
-		},
-		"tools_once": {
-			"when": "request.mcpServers != []",
-			"routing": { "retries": 0, "fallbacks": 0 }
-		},
-		"big_requests": {
-			"when": "request.standardTextTokens > 200000",
-			"routing": { "filter": "deployment.contextWindowTokens >= 1000000" },
-			"timeouts": { "outputIdleSeconds": 120 }
-		}
-	}
-}
-```
-
-With this policy:
-
-1. The lists and the filter decide the candidates: no Azure deployment, and only deployments with
-   zero data retention. Requests over 200,000 standard text tokens keep only deployments with a context
-   window of 1,000,000 tokens or more.
-2. The sort orders them: Anthropic first, then Google Cloud, then the rest. Your own credentials
-   come before managed access, then the cheapest deployment, and the deployment ID decides what is
-   left.
-3. A request calls up to three candidates. After an account failure, the next candidate in this
-   order follows. After any other failure, the next deployment follows.
-4. Each candidate gets one retry, and three on a TEE deployment.
-5. A request with a remote MCP server makes one call.
+- A key's `effectiveConfig` has the combined criteria in `routing.sort`, and the policy of each in
+  `routing.sortFrom`.
+- To decide the order for every request, end the organization's required criteria with one that
+  leaves no tie, such as `random()`.
 
 ## Dropped parameters
 
@@ -586,44 +261,30 @@ without the [fields that the gateway doesn't know](/docs/reference/provider-beha
 | `{ "allow": ["unknown_fields"] }` | Only the fields that the gateway doesn't know |
 
 - A deployment that would drop another parameter doesn't serve the request. When no deployment is
-  left, the request fails with `unsupported_parameter` before any provider call.
-- Both lists take only parameters that a call can run without, by their
-  [names](/docs/policies/routing-fields#the-parameters-of-a-request). `tools` stands for every tool,
-  `tool_settings` for every setting that only tunes a tool, and `unknown_fields` for every field that
-  the gateway doesn't know.
-- When several policies set it, a call can drop only what each of them lets it drop.
-- A credential's policy, or a rule whose `when` reads what
-  [differs by deployment](/docs/policies/rules#conditional-rules), decides for the candidates that it
-  matches.
+  left, the request fails with `unsupported_parameter`.
+- The lists take the [names](/docs/policies/routing-fields#the-parameters-of-a-request) of the
+  parameters that a call can run without.
 - One request can ask for its parameters with
   [`provider.require_parameters`](/docs/models#how-the-gateway-chooses-a-deployment).
 
 ## Missing encryption keys
 
-A [customer-encrypted credential](/docs/byok#customer-encryption) and an [encrypted policy setting](/docs/customer-encryption#encrypt-policy-settings) need their key in
-each request that uses them. By default, a request leaves out the candidates whose keys it doesn't
-send and uses the others. Set `missingEncryptionKeys` to `refuse` to refuse the request instead:
+A [customer-encrypted credential](/docs/byok#customer-encryption) and an
+[encrypted policy setting](/docs/customer-encryption#encrypt-policy-settings) need their key in each
+request that uses them. By default, a request leaves out the candidates whose keys it doesn't send.
+Set `missingEncryptionKeys` to `refuse` to refuse the request instead:
 
-```json title="Refuse requests without a key, and still fall back when a provider fails"
+```json title="Refuse requests without a key"
 {
-	"routing": { "missingEncryptionKeys": "refuse", "fallbacks": 1 }
+	"routing": { "missingEncryptionKeys": "refuse" }
 }
 ```
 
-- The request fails with `encryption_key_required`, which names the keys it lacks, before any
-  provider call. It fails whichever candidate needs the key, even when another candidate could
-  serve it.
-- One policy with `refuse` is enough for every candidate that it applies to. Set it in a
-  credential's policy to require that credential's key alone.
-- With the default `skip`, a candidate left out for its key doesn't use one of the fallbacks. When
-  no candidate is left, the request fails with `encryption_key_required`.
-- A key sent under the wrong label, or one that doesn't match its label's registered identifier,
-  fails the request with either setting.
-- To keep requests off Stogas managed credentials, also when a provider fails, add the filter
-  `credential.kind != 'managed'`.
-- The request's record lists the keys it did not send in
-  [`missing_encryption_key_ids`](/docs/request-records#encryption-keys), and the analytics filter
-  `missing_encryption_key:` finds every such request.
+- The request then fails with `encryption_key_required`, which names the keys, even when another
+  candidate could serve it. With the default `skip`, it fails so when no candidate is left.
+- The [request record](/docs/request-records#encryption-keys) lists the keys that a request did not
+  send, and the analytics filter `missing_encryption_key:` finds every such request.
+- To keep requests off Stogas-managed credentials, add the filter `credential.kind != 'managed'`.
 
 ## Settings
 

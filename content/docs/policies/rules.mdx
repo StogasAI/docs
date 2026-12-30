@@ -4,15 +4,15 @@ description: Apply settings only to matching requests, or set defaults that othe
 icon: Split
 ---
 
-Settings at the top level of a policy apply to every request. Put settings in a named rule under
-`rules` to change that:
+Settings at the top level of a policy apply to every request. A named rule under `rules` changes
+that:
 
 | Rule           | Setting                 | It applies                                              |
 | -------------- | ----------------------- | ------------------------------------------------------- |
 | Conditional    | `when`                  | Only to requests and deployments that match a condition |
 | For some keys  | `include`               | Only to the keys that the rule names                    |
 | For other keys | `exclude`               | To every key except the ones that the rule names        |
-| Default        | `"mode": "default"`     | Only when no policy requires the same kind of setting   |
+| Default        | `"mode": "default"`     | Only when no policy requires the same setting           |
 | Report-only    | `"mode": "report_only"` | Never. The request record names the rule instead        |
 
 ```json title="Organization policy"
@@ -31,12 +31,12 @@ Settings at the top level of a policy apply to every request. Put settings in a 
 ```
 
 The first rule redacts email addresses only in requests to OpenAI. The second tries the cheapest
-deployment first among those that the orders of other policies leave tied.
+deployment first among those that the orders of other policies leave tied. One rule can combine
+`when`, `include` and `exclude`.
 
 ## Conditional rules
 
-`when` is an [expression](/docs/policies/expressions) that returns `true` or `false`. A rule
-without `when` always applies.
+`when` is an [expression](/docs/policies/expressions) that returns `true` or `false`:
 
 ```json title="Large requests go only to providers that keep no data"
 {
@@ -56,24 +56,15 @@ What the condition reads decides where the rule applies:
 | Only what every deployment shares    | `request.bodyBytes > 1000000` | The whole request        |
 | Something that differs by deployment | `provider.id == 'openai'`     | Each matching deployment |
 
-What differs by deployment is every `author`, `model`, `deployment`, `route`, `provider` and
-`credential` field, and three `request` fields that say what the deployment would do with the request:
-`request.maxOutputTokens`, `request.reasoningEffort` and `request.store`.
-
-When a condition reads something that differs by deployment, the rule's settings apply only while a
-matching deployment serves the request. A weekly period in such a rule removes only the matching
-deployments, and the gateway tries the others.
-
-- Conditions read the same [request facts](/docs/policies/expressions#request-facts) as routing
-  filters, before redaction. They cannot read usage, balances or provider responses.
-- A rule can hold [access lists](/docs/policies/access) too, so a condition can decide which networks,
-  countries or connection modes a request needs. See
-  [Accept a key's secret only from your network](/docs/policies/examples#accept-a-keys-secret-only-from-your-network).
-- If a missing value leaves a condition undecided for a deployment or credential, the gateway skips
-  that choice and tries the others. Check optional fields with `has(...)`.
-- An error in a condition, such as division by zero, fails the request.
-- Rules hold no limits. A limit takes `when`, `include` and `exclude` itself. See
-  [Limits for some requests or keys](/docs/policies/limits#limits-for-some-requests-or-keys).
+- What differs by deployment is every `author`, `model`, `deployment`, `route`, `provider` and
+  `credential` field, and `request.maxOutputTokens`, `request.reasoningEffort` and `request.store`,
+  which say what the deployment would do with the request.
+- Conditions read the request before redaction. They cannot read usage, balances or replies.
+- When a missing value leaves a condition undecided, the gateway skips that deployment and tries the
+  others. Check optional fields with `has(...)`. An error, such as a division by zero, fails the
+  request.
+- A [limit](/docs/policies/limits#limits-for-some-requests-or-keys) takes `when`, `include` and
+  `exclude` itself, so rules hold none.
 
 ## Rules for some folders, roles, members or keys
 
@@ -94,12 +85,7 @@ deployments, and the gateway tries the others.
 ```
 
 The keys in the listed folder can use only OpenAI and Anthropic, except the listed key. Every
-service key works only from one network.
-
-- `include` applies the rule only to the keys that it names.
-- `exclude` skips the rule for the keys that it names, also when `include` names them too.
-
-Each entry of a list is a kind and an ID:
+service key works only from one network. An entry is a kind and an ID:
 
 | Entry                       | Keys that it names                                   | Policies that can use it                    |
 | --------------------------- | ---------------------------------------------------- | ------------------------------------------- |
@@ -109,30 +95,17 @@ Each entry of a list is a kind and an ID:
 | `key:<ID>`                  | The key                                              | Organization, and each of the key's folders |
 | `key:service`, `key:member` | Every [service or member key](/docs/api-keys)        | Organization and folder                     |
 
-- `include` sets a rule for one team from above. A team's managers can edit their folder's own
-  policy and remove what it holds, but not a rule in a policy above it.
-- A skipped rule requires nothing for the key, so [defaults](#defaults) of the same kind apply to
-  it again.
-- Only the members who can edit the policy can change its lists. Role, member, credential, key and
-  request policies cannot use `include` or `exclude`, so no key can choose its own rules.
+- `include` sets a rule for one team from above. The team's managers can change their folder's own
+  policy, but not a rule in a policy above it.
 - Everyone who can create a key in a folder that `exclude` lists can create a key that skips the
   rule.
-- A rule that includes a role applies to a member while the member has the role, so everyone who
-  can take the role from a member can end the rule for that member. `exclude` lists no roles.
-- A service key has no owner, so no role or member names it.
-- An ID that you add must name an existing resource under the policy. A list keeps the ID of a
-  resource that is deleted later, and that ID matches nothing. A resource can be in one list only.
-- A rule can have `when`, `include` and `exclude` together.
-- A key's `effectiveConfig` leaves out both lists, and every rule and limit whose `include` names
-  none of the key's resources. A rule or a limit that `exclude` skips for the key has `skipped`, the
-  entry that names the key, such as `folder:0195ef30-7b1a-7000-8000-000000000002`. The
-  `effectiveConfig` of a folder or a member has no key, so it leaves out what `include` keeps to some
-  of their keys.
+- A skipped rule requires nothing, so [defaults](#defaults) of the same setting apply again.
+- A key's `effectiveConfig` leaves out rules that do not include the key. A rule that `exclude`
+  skips has `skipped`, the entry that names the key.
 
 ## Defaults
 
-A setting is required unless it is in a rule with `"mode": "default"`. A default applies only when
-no policy requires a setting of the same kind and no closer policy has a default for it:
+A setting in a rule with `"mode": "default"` applies only when no policy requires the same setting:
 
 ```json title="Organization policy"
 {
@@ -147,76 +120,36 @@ no policy requires a setting of the same kind and no closer policy has a default
 }
 ```
 
-Sort criteria never replace each other. A key policy's own `routing.sort` comes first, and this
-default orders only the deployments that the key's criteria leave tied. See
-[Orders from several policies](/docs/policies/routing#orders-from-several-policies). For every other
-setting, the first of these that has a value of the same kind for the request decides, and the
-defaults after it do not apply:
-
-1. The policies that require it, whose values
-   [combine](/docs/policies/scopes#how-settings-combine).
-2. The defaults of the [request policy](/docs/policies/request-policies).
-3. The defaults of the key's policy.
-4. The defaults of the key's folders, from the innermost out.
-5. The defaults of the organization's policy.
-
-A default in a folder's policy therefore replaces the organization's default for the folder's keys.
-Several default rules of one policy combine like required settings. Role, member and credential
-policies cannot hold defaults, because no order says which of them is closer.
-
-| Kind                 | Includes                                                                                                 |
-| -------------------- | -------------------------------------------------------------------------------------------------------- |
-| Each access setting  | `schedule`, `networks`, `countries`, `transports`, `keyExchanges`, `authentication` or `workloadIssuers` |
-| Each input setting   | `asciiOnly` or `mediaTypes`                                                                              |
-| Each output setting  | `maxTokens`, `maxReasoningEffort` or `onExceed`                                                          |
-| Each timeout         | `totalSeconds` or `outputIdleSeconds`                                                                    |
-| Each routing setting | One setting, except `sort`, whose criteria add up                                                        |
-| Each other section   | `redaction`, `screening`, `instructions`, `export`, `promptCaching`, `classification` or `pacing`        |
-| Each file family     | `text`, `office` or `pdf` of `textExtraction`, with its media types                                      |
-
-- So a required redaction leaves default text extraction and default export destinations in place, and a required mode for PDFs leaves the default modes of other files.
-- [Limits](/docs/policies/limits) have no defaults. Every limit that counts a request applies.
-
-### See which defaults apply
-
-In a key's `effectiveConfig`, each default rule lists the settings that do not apply in `replaced`,
-with the policy that replaces each one and, when a rule does, its name. `others` counts the further
-policies and rules that replace the same setting.
+- The closest default applies: the [request policy](/docs/policies/request-policies)'s, then the
+  key's, its folders' from the innermost out, and the organization's. Role, member and credential
+  policies hold none.
+- Sort criteria add up instead. This default orders only the deployments that the
+  [other criteria](/docs/policies/routing#orders-from-several-policies) leave tied.
+- Each setting stands for itself, so a required `timeouts.totalSeconds` leaves a default
+  `timeouts.outputIdleSeconds` in place. A section such as `redaction` or `export` counts as one
+  setting, and in `textExtraction` each family of files does.
+- [Limits](/docs/policies/limits) have no defaults.
+- In a key's `effectiveConfig`, each default rule lists in `replaced` the settings that do not apply,
+  with the policy that replaces each one.
 
 ### Replace a default without adding a restriction
 
-Set a neutral value. It replaces the defaults of its kind and never removes a required setting of
-another policy:
+Set a neutral value. It replaces the defaults of its setting and never removes a requirement:
 
-| Kind                    | Neutral value                                     |
-| ----------------------- | ------------------------------------------------- |
-| ASCII only              | `"input": { "asciiOnly": false }`                 |
-| Media types             | `"input": { "mediaTypes": { "deny": [] } }`       |
-| Output limit            | `"output": { "maxTokens": 10000000 }`             |
-| Reasoning effort        | `"output": { "maxReasoningEffort": "max" }`       |
-| Requests above a cap    | `"output": { "onExceed": "lower" }`               |
-| Weekly periods          | `"access": { "schedule": { "deny": [] } }`        |
-| Networks                | `"access": { "networks": { "deny": [] } }`        |
-| Countries               | `"access": { "countries": { "deny": [] } }`       |
-| Connection modes        | `"access": { "transports": { "deny": [] } }`      |
-| Key exchanges           | `"access": { "keyExchanges": { "deny": [] } }`    |
-| Authentication          | `"access": { "authentication": { "deny": [] } }`  |
-| Workload issuers        | `"access": { "workloadIssuers": { "deny": [] } }` |
-| Pacing                  | `"pacing": {}`                                    |
-| Each timeout            | `3600`                                            |
-| Routing filter          | `"filter": "true"`                                |
-| Allow and deny lists    | `"nodes": { "deny": [] }`                         |
-| Retries                 | `"retries": 3`                                    |
-| Fallbacks               | `"fallbacks": 2`                                  |
-| Missing encryption keys | `"missingEncryptionKeys": "skip"`                 |
-| Dropped parameters      | `"dropParameters": true`                          |
-| Text extraction         | `"textExtraction": { "text": "off" }`             |
-| Redaction               | `"redaction": {}`                                 |
-| Instructions            | `"instructions": {}`                              |
-| Export                  | `"export": { "destinations": [] }`                |
-| Screening               | `"screening": { "services": [] }`                 |
-| Prompt caching          | `"promptCaching": "off"`                          |
-| Classification          | `"classification": []`                            |
+| Setting                                             | Neutral value                                            |
+| --------------------------------------------------- | -------------------------------------------------------- |
+| Lists with `allow` and `deny`                       | `{ "deny": [] }`                                         |
+| Timeouts, `fallbackAfterSeconds`                    | `3600`                                                   |
+| `routing.filter`                                    | `"true"`                                                 |
+| `routing.retries`, `routing.fallbacks`              | `3`, `2`                                                 |
+| `routing.missingEncryptionKeys`                     | `"skip"`                                                 |
+| `routing.dropParameters`                            | `true`                                                   |
+| `input.asciiOnly`                                   | `false`                                                  |
+| `output`                                            | `{ "maxTokens": 10000000, "maxReasoningEffort": "max" }` |
+| `output.onExceed`                                   | `"lower"`                                                |
+| `redaction`, `instructions`, `pacing`               | `{}`                                                     |
+| `export`, `screening`                               | `{ "destinations": [] }`, `{ "services": [] }`           |
+| `textExtraction`, `promptCaching`, `classification` | `{ "text": "off" }` for each family, `"off"`, `[]`       |
 
 ## Report-only rules
 
@@ -231,9 +164,8 @@ another policy:
 }
 ```
 
-A rule with `"mode": "report_only"` changes no request. When its settings would have refused a request,
-the [request record](/docs/request-records) lists the rule in `report_only_refusals`, with the code of
-the error that its settings would have caused:
+A report-only rule changes no request. When it would have refused one, the
+[request record](/docs/request-records) names it, with the code of the error:
 
 ```json title="Request record"
 {
@@ -248,38 +180,27 @@ the error that its settings would have caused:
 }
 ```
 
-Filter [Analytics](/docs/analytics#filters) by `report_only:eu_only` to see the requests that the rule
-would refuse, or group by report-only rule to compare rules. When the rule refuses only the requests that
-you expect, remove `mode` to require it.
+Filter [Analytics](/docs/analytics#filters) by `report_only:eu_only` to see these requests. When the
+rule refuses only what you expect, remove `mode` to require it.
 
 - A report-only rule can set only `access`, `routing.nodes`, `routing.filter` and
-  `routing.dropParameters`. Other settings change how a request runs rather than whether it runs.
-- A record lists the rule only when the rule alone would have removed every deployment and
-  credential that could serve the request. A rule that would only move the request to another
-  deployment is not listed.
-- A condition that is undecided or fails lists the rule with the code that the condition would have
-  caused.
-- Report-only rules share a work [bound](/docs/policies/expressions#bounds) of their own, so they
-  never fail a request. A rule that would pass it lists with `policy_work_limit_exceeded`.
-- A record lists at most 32 report-only rules, and requests that the gateway rejected before routing list
-  none.
+  `routing.dropParameters`, which decide whether a request runs.
+- A record names the rule only when the rule alone would have left no deployment. A rule that would
+  only move the request to another deployment is not named.
+- A record names at most 32 rules, and none for a request that was refused before routing.
 
 ## What rules can contain
 
 - A rule can contain every section of a policy except `limits`, `delegation` and `rules`.
-- A rule can set `routing.sort` or `routing.affinity` only with `"mode": "default"` and no `when`,
-  `include` or `exclude`. See
-  [Orders from several policies](/docs/policies/routing#orders-from-several-policies) and
-  [Keep conversations together](/docs/policies/routing#keep-conversations-together).
-- At most one rule of a policy can set `routing.sort`. The same holds for `routing.affinity` and for
-  `routing.fallbackOrder`, because nothing says which of two rules comes first.
-- A rule with `"mode": "report_only"` can set only `access`, `routing.nodes`, `routing.filter` and
-  `routing.dropParameters`. See [Report-only rules](#report-only-rules).
+- `routing.sort` and `routing.affinity` go only into a default without `when`, `include` or
+  `exclude`. A [sort expression](/docs/policies/routing#sort-by-an-expression) can depend on
+  the request itself.
+- At most one rule of a policy can set each of `routing.sort`, `routing.affinity` and
+  `routing.fallbackOrder`, because rules have no order.
 - A rule that sets `routing.fallbacks`, `routing.fallbackOrder`, `timeouts.totalSeconds` or
-  `pacing` cannot read what [differs by deployment](#conditional-rules), because one fallback
-  count and order, one total wait and one reply apply to the whole request.
-- Rules have no order. Names use 1–48 lowercase letters, digits, `_` or `-`, and start with a letter.
-  The name `constructor` is not available.
+  `pacing` cannot read what [differs by deployment](#conditional-rules), because each of these
+  applies to the whole request.
+- A name has 1 to 48 lowercase letters, digits, `_` or `-`, and starts with a letter.
 
 ## Settings
 
