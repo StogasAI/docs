@@ -4,9 +4,6 @@ description: Limit how long a caller waits for a request and for each provider o
 icon: Timer
 ---
 
-Requests wait up to **60 minutes in total**. By default no shorter limit applies while a model
-works without sending output. Set either limit in whole seconds from 1 through 3600:
-
 ```json title="policy.json"
 {
 	"timeouts": {
@@ -16,51 +13,48 @@ works without sending output. Set either limit in whole seconds from 1 through 3
 }
 ```
 
-| Setting             | Starts                                                 | Restarts                 |
-| ------------------- | ------------------------------------------------------ | ------------------------ |
-| `totalSeconds`      | When the gateway admits the request body               | Never                    |
-| `outputIdleSeconds` | At each provider call, including retries and fallbacks | After each useful output |
+| Setting             | Limits                                                                                                |
+| ------------------- | ----------------------------------------------------------------------------------------------------- |
+| `totalSeconds`      | The whole request, with every retry and fallback                                                      |
+| `outputIdleSeconds` | The time until the first output of each provider call, and every pause between its outputs after that |
 
-`totalSeconds` includes policy checks, preparation, authorization and provider work. If
-preparation uses up the time, the request fails before the gateway calls the provider.
+Set either in whole seconds from 1 through 3600. Without them, a request can take up to **60 minutes
+in total**.
 
-Useful output is text, reasoning, an image, a tool call or its result. Headers, keepalives,
-usage-only updates and events without content, such as the start of hidden reasoning, do not restart
-`outputIdleSeconds`. A buffered request has no output until the full response arrives, so the limit
-covers the whole provider call. If you set it equal to `totalSeconds`, only the total limit applies.
+- Output is text, reasoning, an image, a tool call or its result. Headers, keepalives, usage and
+  events without content, such as the start of hidden reasoning, do not count.
+- A request without streaming has no output until its whole reply arrives, so `outputIdleSeconds`
+  then limits the whole call.
+- Many models reason for minutes without sending output, so choose an `outputIdleSeconds` that allows
+  for that time. To leave a provider sooner when its model has not even started, use
+  [`routing.fallbackAfterSeconds`](/docs/policies/fallbacks#fall-back-when-a-stream-starts-late).
 
-Many models reason for minutes without sending output, because some send reasoning text only on
-request and others never do, so by default the gateway waits for that work. Set
-`outputIdleSeconds` for callers that should give up sooner when a provider stops sending output.
-
-## How policies combine
-
-For each setting, the smallest required value of the policies that apply wins, so a child cannot
-lengthen a parent's limit. [Defaults](/docs/policies/rules#defaults) can be replaced one by one, and
-permitted [request policies](/docs/policies/request-policies) can set either.
-
-- One `totalSeconds` applies to the whole request. Credential policies, and rules whose condition
-  reads what [differs by deployment](/docs/policies/rules#conditional-rules), cannot set it.
-- `outputIdleSeconds` can differ by deployment. Each provider call, including a fallback, uses the
-  value for its own deployment and credential:
+A [rule](/docs/policies/rules) can give some models another `outputIdleSeconds`:
 
 ```json title="Shorter output wait for Claude Haiku"
 {
 	"rules": {
 		"fast_models": {
 			"when": "'claude-haiku' in model.groupIds",
-			"timeouts": { "outputIdleSeconds": 120 }
+			"timeouts": { "outputIdleSeconds": 30 }
 		}
 	}
 }
 ```
 
+`totalSeconds` is the same for every provider call of a request, so credential policies, and rules
+whose condition reads what [differs by deployment](/docs/policies/rules#conditional-rules), cannot set
+it.
+
 ## When a timeout expires
 
-On your own [BYOK](/docs/byok) credential, the gateway stops a call that sends no useful output
-within `outputIdleSeconds` of its start. A [retry or a fallback](/docs/policies/fallbacks)
-follows when one is left, within `totalSeconds`, and otherwise the request ends with
-`output_timeout`:
+| Limit                                                                                            | What happens                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `outputIdleSeconds`, before the first output of a call on your own [BYOK](/docs/byok) credential | The gateway stops the call. A [retry or a fallback](/docs/policies/fallbacks) follows when one is left. Otherwise the request ends with `output_timeout`. Your provider can bill the stopped work. |
+| `outputIdleSeconds` in every other case                                                          | The request ends with `request_timeout`, and no retry or fallback follows.                                                                                                                         |
+| `totalSeconds`                                                                                   | The same.                                                                                                                                                                                          |
+
+Both errors have the status 504, or arrive as an error event in a stream that has started.
 
 ```json title="Give each call 30 seconds to start its output, then try the next candidate"
 {
@@ -69,28 +63,10 @@ follows when one is left, within `totalSeconds`, and otherwise the request ends 
 }
 ```
 
-You receive nothing from the stopped call, so a stream's first events, such as `response.created`,
-arrive with its first useful output. The call is one of the request's
-[provider attempts](/docs/request-records), with the status `timeout`, and your provider can bill your
-credential for the work that it did before the stop.
-
-A model that reasons in silence sends no useful output, so the limit has to allow for that time. To
-leave a provider sooner when its model has not even started, use
-[`routing.fallbackAfterSeconds`](/docs/policies/fallbacks#fall-back-when-a-stream-starts-late).
-
-Every other timeout ends the response with `request_timeout`: `totalSeconds`, and
-`outputIdleSeconds` once the response has started or on a Stogas-managed credential. That is HTTP
-504 before the response starts, or an error event in a stream that has started, and no retry or
-fallback follows it. A provider's own `408` or `504` response is a failed call, which a retry or a
-fallback follows as your [routing policy](/docs/policies/fallbacks) allows.
-
-A `request_timeout` ends only your wait. Once the gateway has called the provider, the provider
-work continues up to 60 minutes.[^cancellation] The gateway keeps reading the response and bills the
-usage, including usage that arrives after your response ended, so a short timeout does not limit
-the cost of a request that was sent.
-
-The response has `X-Should-Retry: false`, which the OpenAI and Anthropic SDKs follow. Set other
-clients so they do not send a timed-out request again when its outcome is unknown.
+A `request_timeout` ends only your wait, and it does not limit the cost. The provider's work continues
+up to 60 minutes, and you pay for its full usage.[^cancellation] The response has
+`X-Should-Retry: false`, which the OpenAI and Anthropic SDKs follow. Set other clients so that they do
+not send a timed-out request again, because that would run and bill it twice.
 
 ## Settings
 

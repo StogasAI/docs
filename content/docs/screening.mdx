@@ -4,10 +4,9 @@ description: Ask your own service whether each request may go to a model, and wh
 icon: ShieldQuestionMark
 ---
 
-`screening` in a policy asks a service of yours about each request before a provider receives it,
-about each response before your client receives it, or about both. The service answers yes or no, and
-a no refuses the request or the response. Use it for a check that a policy cannot express, such as
-your own classifier, a data loss prevention tool or a list of approved projects.
+`screening` in a policy asks a service of yours whether a provider may receive each request, whether
+your client may receive each response, or both. Use it for a check that a policy cannot express, such
+as your own classifier, a data loss prevention tool or a list of approved projects.
 
 ## Add a service
 
@@ -32,8 +31,12 @@ Add a service to a [policy](/docs/policies/editing):
 <PolicySettings section="screeningService" />
 
 - The URL must use HTTPS and reach a public address, at port 443 or one from 1024 to 65535.
-- Headers go only to your service. To keep them private,
+- To keep the headers private,
   [encrypt the service](/docs/customer-encryption#encrypt-policy-settings).
+- The services of every policy that applies to a request add together, and all of them must allow
+  what they check. One policy, counting its rules, can have up to eight.
+- Only the organization policy of a new organization can add services. To let other policies add
+  them, change its [delegation](/docs/policies/delegation).
 
 ## Answer a question
 
@@ -112,15 +115,11 @@ service does not have to remember it:
 ```
 
 - A stream reaches your client only when it is complete and your services allow it, and then all at
-  once. Until then the client gets [keepalives](/docs/streaming#keepalives). Your service gets the
-  stream as one whole response.
+  once. Until then the client gets [keepalives](/docs/streaming#keepalives).
 - The provider has already run the request, so a refused response is billed. No retry or fallback
-  follows it, and it has no [receipt](/docs/receipts). To pay nothing for what a service refuses,
-  check requests.
-- The service gets the response after [redaction](/docs/pii-redaction). With the action `restore`,
-  it sees the placeholders whose values only your client gets back.
-- When a response breaks off or fails, the gateway asks nothing, and your client gets the error
-  without the part that arrived.
+  follows it, and it has no [receipt](/docs/receipts).
+- The service gets the response after [redaction](/docs/pii-redaction), with the placeholders of the
+  action `restore`.
 - An [export](/docs/export#record-format) keeps a refused response beside its error, so you can read
   what your service refused.
 
@@ -151,11 +150,10 @@ that the request goes to.
 ## When the gateway asks
 
 - The gateway asks about a request once it has passed its other policies, its limits and the balance
-  check, and before the provider gets anything. A request that those refuse asks nothing.
+  check.
 - It asks all services at once, and the first no decides. The request waits for its slowest service,
-  so a service adds its time to the time to first token.
-- It asks over HTTP/1.1 and keeps a connection open for a minute after the last question. If your
-  service closes connections sooner, the next request also waits for a new TLS handshake.
+  so a service adds its time to the time to first token. Keep connections open for a minute, so that
+  the next request needs no new TLS handshake.
 - A retry, and a fallback to the same model, keep the answer about the request. A fallback to another
   model asks again.
 - A [policy check](/docs/policies/editing#check-a-policy-before-saving), a
@@ -200,23 +198,17 @@ To find the requests that passed unchecked, filter [Analytics](/docs/analytics#f
 | `429`  | `rate_limit_exceeded`       | Your organization uses its [share](/docs/reference/security#limits) of the gateway, so the gateway could not ask. |
 | `503`  | `gateway_capacity_exceeded` | The gateway has no memory left to ask. The request can be sent again.                                             |
 
-- A stream gets this status for a refused request, because the gateway asks your services before it
-  starts. A refused response, and a [fallback](/docs/policies/fallbacks) that
-  asks a service after the stream started, end it with an
-  [error event](/docs/streaming#handle-errors) instead.
+- A refused response of a stream arrives as an [error event](/docs/streaming#handle-errors).
 - A refused request reaches no provider and costs nothing. It counts toward
   [`requests` limits](/docs/policies/limits#requests), so they bound how often a key can make the
   gateway call your service.
-- An error about a response has `X-Should-Retry: false`, because a retry is billed again. The OpenAI
-  and Anthropic SDKs follow it.
 - The reason goes to the caller on one line of up to 500 bytes, and request records do not keep it.
 
 ## Check who asks
 
 With a `signingSecret`, each question is signed as
 [export signs a record](/docs/export#sign-records), and the same code checks it. `webhook-id` names
-the question, because one request can ask twice. `previousSigningSecret` changes the secret without
-a gap.
+the question, because one request can ask twice.
 
 ## In the request record
 
@@ -234,21 +226,5 @@ a gap.
 ```
 
 `asked` counts the questions about the request and its response, and `unanswered` those without a yes
-or a no. `duration_us` is how long the request waited for the answers, and `response_duration_us` how
-long the response did. Gateway duration in Analytics leaves both out.
-
-## How policies combine
-
-- The services of every policy that applies to a request add together, and all of them must allow
-  what they check. One policy, counting its rules, can have up to eight.
-- Services with the same settings are asked once. Services that differ only in `checks` are one
-  service that makes the checks of each, and services that differ in any other setting are asked
-  separately.
-- An empty `services` array replaces [default services](/docs/policies/rules#defaults), but it cannot
-  remove a service that another scope requires.
-- Only the organization policy of a new organization can add services. To let other policies add
-  them, change its [delegation](/docs/policies/delegation).
-- A permitted [request policy](/docs/policies/request-policies) can add a service for one request.
-  The permission is `screening`.
-- The services of a credential's policy see only the requests that go to that credential. When one
-  refuses a request, the request tries the next credential or deployment.
+or a no. `duration_us` is how long the request waited for the answers, in microseconds, and
+`response_duration_us` how long the response did.

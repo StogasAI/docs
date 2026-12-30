@@ -4,13 +4,9 @@ description: Turn text files, Office files and PDFs into prompt text that every 
 icon: FileText
 ---
 
-Text extraction turns inline files into prompt text: text files such as CSV, JSON and source code,
-Office files such as Word, Excel and PowerPoint, and PDFs. The text works on any deployment, even
-one that accepts no documents, and goes through [PII redaction](/docs/pii-redaction) and input
-checks like the rest of the prompt.
-
-Text extraction reads only the text that a file already holds. It is not OCR, so a scanned page or
-a photo of a document gives no text.
+Text extraction turns inline files into prompt text, so any deployment can read them and
+[PII redaction](/docs/pii-redaction) can scan them. It reads only the text that a file already holds. It
+is not OCR, so a scanned page or a photo of a document gives no text.
 
 ```json title="policy.json"
 {
@@ -37,9 +33,6 @@ Each key names a kind of file, and its value is the mode of those files:
 read only text. With either, `auto` turns every file that it covers into text, and `off` refuses
 one.
 
-A file that stays a file goes to the provider [as a type that it reads](/docs/input-files#text-files).
-`always` gives every candidate the same prompt, whichever provider serves the request.
-
 ## Set one media type
 
 ```json title="policy.json"
@@ -52,17 +45,10 @@ A file that stays a file goes to the provider [as a type that it reads](/docs/in
 ```
 
 This policy turns every Excel workbook into text, and other Office files only where the deployment
-does not read them. In one policy, the mode of a media type applies to its files in place of the
-mode of their family.
+does not read them.
 
-- A key is a lowercase media type without parameters that a family holds: a
-  [text type](#what-counts-as-a-text-file), an [Office type](#what-counts-as-an-office-file) or
-  `application/pdf`. A class such as `text/*`, a filename extension and any other type fail when
-  you save the policy.
-- The gateway reads the type from the data URL or `file_type`. A text file with no type is
-  `text/plain`, and an Office file with no type has the type of its filename extension.
-- Text formats have no signature, so a client can send a CSV file as `text/plain`. Set `text` where
-  the mode must not depend on the type that a client declares.
+The gateway reads the type from the data URL or `file_type`. A client can send a CSV file as
+`text/plain`, so set `text` where the mode must not depend on the type that a client declares.
 
 ## A file that no policy sets is off
 
@@ -80,8 +66,8 @@ The gateway changes a file only when a policy says so. A new organization's poli
 }
 ```
 
-A required mode for a family, or for one of its media types, replaces the default modes of that
-family. To change one media type and keep the rest of a default, repeat the family:
+A required mode for a kind of file, or for one of its media types, replaces the default modes of that
+kind. To change one media type and keep the rest of a default, repeat the kind:
 
 ```json title="Key policy"
 {
@@ -92,20 +78,13 @@ family. To change one media type and keep the rest of a default, repeat the fami
 ## How policies combine
 
 When several policies set a mode for a file, the strongest applies: `always`, then `auto`, then
-`off`. A policy that sets a family and not the file's media type gives the file its family mode.
+`off`.
 
 | Organization policy | Key policy             | CSV files | Other text files |
 | ------------------- | ---------------------- | --------- | ---------------- |
 | `"text": "auto"`    | `"text/csv": "always"` | `always`  | `auto`           |
 | `"text": "always"`  | `"text/csv": "off"`    | `always`  | `always`         |
 | `"text/csv": "off"` | `"text": "auto"`       | `auto`    | `auto`           |
-
-Each family combines on its own, so `"office": "always"` in one policy leaves the `text` mode of
-another policy in place.
-
-`off` never weakens another policy's mode. Use it as a
-[neutral value](/docs/policies/rules#replace-a-default-without-adding-a-restriction) to replace a
-default.
 
 ## What the provider gets
 
@@ -128,50 +107,13 @@ The gateway replaces each file with a text block. Its first line names the file 
 }
 ```
 
-Responses names its blocks differently, so an `input_file` becomes an `input_text`. A
-`cache_control` or `prompt_cache_breakpoint` on the file moves to the text, so the provider caches
-the prompt up to the same place:
-
-```json tab="Request"
-{
-	"type": "input_file",
-	"filename": "schema.json",
-	"file_data": "data:application/json;base64,eyJ0eXBlIjoib2JqZWN0In0=",
-	"cache_control": { "type": "ephemeral" }
-}
-```
-
-```json tab="Sent to the provider"
-{
-	"type": "input_text",
-	"text": "schema.json (application/json)\n{\"type\":\"object\"}",
-	"cache_control": { "type": "ephemeral" }
-}
-```
-
-A file without a filename starts with its type alone, such as `(application/yaml)`, and a file
-without a type starts with its filename alone. A file block with any other field fails, so nothing
-in the request is lost.
+On Responses, an `input_file` becomes an `input_text`. A `cache_control` or `prompt_cache_breakpoint`
+on the file moves to the text, so the provider caches the prompt up to the same place.
 
 ## Text files
 
-| File            | Media type               |
-| --------------- | ------------------------ |
-| `notes.md`      | `text/markdown`          |
-| `orders.csv`    | `text/csv`               |
-| `page.html`     | `text/html`              |
-| `main.py`       | `text/x-python`          |
-| `app.js`        | `application/javascript` |
-| `data.json`     | `application/json`       |
-| `events.ndjson` | `application/x-ndjson`   |
-| `config.yaml`   | `application/yaml`       |
-| `Cargo.toml`    | `application/toml`       |
-| `query.sql`     | `application/sql`        |
-| `feed.xml`      | `application/rss+xml`    |
-| `logo.svg`      | `image/svg+xml`          |
-
-Each becomes its header line, such as `main.py (text/x-python)`, then its content unchanged. The
-gateway never rewrites a text file, so a table stays the CSV, TSV or Markdown that you sent.
+Source code, Markdown, CSV, JSON and other text files keep their content unchanged under the header
+line.
 
 ### What counts as a text file
 
@@ -190,14 +132,11 @@ gateway never rewrites a text file, so a table stays the CSV, TSV or Markdown th
   application/x-tex  application/x-toml  application/x-yaml  application/xml  application/yaml
   ```
 
-- A file with no type, or with `application/octet-stream`, whose content is text. Browsers give
-  most source files, such as `.rs`, `.go` and `.zig`, no type.
+- A file with no type, or with `application/octet-stream`, whose content is text. The filename never
+  decides.
 
-The filename never decides whether a file is text.
-
-The text is UTF-8, or UTF-16 that starts with a byte order mark, as Windows PowerShell and Excel
-write it. The model gets the text without the mark. A file that names a text type and holds
-anything else, or a NUL character, fails the request with 400, and a file with no type stays a file.
+The text must be UTF-8, or UTF-16 that starts with a byte order mark, as Windows PowerShell and Excel
+write it. A file that names a text type and holds anything else fails the request with 400.
 
 Only document blocks are extracted, so an SVG sent as an image stays an image.
 
@@ -245,11 +184,11 @@ Mention the beta users.
 - A Word file gives its text with every tracked change accepted. Text boxes, footnotes and
   endnotes are part of it, and so are page headers and footers, which come once under `Header:` and
   `Footer:`. Comments are left out.
-- A cell gives the value that the file stores: the last result of a formula, and a date or time in
-  ISO 8601 where the cell's format shows one. Hidden sheets, rows and slides are part of the text.
-- Slide numbers, dates and footers are left out.
-- Images, charts and embedded files have no text and are left out. To let the model see them, send
-  the file to a deployment that [reads the format](/docs/input-files#supported-formats).
+- A cell gives the last result of its formula, and dates and times are in ISO 8601. Hidden sheets,
+  rows and slides are part of the text.
+- Images, charts, embedded files, and the numbers and footers of slides are left out. To let the model
+  see images and charts, send the file to a deployment that
+  [reads the format](/docs/input-files#supported-formats).
 
 ### What counts as an Office file
 
@@ -269,8 +208,7 @@ Mention the beta users.
 | `.pptm`   | `application/vnd.ms-powerpoint.presentation.macroenabled.12`                |
 | `.odp`    | `application/vnd.oasis.opendocument.presentation`                           |
 
-The content must match the declared format. A spreadsheet that is named `report.docx` fails the
-request with 400.
+The content must match the declared format.
 
 ### Limits
 
@@ -279,8 +217,8 @@ request with 400.
 | XML inside one file, uncompressed | 32 MiB |
 | Text from one file                | 8 MiB  |
 
-A file beyond a limit, a file that is not a readable archive and a file whose XML is not UTF-8 fail
-the request with 400 where extraction applies.
+A file beyond a limit, or one that the gateway cannot read, fails the request with 400 where
+extraction applies.
 
 ## PDFs
 
@@ -305,10 +243,8 @@ Total: 12 EUR
 - Images, charts, drawings, comments, attachments and bookmarks are left out. A provider that
   reads a PDF also sees each page as an image, so use `auto` and a deployment that
   [reads PDFs](/docs/input-files#supported-formats) where the model must see them.
-- A PDF in which no page has text, such as a scan, fails the request with 400 where extraction
-  applies. Send a scan to a deployment that [reads PDFs](/docs/input-files#supported-formats).
-- A PDF that restricts printing or copying opens without a password and is read. A PDF that needs
-  a password to open fails the request with 400 where extraction applies.
+- A PDF in which no page has text, such as a scan, and one that needs a password to open fail the
+  request with 400 where extraction applies.
 
 ### What counts as a PDF
 
@@ -326,11 +262,9 @@ The content must start with the PDF signature, `%PDF-`.
 | Memory to read one file                        | 1 GiB      |
 | Processor time to read the PDFs of one request | 20 seconds |
 
-A file beyond a limit and a file that is not a readable PDF fail the request with 400 where
-extraction applies. The PDFs of one request share the processor time, and each deployment that the
-gateway tries reads them again from what is left. When the gateway cannot start reading a PDF
-within 5 seconds, the request fails with `429 rate_limit_exceeded`, and `Retry-After` says when to
-send it again.
+A file beyond a limit, or one that the gateway cannot read, fails the request with 400 where
+extraction applies. When the gateway cannot start reading a PDF within 5 seconds, the request fails
+with `429 rate_limit_exceeded`, and `Retry-After` says when to send it again.
 
 ## What stays a file
 

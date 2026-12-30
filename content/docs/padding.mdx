@@ -12,7 +12,7 @@ timing of the encrypted events can show which words the model wrote.
   and on the way to the provider.
 - **Pacing** hides when each token of a stream arrived. It delays tokens, so a policy turns it on.
 
-Other customers' traffic does not hide yours. An observer of your network sees only your own
+Other customers' traffic does not hide yours, because an observer of your network sees only your own
 connections to the gateway.
 
 ## Padding
@@ -28,22 +28,14 @@ Longer content is rounded up in larger steps, by at most a sixteenth of its size
 An event with one token is shorter than 512 bytes, so the events of an answer have the same size
 whatever the tokens are. Every request with a body of up to 4,096 bytes has the same size too.
 
-Padding consists of:
-
-- **After a JSON reply or the JSON body of a provider request:** spaces.
-- **Before the events of each write of a stream:** comment lines of spaces. A stream still ends with
-  its last event.
-- **In an [E2EE session](/docs/connection-modes#e2ee-over-https):** bytes inside the encrypted
-  records, which the SDK removes.
-
-OpenAI clients, SSE parsers and JSON parsers skip the padding. If you
+The padding of a JSON body is spaces after it. A stream gets comment lines of spaces before the events
+of each write, and an [E2EE session](/docs/connection-modes#e2ee-over-https) bytes that the SDK
+removes. OpenAI clients, SSE parsers and JSON parsers skip all of it. If you
 [parse SSE directly](/docs/streaming#parse-sse-directly), ignore lines that start with `:`.
 
-Padding changes no event and no JSON value, and it adds no tokens and no charge. A stream takes about
-1.7 times the bytes, which delays a token by less than 2 ms at 1 Mbit/s and by less at higher speeds.
-
-[Receipts](/docs/receipts), exports and the sizes in a [request record](/docs/request-records) are
-those of the content without padding.
+Padding adds no tokens and no charge. A stream takes about 1.7 times the bytes, which delays a token by
+less than 2 ms at 1 Mbit/s. [Receipts](/docs/receipts), exports and the sizes in a
+[request record](/docs/request-records) count the content without padding.
 
 ### Pad requests over ordinary HTTPS
 
@@ -60,10 +52,9 @@ The SDK pads every request by itself, except a compressed body over attested TLS
 }
 ```
 
-A paced stream sends one write at the end of each interval, from 50 to 2,000 ms. All writes have
-the same size, and together they send about 40 KB a second. If no token arrived in an interval, the
-write holds only padding. A model that writes more than about 130 tokens a second needs larger
-writes.
+A paced stream sends one write at the end of each interval, from 50 to 2,000 ms, whether or not a
+token arrived. All writes have the same size, and together they send about 40 KB a second. A model
+that writes more than about 130 tokens a second needs larger writes.
 
 Each token waits for the end of its interval. The request record states how long the first token
 waited after `ttft_ms`:
@@ -76,17 +67,13 @@ waited after `ttft_ms`:
 }
 ```
 
-- The longest interval of all policies applies, so a key cannot turn off the pacing that its
-  organization requires.
-- A permitted [request policy](/docs/policies/request-policies) can pace one request. The permission
-  is `pacing`.
-- One reply answers the whole request. Credential policies, and rules whose condition reads what
-  [differs by deployment](/docs/policies/rules#conditional-rules), cannot set pacing.
+The longest interval of all policies applies. A permitted
+[request policy](/docs/policies/request-policies) can pace one request, while the policy of a credential
+cannot set pacing.
 
 ## What the research shows
 
-Two papers measured how much the encrypted streams of AI services give away. Both trained a
-classifier on recorded streams and then tested it on others.
+Two papers measured how much the encrypted streams of AI services give away:
 
 | Attack                                                    | Goal                                                    | A guess | Sizes and timing | Sizes alone | Timing alone |
 | --------------------------------------------------------- | ------------------------------------------------------- | ------- | ---------------- | ----------- | ------------ |
@@ -94,20 +81,12 @@ classifier on recorded streams and then tested it on others.
 | [NetEcho](https://arxiv.org/html/2510.25472v1), 2025      | Name the topic of a medical or legal question out of 10 | 10%     | 73 to 98%        |             | 10 to 78%    |
 
 The figures for Whisper Leak are its average precision over 28 models, and those for NetEcho the
-share of topics that it named, over six services. NetEcho also rebuilt most of the text of 95% of the
-conversations.
+share of topics that it named, over six services.
 
-They are the reasons for our choices:
-
-- **Every size is padded, without a setting.** The sizes give away the most, and hiding them delays
-  nothing. In NetEcho's test, padding left only what the timing gives away.
-- **Padding rounds up to fixed steps.** Random amounts lowered Whisper Leak only from 97.5% to 92.9%,
-  because the sum of many events still shows how long they are. Apple's
-  [Private Cloud Compute](https://security.apple.com/documentation/private-cloud-compute/attacks)
-  rounds the size of each token up to fixed steps as well.
-- **Pacing sends at a constant rate.** Sending five tokens at a time protected most models, but for one
-  of them it lowered Whisper Leak only from 98.2% to 94.8%. At a constant rate every write has the same
-  size and comes at the same distance, so the writes of all replies look alike.
+- **Fixed steps hide more than random amounts,** which lowered Whisper Leak only from 97.5% to 92.9%,
+  because many events together still show how long they are.
+- **A constant rate hides more than groups of tokens.** With five tokens in each event, Whisper Leak
+  still reached 94.8% on one model.
 
 ## What an observer still sees
 

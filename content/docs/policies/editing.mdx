@@ -19,23 +19,13 @@ A parent policy can [limit which sections](/docs/policies/delegation) anyone can
 
 ## Save a policy
 
-- A save replaces the whole policy at that scope. The gateway checks it together with the other
-  policies that apply there, and checks [encrypted settings](/docs/customer-encryption#encrypt-policy-settings) only when a request or a [policy check](#check-a-policy-before-saving) sends their key.
+- A save replaces the whole policy at that scope, once the gateway has checked it together with the
+  other policies that apply there.
 - A save names the revision that you edited, and fails with `409 POLICY_CHANGED` if someone saved
   a newer one. The dashboard and the CLI then merge your changes into it for you to review.
-- Each save that changes a policy adds a version, and so does creating a key or folder with a
-  policy. In any 24 hours your organization can add 10,000 versions and 16 MiB of policy content
-  that it has not saved before, and one member can add half of each. A save past a limit fails
-  with `429 POLICY_VERSION_LIMIT`, whose message says when the same save fits. A return to an
-  earlier policy adds a version and no content, and clearing a policy adds no version.
-- Your organization keeps up to 1,024 MiB of policy history, which counts each policy content once
-  and 640 bytes for each version. At that limit a save of content that the history does not hold
-  fails with `409 POLICY_HISTORY_LIMIT`, and you can still return to an earlier policy or clear
-  one. We can raise the limit for your organization, which raises the limits for 24 hours in
-  proportion.
-- A parent save can make a policy below it invalid. That policy stays readable so that its manager
-  can fix it.
-- Enabled state and expiration are settings of the resource, not of its policy.
+- Each save that changes a policy adds a version to its history, and you can return to any of them.
+- A save can make a policy below it invalid. That policy stays readable so that its manager can fix
+  it.
 - See [When changes take effect](/docs/policies/scopes#when-changes-take-effect).
 
 ## Warnings
@@ -61,12 +51,10 @@ save returns a warning beside the saved record:
 | `catalog_name_retired`  | Names only what retired, the last of it on `retirementDate`                                            |
 | `catalog_name_unserved` | Names only what we don't support                                                                       |
 
-- `name` is an entry of `routing.nodes` or of a sort's `order`, as you wrote it. When the
-  warning also has a `kind`, `name` is a value that an expression compares with an ID field,
-  `request.model` or `credential.accountOptions`.
-- Saves of policies, keys and folders return `warnings` when the request includes a policy.
-- [`POST /api/{orgId}/policies/check`](/docs/reference/dashboard/policies/checkPolicy) returns the
-  warnings of a policy without saving it, and fails with `400` where a save would.
+`name` is an entry of `routing.nodes` or of a sort's `order`, as you wrote it. A warning about an
+expression also has a `kind`, and its `name` is the value that the expression compares with an ID.
+[`POST /api/{orgId}/policies/check`](/docs/reference/dashboard/policies/checkPolicy) returns the
+warnings of a policy without saving it, and fails with `400` where a save would.
 
 An entry without a kind is a model. When no model has its name but another node does, the save fails
 with `400` and saves nothing, because the list would not cover what the entry means:
@@ -89,18 +77,12 @@ with `400` and saves nothing, because the list would not cover what the entry me
 A routing simulation lists the deployments and credentials that a request can call with your
 draft, in routing order. It calls no model and costs nothing.
 
-- The draft replaces the saved policy at its scope. A credential policy draft applies wherever the
-  key uses that credential. Enabled state, expiration and other changes apply after you save.
-- The request uses Responses, names the model that you choose and sends every registered encryption
-  key. It has no prompt, no other settings and no [request policy](/docs/policies/request-policies).
-  To try a real request with its settings, send it as a
+- It simulates a Responses request that names your model and holds nothing else. To try a request
+  with its settings, send it as a
   [dry run](/docs/reference/provider-behavior#see-what-the-provider-receives).
-- It uses the current catalog and time, so `access.schedule` periods and rules that read
-  `request.time` apply as they would now.
-- It routes as a request that every `access` list accepts. Expressions that read the client's
-  country or the connection read yours, and `request.authentication` is `secret`.
-- It does not check [limits](/docs/policies/limits), your balance or provider errors. Retries and
-  fallbacks after a failed call happen only on real requests.
+- It uses the current time, and expressions read your own country and connection.
+- It does not check the networks, countries and connections of [`access`](/docs/policies/access),
+  your [limits](/docs/policies/limits) or your balance.
 
 ## Check a policy before saving
 
@@ -138,8 +120,7 @@ saved version of its scope:
 | `400` with `invalid_policy`          | A policy is invalid. `param` names the policy and the setting, such as `policySources[0].config.routing.filter`, and the message says what to write there. For an encrypted setting, both name only its section. |
 | `400` with `encryption_key_required` | A key or label has the wrong format.                                                                                                                                                                             |
 
-Saving also checks spending and rate limits, editing permissions and conflicts with other edits.
-Validation counts redaction limits as if every conditional rule applied at once.
+Only a save checks editing permissions and conflicts with other edits.
 
 ## Read inherited policies
 
@@ -149,18 +130,21 @@ some people should read. Reading a policy does not give permission to change it.
 
 ## Document rules
 
-- `null` clears a policy. `{}`, or a document with only `$schema`, saves as `null`.
-- Leave out sections and settings that you do not use.
-- Unknown settings, repeated names and invalid expressions are rejected.
-- The scope and the resource come from where you save the policy, not from the policy itself.
+`null` clears a policy. `{}`, or a document with only `$schema`, saves as `null`.
 
-| Size                                                         | Limit   |
-| ------------------------------------------------------------ | ------- |
-| A saved policy, as compact UTF-8 JSON                        | 256 KiB |
-| A [request policy](/docs/policies/request-policies), as sent | 16 KiB  |
+| Size                                                         | Limit     |
+| ------------------------------------------------------------ | --------- |
+| A saved policy, as compact UTF-8 JSON                        | 256 KiB   |
+| A [request policy](/docs/policies/request-policies), as sent | 16 KiB    |
+| New policy versions of an organization in 24 hours           | 10,000    |
+| New policy content of an organization in 24 hours            | 16 MiB    |
+| Policy history of an organization                            | 1,024 MiB |
 
-Encrypted settings count by their decrypted size. Every limit belongs to one policy, so a policy
-that saves keeps working whatever the other policies of a request hold.
+- Encrypted settings count by their decrypted size.
+- One member can add half of the versions and content of 24 hours.
+- A policy that the history already holds adds no content, so you can always return to it.
+- We can raise the limits of an organization. A save past one fails with `429 POLICY_VERSION_LIMIT`
+  or `409 POLICY_HISTORY_LIMIT`.
 
 ## Use an external editor
 
@@ -171,9 +155,6 @@ Add the schema URL to get suggestions and checks in any JSON editor:
 	"$schema": "https://stogas.ai/schemas/policy-v1.json"
 }
 ```
-
-The schema checks the structure. Saving also checks expressions, permissions and how the policy
-combines with others.
 
 [`stogas policy edit`](/docs/cli#edit-a-policy) opens a saved policy in your own editor with the
 schema URL already in place, and saves it when you close the file. With your organization key, it

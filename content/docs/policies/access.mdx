@@ -1,68 +1,64 @@
 ---
 title: Access and expiration
-description: Enable or disable a scope, expire access, allow and deny requests by the time of the week, client networks and countries, or require connection modes, key exchanges and workload identities.
+description: Limit when, from where and how requests come, and disable or expire a key, a folder or another resource.
 icon: CalendarClock
 ---
 
-Every resource that applies to a request must be enabled and unexpired. Enabled state and
-expiration are settings of the resource. Weekly periods, networks, countries, connection modes, key
-exchanges, the ways that requests prove the key and the issuers of workload identities are in its
-policy, under `access.schedule`, `access.networks`, `access.countries`, `access.transports`,
-`access.keyExchanges`, `access.authentication` and `access.workloadIssuers`.
-
-## Enable or disable access
-
-A disabled resource, or a disabled parent, blocks new requests, and requests that are running
-continue.
-
-## Blocked requests
-
-A blocked request fails with `403` and the code of the resource that blocks it, such as
-`folder_disabled` or `key_expired`. When several resources block it, the code names the first of
-the organization, folder, role, member and key. A resource that is both disabled and expired
-reports that it expired. A key's status in the dashboard names the same resource, and so does
-`denial` in the [dashboard API](/docs/reference/dashboard/api-keys/getApiKey).
-
-## Set an expiration
-
-Set an expiration time on a key, folder or other resource, such as `2026-12-01T00:00:00Z`. From
-that time, new requests are blocked and requests that are running continue. The earliest
-expiration of every resource that applies wins, so removing a key's expiration does not remove its
-folder's. A member's expiration is the end of their membership, which also removes them.
-
-### Expiration or a rule on `request.time`
-
-A [conditional rule](/docs/policies/rules#conditional-rules) can also change requests from a set
-time, because its condition can read `request.time`. From December 1, this rule makes requests skip
-OpenAI:
-
-```json title="policy.json"
+```json title="From two networks, and never over ordinary HTTPS"
 {
-	"rules": {
-		"leave_openai": {
-			"when": "request.time >= timestamp('2026-12-01T00:00:00Z')",
-			"routing": { "filter": "provider.id != 'openai'" }
-		}
+	"access": {
+		"networks": { "allow": ["203.0.113.7", "198.51.100.0/24"] },
+		"transports": { "deny": ["https"] }
 	}
 }
 ```
 
-Use an expiration when everything under a resource should stop, and a rule when only some requests
-or deployments should change:
+Each setting of `access` has an `allow` list, a `deny` list or both. A request passes when it is in
+the `allow` list, if there is one, and not in the `deny` list:
 
-|                                         | Expiration                                   | Rule on `request.time`                                                             |
-| --------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Blocks                                  | Every request under the resource             | Only the requests and deployments that it matches                                  |
-| Shown                                   | With the resource in the dashboard           | Only in the policy                                                                 |
-| Saving                                  | Adds no policy version                       | Adds a policy version, which request logs record                                   |
-| [Delegation](/docs/policies/delegation) | Does not apply                               | The scope must be allowed to save the rule's sections, such as `routing.filter`    |
-| Error                                   | `key_expired`, `folder_expired` and the like | The error of the rule's settings, such as `schedule_denied` or `model_unavailable` |
+| Setting                                | Limits requests by                                               | Error                    |
+| -------------------------------------- | ---------------------------------------------------------------- | ------------------------ |
+| [`schedule`](#weekly-periods)          | The time of the week                                             | `schedule_denied`        |
+| [`networks`](#networks)                | The client's address, who runs its network, or the onion address | `network_denied`         |
+| [`countries`](#countries)              | The country of the client's address                              | `country_denied`         |
+| [`transports`](#connection-modes)      | The connection mode, such as ordinary HTTPS or E2EE              | `transport_denied`       |
+| [`keyExchanges`](#key-exchanges)       | The key exchange that protects the connection                    | `key_exchange_denied`    |
+| [`authentication`](#authentication)    | How the request proves the key                                   | `authentication_denied`  |
+| [`workloadIssuers`](#workload-issuers) | The issuer of a workload identity                                | `workload_issuer_denied` |
+
+- A refused request fails with `403` before it reaches a provider. The message names what the gateway
+  saw, such as `Request is not allowed from 203.0.113.7, a Tor exit relay`.
+- The lists of every policy that applies [hold together](/docs/policies/scopes#how-settings-combine),
+  so two `allow` lists that share nothing refuse every request.
+- In a [conditional rule](/docs/policies/rules#conditional-rules) or a credential's policy, a list
+  rules out only the deployments and credentials that the policy covers. The gateway tries the others.
+- To see which requests a new list would refuse, put it in a
+  [report-only rule](/docs/policies/rules#report-only-rules) first.
+
+## Disable or expire a resource
+
+Every key, folder, member and other resource can be disabled, and can have an expiration such as
+`2026-12-01T00:00:00Z`. Both are settings of the resource, not of its policy:
+
+- New requests fail as soon as one resource that applies to them is disabled or has expired. Requests
+  that are running continue.
+- The earliest expiration counts, so removing a key's expiration doesn't remove its folder's.
+- A member's expiration also ends their membership.
+
+To change only some requests from a set time, use a
+[conditional rule](/docs/policies/rules#conditional-rules) that reads `request.time`, such as
+`request.time >= timestamp('2026-12-01T00:00:00Z')`.
+
+### Blocked requests
+
+A blocked request fails with `403` and the code of the resource that blocks it, such as
+`folder_disabled` or `key_expired`. When several do, the code names the first of the organization,
+folder, role, member and key. The key's status in the dashboard names the same resource, and so does
+`denial` in the [dashboard API](/docs/reference/dashboard/api-keys/getApiKey).
 
 ## Weekly periods
 
-This policy accepts requests only during business hours in Paris, except a lunch break:
-
-```json title="policy.json"
+```json title="Business hours in Paris, without the lunch break"
 {
 	"access": {
 		"schedule": {
@@ -87,144 +83,65 @@ This policy accepts requests only during business hours in Paris, except a lunch
 }
 ```
 
-| List    | Effect                                                        |
-| ------- | ------------------------------------------------------------- |
-| `allow` | Only requests in one of these periods pass.                   |
-| `deny`  | Requests in these periods fail, even when `allow` holds them. |
-
-Use lowercase day names: `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, and `sun`. Every setting is
-required. The start is included and the end is excluded, so the example accepts requests at 13:00
-if all other policies allow them. Use `00:00` to `24:00` for an entire day.
-
-Each period under `access.schedule.allow` and `access.schedule.deny` accepts:
+Every setting of a period is required:
 
 <PolicySettings section="accessPeriod" />
 
-## Overnight periods
+- `start` belongs to the period and `end` doesn't, so the example takes requests again at 13:00. An
+  entire day is `00:00` to `24:00`.
+- A period follows the daylight saving time of its zone. A local hour that repeats is in it both
+  times. `UTC` never shifts.
 
-A period cannot cross midnight. Split Friday 20:00 through Saturday 08:00 into two entries:
+### Overnight periods
 
-```json title="policy.json"
+A period can't cross midnight. Split one that does, such as Friday 20:00 to Saturday 08:00:
+
+```json title="Closed from Friday evening to Saturday morning"
 {
 	"access": {
 		"schedule": {
 			"deny": [
-				{
-					"days": ["fri"],
-					"start": "20:00",
-					"end": "24:00",
-					"timeZone": "UTC"
-				},
-				{
-					"days": ["sat"],
-					"start": "00:00",
-					"end": "08:00",
-					"timeZone": "UTC"
-				}
+				{ "days": ["fri"], "start": "20:00", "end": "24:00", "timeZone": "UTC" },
+				{ "days": ["sat"], "start": "00:00", "end": "08:00", "timeZone": "UTC" }
 			]
 		}
 	}
 }
 ```
 
-The second entry uses the following day. Equal start and end times are invalid and do not mean
-all day.
-
-## Daylight saving time
-
-IANA time zones follow daylight saving time. A local hour that repeats is in a period both times,
-and a local hour that is skipped never occurs. Use `UTC` for a schedule that does not shift.
-
-## How periods combine
-
-A request must fall in a period of every `allow` list and in no `deny` period of the policies that
-apply, so two `allow` lists that share no time block every request. A refused request fails with
-`403 schedule_denied`. A schedule with an empty `deny` list replaces default periods only. A
-permitted [request policy](/docs/policies/request-policies) can add periods.
-
-A period in a [conditional rule](/docs/policies/rules#conditional-rules) or a credential's policy
-blocks only the deployments and credentials it applies to. The gateway tries the others, and fails
-with `schedule_denied` when none remain. If a filter or list also removes a candidate, or the
-candidate cannot read an [attachment](/docs/input-files#when-no-candidate-reads-a-file), the error
-gives that reason instead.
-
 ## Networks
 
-This policy accepts requests only from one address, two ranges and the onion service, except one
-part of the first range:
-
-```json title="policy.json"
+```json title="No Tor exit relays, VPNs or hosting providers"
 {
 	"access": {
-		"networks": {
-			"allow": ["203.0.113.7", "198.51.100.0/24", "2001:db8:5::/48", "onion"],
-			"deny": ["198.51.100.128/25"]
-		}
+		"networks": { "deny": ["tor", "vpn", "hosting"] }
 	}
 }
 ```
 
-This one accepts every network except Tor exit relays, VPN and hosting providers, and one
-autonomous system:
+| Entry                        | Matches                                                                            |
+| ---------------------------- | ---------------------------------------------------------------------------------- |
+| `203.0.113.7`, `2001:db8::7` | One IPv4 or IPv6 address                                                           |
+| `198.51.100.0/24`            | A CIDR range                                                                       |
+| `AS64496`                    | The addresses of an autonomous system                                              |
+| `tor`                        | Tor exit relays, from the Tor Project's list                                       |
+| `vpn`                        | The autonomous systems of VPN providers                                            |
+| `hosting`                    | The autonomous systems of hosting, cloud and data center providers                 |
+| `onion`                      | Requests to the [onion address](/docs/sdk-overview#connect-through-a-proxy-or-tor) |
 
-```json title="policy.json"
-{
-	"access": {
-		"networks": { "deny": ["tor", "vpn", "hosting", "AS64496"] }
-	}
-}
-```
-
-| List    | Effect                                                            |
-| ------- | ----------------------------------------------------------------- |
-| `allow` | Only requests from these networks pass.                           |
-| `deny`  | Requests from these networks fail, even where `allow` holds them. |
-
-| Entry                        | Matches                                                                             |
-| ---------------------------- | ----------------------------------------------------------------------------------- |
-| `203.0.113.7`, `2001:db8::7` | One IPv4 or IPv6 address.                                                           |
-| `198.51.100.0/24`            | A CIDR range.                                                                       |
-| `onion`                      | Requests to the [onion address](/docs/sdk-overview#connect-through-a-proxy-or-tor). |
-| `AS64496`                    | The addresses of an autonomous system.                                              |
-| `tor`                        | Tor exit relays.                                                                    |
-| `vpn`                        | The autonomous systems of VPN providers.                                            |
-| `hosting`                    | The autonomous systems of hosting, cloud and data center providers.                 |
-
-Both lists take every entry. Anyone can rent a server in a cloud provider's autonomous system, so
-an `allow` list of your own addresses, ranges or autonomous system limits where a stolen key works
-more than an `allow` list of `hosting`.
-
-- A range starts at its first address, such as `198.51.100.0/24`, and an IPv4 address takes its
-  IPv4 form, not `::ffff:198.51.100.7`.
-- The address is the one that your connection comes from. An `X-Forwarded-For` header in a request
-  changes nothing. For a server behind a NAT gateway or proxy, list the address that the NAT
-  gateway or proxy sends from.
-- The API accepts connections over IPv4 only, so your requests come from an IPv4 address even on
-  a network with IPv6.
-- Requests to the onion address have no client address, so only `onion` matches them. `tor`
-  refuses Tor exit relays and leaves the onion service open, and an `allow` list without `onion`
-  refuses it.
-- `tor` follows the Tor Project's list of exit relays, which the gateway reads again every hour.
-  AS numbers come from [DB-IP](https://db-ip.com)'s monthly data. `vpn` and `hosting` are the
-  autonomous systems that [X4BNet's lists](https://github.com/X4BNet/lists_vpn) name, except
-  AS13335, AS20940, AS36183 and AS54113, through which iCloud Private Relay carries people's
-  traffic. Many VPN services rent servers from hosting providers, so `hosting` refuses more of them
-  than `vpn` does.
-- A refused request fails with `403 network_denied`, and the message names the address that the
-  gateway saw and why, such as `Request is not allowed from 203.0.113.7, a Tor exit relay`. An
-  address that you allow, or remove from `deny`, applies
-  [within five seconds](/docs/policies/scopes#when-changes-take-effect).
-- A list can hold as many entries as the [policy size](/docs/policies/editing#document-rules)
-  allows. To follow a published list of ranges, such as a cloud provider's, save the policy again
-  through the [dashboard API](/docs/reference/dashboard) when the list changes.
-- A policy whose `deny` holds every network of its `allow` cannot be saved. Disable the resource
-  to block every request.
+- The gateway reads the address that the connection comes from, never an `X-Forwarded-For` header.
+  For a server behind a NAT gateway or a proxy, list that one's address.
+- The API takes connections over IPv4 only, so a client's address is an IPv4 address.
+- Requests to the onion address have no client address, so only `onion` matches them. `tor` doesn't.
+- `vpn` and `hosting` come from [X4BNet's lists](https://github.com/X4BNet/lists_vpn), without the
+  networks of iCloud Private Relay, and the addresses of each autonomous system from
+  [DB-IP](https://db-ip.com). Many VPN services rent servers from hosting providers, so deny both.
+- Anyone can rent a server at a cloud provider, so an `allow` list with its autonomous system or
+  `hosting` protects a stolen key less than one with your own addresses.
 
 ## Countries
 
-This policy accepts requests only from the European Union, Switzerland and the United Kingdom:
-
-```json title="policy.json"
+```json title="Only the European Union, Switzerland and the United Kingdom"
 {
 	"access": {
 		"countries": { "allow": ["eu", "CH", "GB"] }
@@ -232,41 +149,17 @@ This policy accepts requests only from the European Union, Switzerland and the U
 }
 ```
 
-- List a country by its uppercase ISO 3166-1 alpha-2 code, such as `DE`, `GB` for the United
-  Kingdom or `XK` for Kosovo. List a region by its lowercase ID, such as `eu`, `europe` or `apac`,
-  for every country that it covers. A [place's page](https://stogas.ai/locations/eu) shows the
-  countries of a region.
-- The gateway finds the country of the address that it reads from the connection in
-  [DB-IP](https://db-ip.com)'s monthly data. A VPN, proxy or Tor exit relay has the country of its
-  own address, so add `"networks": { "deny": ["tor", "vpn", "hosting"] }` to refuse requests that
-  hide where they come from.
-- Requests to the onion address, and addresses that DB-IP places in no country, are in no country:
-  an `allow` list refuses them, even one of `world`, and a `deny` list accepts them.
-- A refused request fails with `403 country_denied`, and the message names the address and its
-  country, such as `Request is not allowed from 203.0.113.7 in RU`.
-- A policy whose `deny` holds every country of its `allow` cannot be saved.
-- Each request record names the country as [`client_country`](/docs/request-records#client-country),
-  with or without this rule.
-
-## How networks and countries combine
-
-The client's address must be in every `allow` list and in no `deny` list of the policies that
-apply, for networks and for countries. Two `allow` lists that share no network or country block
-every request, and no `allow` list takes back a network or country that another policy denies.
-
-A [default rule](/docs/policies/rules#defaults) can list networks or countries, and they apply
-until a required policy sets `access.networks` or `access.countries`. To replace them without a
-restriction, set an empty `deny` list: `{ "deny": [] }`.
-
-Networks and countries in a [conditional rule](/docs/policies/rules#conditional-rules) or a
-credential's policy block only the deployments and credentials it applies to. The gateway tries the
-others, and fails with `network_denied` or `country_denied` when none remain.
+- A country is its ISO 3166-1 alpha-2 code in capitals, such as `DE`. A region is its ID in lowercase,
+  such as `eu` or `apac`, and its [page in the catalog](https://stogas.ai/locations/eu) lists its
+  countries.
+- The country is that of the client's address in [DB-IP](https://db-ip.com)'s data. A VPN, a proxy
+  and a Tor exit relay have their own, so also [deny those networks](#networks).
+- The onion address, and an address that DB-IP can't place, are in no country. An `allow` list refuses
+  them, and a `deny` list accepts them.
 
 ## Connection modes
 
-This policy refuses requests that the [SDK or CLI](/docs/connection-modes) does not protect:
-
-```json title="policy.json"
+```json title="Only requests through the SDK or CLI"
 {
 	"access": {
 		"transports": { "deny": ["https"] }
@@ -274,46 +167,20 @@ This policy refuses requests that the [SDK or CLI](/docs/connection-modes) does 
 }
 ```
 
-| Mode           | Requests                                                                        |
-| -------------- | ------------------------------------------------------------------------------- |
-| `https`        | Ordinary HTTPS, such as an OpenAI client that sends to the API without the SDK. |
-| `attested_tls` | [Attested TLS](/docs/connection-modes#attested-tls).                            |
-| `e2ee`         | [E2EE over HTTPS](/docs/connection-modes#e2ee-over-https).                      |
+| Mode           | Requests                                                                       |
+| -------------- | ------------------------------------------------------------------------------ |
+| `https`        | Ordinary HTTPS, such as an OpenAI client that sends to the API without the SDK |
+| `attested_tls` | [Attested TLS](/docs/connection-modes#attested-tls)                            |
+| `e2ee`         | [E2EE over HTTPS](/docs/connection-modes#e2ee-over-https)                      |
 
-`allow` and `deny` work as they do for [networks](#networks): a request must use a mode that
-`allow` lists, when the policy has an `allow` list, and no mode that `deny` lists.
-
-- The policy stops clients that send requests without the SDK or CLI, such as a script that a
-  member wrote with an OpenAI client. A refused request fails with `403 transport_denied` before it
-  reaches a provider, and the message names the mode that the gateway saw.
-- The gateway sees the mode of a request, not whether the client checked the gateway's evidence.
-  Someone who intercepts a request can send it on in any mode, so only the check in your client
-  protects a request. The SDK and CLI always check, and never fall back to ordinary HTTPS.
-- A mode that you allow, or remove from `deny`, applies
-  [within five seconds](/docs/policies/scopes#when-changes-take-effect).
-- [Request history](/docs/analytics) shows the mode of each request, so you can find the keys
-  that still use ordinary HTTPS before you deny it.
-- A policy whose `deny` holds every mode of its `allow` cannot be saved. Disable the resource to
-  block every request.
-
-## How connection modes combine
-
-A request must use a mode in every `allow` list and in no `deny` list of the policies that apply.
-Two `allow` lists that share no mode block every request.
-
-A [default rule](/docs/policies/rules#defaults) can list modes, and they apply until a required
-policy sets `access.transports`. To replace them without a restriction, set an empty `deny` list:
-`{ "deny": [] }`.
-
-Modes in a [conditional rule](/docs/policies/rules#conditional-rules) or a credential's policy
-block only the deployments and credentials it applies to. The gateway tries the others, and fails
-with `transport_denied` when none remain.
+The list stops clients that skip the [SDK or CLI](/docs/connection-modes), such as a member's script.
+It can't protect a request that someone intercepts, because the gateway sees the mode and not whether
+the client checked the gateway's evidence. Only the client can check that, as the SDK and CLI always
+do.
 
 ## Key exchanges
 
-This policy refuses requests whose key exchange a quantum computer could break:
-
-```json title="policy.json"
+```json title="No key exchange that a quantum computer could break"
 {
 	"access": {
 		"keyExchanges": { "deny": ["secp384r1", "x25519", "secp256r1"] }
@@ -321,25 +188,22 @@ This policy refuses requests whose key exchange a quantum computer could break:
 }
 ```
 
-| Key exchange                                                | Requests                                                                          |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `secp384r1mlkem1024`, `x25519mlkem768`, `secp256r1mlkem768` | TLS with a hybrid post-quantum key exchange.                                      |
-| `secp384r1`                                                 | Ordinary HTTPS from a client without a post-quantum key exchange.                 |
-| `x25519`, `secp256r1`                                       | Ordinary HTTPS from a client that offers nothing but these 256-bit curves.        |
-| `mlkem1024`                                                 | TLS or E2EE with ML-KEM-1024 alone.                                               |
-| `mlkem1024-p384`, `mlkem1024-x448-sntrup1277`               | E2EE, by the [key exchange](/docs/connection-modes#key-exchanges) of its session. |
+| Key exchange                                                | Requests                                                                         |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `secp384r1mlkem1024`, `x25519mlkem768`, `secp256r1mlkem768` | TLS with a hybrid post-quantum key exchange                                      |
+| `secp384r1`                                                 | Ordinary HTTPS from a client without a post-quantum key exchange                 |
+| `x25519`, `secp256r1`                                       | Ordinary HTTPS from a client that offers nothing but these 256-bit curves        |
+| `mlkem1024`                                                 | TLS or E2EE with ML-KEM-1024 alone                                               |
+| `mlkem1024-p384`, `mlkem1024-x448-sntrup1277`               | E2EE, by the [key exchange](/docs/connection-modes#key-exchanges) of its session |
 
-Ordinary HTTPS uses the strongest of these that your client offers. The key exchange of an E2EE
-request is always that of its session, whatever the HTTPS connection around it uses.
-
-`allow` and `deny` work as they do for [connection modes](#connection-modes), and lists from
-several policies [combine the same way](#how-connection-modes-combine).
+- Ordinary HTTPS uses the strongest of these that your client offers. An E2EE request has the key
+  exchange of its session, whatever the HTTPS connection around it uses.
+- An `allow` list also refuses what a later release adds, until you add it. To retire one key exchange,
+  deny it.
 
 ### Policies for security rules
 
-This policy accepts only what CNSA 2.0 lists, ML-KEM-1024 with AES-256:
-
-```json title="policy.json"
+```json title="CNSA 2.0: ML-KEM-1024 with AES-256"
 {
 	"access": {
 		"transports": { "allow": ["attested_tls", "e2ee"] },
@@ -348,10 +212,7 @@ This policy accepts only what CNSA 2.0 lists, ML-KEM-1024 with AES-256:
 }
 ```
 
-This one accepts only algorithms that FIPS 140-3 approves, in the hybrids that BSI and ANSSI
-recommend:
-
-```json title="policy.json"
+```json title="Algorithms that FIPS 140-3 approves, in the hybrids that BSI and ANSSI recommend"
 {
 	"access": {
 		"transports": { "allow": ["attested_tls", "e2ee"] },
@@ -360,31 +221,16 @@ recommend:
 }
 ```
 
-Both refuse ordinary HTTPS, because its cipher and certificate depend on the client and on a public
-certificate authority. Clients then need the [SDK or CLI](/docs/connection-modes#key-exchanges) with
-one of the listed key exchanges.
-
-A policy limits algorithms. It does not make the gateway FIPS 140-3 validated, and it does not reach
-the connection between the gateway and a [provider](/docs/providers).
-[Algorithm choices](/docs/algorithm-choices) explains each algorithm.
-
-- A refused request fails with `403 key_exchange_denied` before it reaches a provider, and the
-  message names the key exchange that the gateway saw.
-- An `allow` list also refuses the key exchanges of later releases until you add them. To retire
-  one key exchange for your organization, add it to `deny`.
-- Attested TLS uses `secp384r1mlkem1024` unless the client sets `mlkem1024`, so an `allow` list with
-  neither refuses every attested TLS request.
-- An E2EE request has the key exchange of its session, whichever one the HTTPS connection around
-  it used.
-- [Request history](/docs/analytics) shows the key exchange of each request, so you can find the
-  clients that still use one before you deny it.
+- Both refuse ordinary HTTPS, because its cipher and certificate depend on the client and on a public
+  certificate authority. Clients then need the
+  [SDK or CLI](/docs/connection-modes#key-exchanges) with one of the listed key exchanges.
+- A policy limits algorithms. It doesn't make the gateway FIPS 140-3 validated, and it doesn't reach
+  the connection between the gateway and a [provider](/docs/providers).
+  [Algorithm choices](/docs/algorithm-choices) explains each algorithm.
 
 ## Authentication
 
-This policy refuses the key's secret, so a copied secret stops working, and only
-[workload identities](/docs/workload-identity) and the Playground can use the key:
-
-```json title="policy.json"
+```json title="Refuse the key's secret, so that a copied one is useless"
 {
 	"access": {
 		"authentication": { "deny": ["secret"] }
@@ -392,29 +238,18 @@ This policy refuses the key's secret, so a copied secret stops working, and only
 }
 ```
 
-| Method      | Requests                                                                                               |
-| ----------- | ------------------------------------------------------------------------------------------------------ |
-| `secret`    | Requests that send the key's secret.                                                                   |
-| `workload`  | Requests that send an access token of one of the key's [workload identities](/docs/workload-identity). |
-| `dashboard` | Requests that a member sends with the key from the [Playground](/docs/playground).                     |
+| Method      | Requests                                                                                              |
+| ----------- | ----------------------------------------------------------------------------------------------------- |
+| `secret`    | Requests that send the key's secret                                                                   |
+| `workload`  | Requests that send an access token of one of the key's [workload identities](/docs/workload-identity) |
+| `dashboard` | Requests that a member sends with the key from the [Playground](/docs/playground)                     |
 
-`allow` and `deny` work as they do for [connection modes](#connection-modes), and lists from
-several policies [combine the same way](#how-connection-modes-combine).
-
-- A refused request fails with `403 authentication_denied` before it reaches a provider, and the
-  message names the method, such as `Request is not allowed with the key's secret`.
-- Denying `workload` protects nothing, because whoever can add a workload identity to a key can
-  also copy its secret.
-- [Request history](/docs/analytics) shows the method of each request and the workload identity
-  that sent it. To find the callers that still send the secret before you refuse it, put the list
-  in a [report-only rule](/docs/policies/rules#report-only-rules).
+Denying `workload` protects nothing, because whoever can add a workload identity to a key can also
+copy its secret.
 
 ## Workload issuers
 
-This policy accepts workload identities only from your GitHub enterprise's own issuer and one
-Amazon EKS cluster:
-
-```json title="policy.json"
+```json title="Only your GitHub enterprise's own issuer and one Amazon EKS cluster"
 {
 	"access": {
 		"workloadIssuers": {
@@ -427,29 +262,10 @@ Amazon EKS cluster:
 }
 ```
 
-`allow` and `deny` work as they do for [connection modes](#connection-modes), and lists from
-several policies [combine the same way](#how-connection-modes-combine).
-
-- A request from an identity of another issuer fails with `403 workload_issuer_denied`, and the
-  message names the issuer.
-- An entry matches only an issuer with the same text. A final slash or a capital letter makes
-  another issuer, so copy each issuer exactly as the workload identity names it.
-- The lists apply only to workload identities. Requests with the key's secret or from the
-  Playground have no issuer, so add an [authentication list](#authentication) to refuse them.
-- An issuer that every customer of a platform shares, such as
-  `https://token.actions.githubusercontent.com`, gives tokens to anyone with an account there, and
-  only an identity's subject and claims keep them out. Allow your own tenant's issuer where the
-  platform offers one, so that a mistake in an identity's claims can't let in another account's
-  workload.
-
-## Timestamps and time zones
-
-`expiresAt` and recurring `anchor` values are ISO 8601 timestamps with `Z` or an explicit offset
-in years 1 to 9999 UTC, for example `2026-12-01T00:00:00Z` or `2026-12-01T09:00:00+09:00`. Local
-times without an offset are invalid. Saved timestamps are normalized to UTC with millisecond
-precision.
-
-`timeZone` accepts `UTC` or an IANA name with its exact capitalization, such as `America/New_York`
-or `Europe/Berlin`, up to 64 characters. Abbreviations such as `CET` and offsets such as `+05` are
-invalid. The timestamp's offset identifies an instant, and the time zone determines the local
-schedule and its daylight-saving rules.
+- An entry matches only an issuer with the same text, so copy it exactly as the
+  [workload identity](/docs/workload-identity) names it.
+- Requests with the key's secret or from the Playground have no issuer. To refuse them too, add an
+  [authentication list](#authentication).
+- Allow your own tenant's issuer where the platform has one. An issuer that a platform's customers
+  share, such as `https://token.actions.githubusercontent.com`, gives tokens to anyone with an account
+  there, and only an identity's subject and claims keep them out.

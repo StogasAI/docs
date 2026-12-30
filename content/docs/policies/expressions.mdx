@@ -51,9 +51,8 @@ JSON string, with single quotes inside it:
   regular expression. It matches anywhere in the string unless it begins with `^` and ends with
   `$`.
 - An expression cannot build a map or a list of lists, and cannot join lists with `+`.
-- Unknown fields, wrong types, unknown time zones and strings that a field can never hold, such as
-  `'EU'` for a location, are rejected when you save.
-- The [field reference](/docs/policies/routing-fields) lists every field.
+- A save refuses unknown fields and strings that a field can never hold, such as `'EU'` for a
+  location. The [field reference](/docs/policies/routing-fields) lists every field and its values.
 
 ## Missing values
 
@@ -90,9 +89,6 @@ tokens to blend the prices that a prompt of that size pays:
 blendedPrice(3, 1, 300000) < decimal('5')
 ```
 
-Take a model that charges $4 for input and $15 for output when the prompt is over 272,000 tokens.
-It blends to `(3 × 4 + 15) / 4 = $6.75` at 300,000 tokens, so this filter removes it.
-
 To compare the prices that each request pays, choose the size by the text of the request:
 
 ```cel title="Long prompt prices for long requests"
@@ -106,14 +102,8 @@ To compare the prices that each request pays, choose the size by the text of the
 
 ## Request facts
 
-Expressions can read the request fields that [Request](/docs/policies/routing-fields#request)
-describes: the model, the interface, [the parameters](/docs/policies/routing-fields#the-parameters-of-a-request)
-that it sends and those that a deployment would drop, its output limit and reasoning effort, the tools
-that the model may call, whether the request sends a system message, the time, the body size, an
-[estimate of its text tokens](/docs/policies/routing-fields#real-token-counts), the client's country,
-the connection and how the request proves its key.
-
-They cannot read these:
+Expressions can read many [facts of the request](/docs/policies/routing-fields#request), such as its
+model, its parameters, its size, its tools, the time and the client's country. They cannot read these:
 
 | Not readable                                      | Use instead                                                                                                                                                                         |
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -137,17 +127,8 @@ The client writes `metadata` and headers itself, so it could leave them out to e
 | Work of all policies in one request                 | 3,900,000 work units |
 | One compiled `matches` pattern                      | 4,096 instructions   |
 
-A comparison such as `provider.id == 'openai'` costs about three work units. These cost more:
+A comparison such as `provider.id == 'openai'` costs about three work units. Expressions over a long
+list, such as a request's tool names, and `matches` calls cost more.
 
-- An expression that reads each entry of a request's list, such as its tool names, costs more for a
-  longer list.
-- A `matches` call costs the work of its match, so a pattern that begins with `^` costs little on a
-  string that it does not match.
-
-Filters and sort criteria run for each deployment that a request can reach. The bound of one policy
-holds for each deployment alone, so a request for a group passes it wherever a request for one of the
-group's models does. The bound of all policies counts every deployment together. An expression that
-several policies repeat runs once.
-
-A request over a work bound fails with `policy_work_limit_exceeded` before the gateway holds any
-funds. The message names the policy to simplify.
+A request over a work bound fails with `policy_work_limit_exceeded`, and the message names the policy
+to simplify. The bound of all policies counts every deployment that the request can reach.

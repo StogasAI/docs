@@ -4,13 +4,7 @@ description: Cap spending, tokens, input text, requests and concurrent requests,
 icon: Gauge
 ---
 
-A request must fit every limit of every [scope](/docs/policies/scopes) that applies to it. Limits
-count [held](/docs/usage#how-a-request-is-charged) funds and tokens as well as settled usage, so a
-request is declined when its hold does not fit, even if its final charge would.
-
-## Write a limit
-
-Each entry in `limits` has a name and counts one thing:
+A policy can have up to **8 limits**. Each has a name of your choice and counts one thing:
 
 ```jsonc title="policy.json"
 {
@@ -30,33 +24,20 @@ Each entry in `limits` has a name and counts one thing:
 }
 ```
 
-- Each limit counts exactly one thing: [`usd`, `inputUsd` or `outputUsd`](#spending),
-  [`tokens`, `inputTokens`, `outputTokens`, `reasoningTokens` or `standardTextTokens`](#tokens-and-input-text),
-  [`requests`](#requests) or [`concurrentRequests`](#concurrent-requests).
-- Names such as `monthly` use 1–48 lowercase letters, digits, `_` or `-`, and start with a letter.
-  The name `constructor` is not available.
-- A policy can have up to **8 limits**.
-- A limit can count [only some requests or keys](#limits-for-some-requests-or-keys), and
-  [another amount for some](#another-amount-for-some-of-them) of the folders, members or keys that it
-  counts on their own.
-- [Rules](/docs/policies/rules) and [request policies](/docs/policies/request-policies) cannot hold
-  limits.
+A request must fit every limit of every [scope](/docs/policies/scopes) that applies to it. Before the
+provider call, the gateway [holds](/docs/usage#how-a-request-is-charged) the most that the request can
+use. A request whose hold does not fit is refused, even if its final usage would fit.
 
 ## Lifetime or recurring
 
 Without `per`, a limit counts from when you add it and never resets. With `per`, it repeats every
-`count` (1 to 1,000) `unit`s: `second`, `minute`, `hour`, `day`, `week`, `month` or `year`.
+`count` (1 to 1,000) of a `unit`: `second`, `minute`, `hour`, `day`, `week`, `month` or `year`.
 `refill` chooses how the allowance comes back:
 
-| `refill`          | Behavior                                                                                                    |
-| ----------------- | ----------------------------------------------------------------------------------------------------------- |
-| `reset` (default) | The whole amount comes back when each period starts.                                                        |
-| `gradual`         | The amount comes back steadily, one period's amount over each period, so usage never bunches up at a reset. |
-
-A gradual limit never holds more than its amount: 60 requests a minute allows up to 60 at once, then
-one more each second. A new gradual limit starts full.
-
-`concurrentRequests` takes no `per`: a request holds its place only while it runs.
+| `refill`          | Behavior                                                                                                                          |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `reset` (default) | The whole amount comes back when each period starts.                                                                              |
+| `gradual`         | The amount comes back steadily. 60 requests a minute allows up to 60 at once, then one more each second. A new limit starts full. |
 
 ### Reset schedules
 
@@ -76,21 +57,12 @@ one more each second. A new gradual limit starts full.
 }
 ```
 
-- `anchor` is when a period starts, and the others follow on the calendar. They are not rolling
-  windows.
-- If you save a limit without an anchor, we set it to the start of the current unit in its time
-  zone, such as midnight on the 1st for a month or Monday for a week. Later saves keep it while the
-  limit's name, unit and what it counts stay the same.
+- `anchor` is when a period starts, and the others follow on the calendar. The default is the start
+  of the current unit, such as midnight on the 1st for a month or on Monday for a week.
 - `timeZone` defaults to `UTC`. Days, weeks, months and years follow its calendar, including
-  daylight saving time. Seconds, minutes and hours are fixed lengths from the anchor.
-- Month and year periods keep the anchor's local day and time. A period anchored on January 31
-  resets on the last day of February, then on March 31.
-- A request counts in the period in which the gateway held its funds or tokens. Unused allowance
-  does not carry over.
-
-Gradual limits take no `anchor` or `timeZone`. A gradual month gives back its amount over
-2,629,746 seconds, the average Gregorian month, and a gradual year over 31,556,952 seconds. See
-[Timestamps and time zones](/docs/policies/access#timestamps-and-time-zones) for the formats.
+  daylight saving time.
+- A period anchored on January 31 resets on the last day of February, then on March 31.
+- A request counts in the period in which it starts. Unused allowance does not carry over.
 
 ## Shared limits
 
@@ -105,16 +77,16 @@ A limit counts every request of its resource:
 | Credential   | Every request that the credential serves                   |
 | Key          | Only that key                                              |
 
-For example, an organization allows $1,000 a month, a folder $200 a month and a key $10 a day. A
-request must fit all three. If other keys have used all but $2 of the organization's $1,000, the key
-can spend only $2 more that month, even though its own limit allows $10 a day.
+For example, an organization allows $1,000 a month and one of its keys $10 a day. When all keys
+together have spent $998 this month, that key can spend only $2 more until the next one.
 
-- The same limit name at two scopes is two separate limits.
+- Limits with the same name in two policies count separately.
 - Anyone who can read a key can see the usage of every limit that applies to it.
 
 ## A limit for each folder, member or key
 
-`each` gives every folder, member or key the whole amount on its own:
+`each` gives every folder, member or key the whole amount on its own, including those that you create
+later:
 
 ```jsonc title="policy.json"
 {
@@ -132,13 +104,12 @@ can spend only $2 more that month, even though its own limit allows $10 a day.
 | `each`   | Counts                                                                                                                                                   | Policies that can set it                          |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | `folder` | Each folder directly inside the policy's folder, together with the folders inside it. An organization or credential policy counts each top-level folder. | Organization, folder and credential               |
-| `member` | All [member keys](/docs/api-keys#member-keys) of each member together. Service keys belong to no member and skip it.                                     | Organization, folder, role and credential         |
+| `member` | All [member keys](/docs/api-keys#member-keys) of each member together. Service keys belong to no member, so it skips them.                               | Organization, folder, role and credential         |
 | `key`    | Each key                                                                                                                                                 | Organization, folder, role, member and credential |
 
-- A limit for each folder in a parent's policy is a cap that the managers of the folders inside cannot raise, and it applies to a new folder from the start. Keys that sit directly in the policy's folder, or in no folder, skip it.
-- A folder, member or key starts counting with its first request. Moving a key out of a folder and back, or a member out of a role and back, keeps its count.
-- Deleting a folder or key, or removing a member from the organization, deletes their counts.
-- To give every member of a role their own amount, set a limit for each member in the role's policy.
+- A limit for each folder skips keys that are directly in the policy's folder, or in no folder.
+- To give every member of a role an amount of their own, set a limit for each member in the role's
+  policy.
 
 ### Another amount for some of them
 
@@ -160,21 +131,11 @@ can spend only $2 more that month, even though its own limit allows $10 a day.
 ```
 
 Every member can spend $50 a month, except one who can spend $200 and one whom this limit does not
-count.
-
-- Each exception names one resource of the kind in `each`, such as `member:<ID>` for `member`.
-- Write each amount as the limit writes its own: a string for USD, a whole number for the rest.
-- `"0"` in USD keeps out a folder, member or key. A limit of `"0"` with exceptions lets only the ones
-  that it names spend.
-- Adding, changing or removing an exception keeps what the folder, member or key has used.
-- Only the members who can edit the policy can change its exceptions, so the managers of a folder
-  cannot raise the amount that a policy above gives it.
-- An ID that you add must name an existing folder, member or key that the limit can count. A limit
-  keeps the ID of one that is deleted or moved later, and that ID changes nothing.
+count. A limit of `"0"` with exceptions lets only the ones that it names spend.
 
 ### A limit for each of your customers
 
-Give each of your own customers a key in one folder, and set a limit for each key on the folder:
+Give each of your customers a key in one folder, and set a limit for each key on the folder:
 
 ```json title="Folder policy"
 {
@@ -196,28 +157,25 @@ because whoever writes the request can change them.
 
 ## Spending
 
-`usd` limits count the full provider cost at catalog rates, including BYOK requests, where your
-balance pays only the BYOK fee. Write amounts as USD decimal strings from `"0"` to
-`"1000000000000"`, with up to 36 decimal places, such as `"2.50"`. A JSON number such as `2.5` is
-not accepted, because JSON numbers are not exact. `"0"` blocks every request that has a cost, and a
-gradual limit needs more than `"0"`.
-
-The provider can report more usage than the hold, so a request can go past a limit. A lower output
-limit keeps holds, and the possible overrun, small.
-
 | Setting     | Counts                                                        |
 | ----------- | ------------------------------------------------------------- |
 | `usd`       | The whole cost                                                |
 | `inputUsd`  | The cost of input tokens, including cache reads and writes    |
 | `outputUsd` | The rest of the cost: output tokens and calls to hosted tools |
 
-The `inputUsd` and `outputUsd` of a request add up to its `usd`.
+- The cost is the provider's at catalog rates. BYOK requests count too, although your balance pays
+  only their BYOK fee.
+- Write amounts as strings, such as `"2.50"`, because JSON numbers are not exact. `"0"` blocks every
+  request that has a cost.
+- A provider can report more usage than the hold, so a request can go past a limit. A lower output
+  limit keeps holds, and the possible overrun, small.
 
 ### Long files
 
 A PDF or a video [holds 50,000 tokens](/docs/usage#input-estimates) however long it is, and its real
 count settles when the request ends. Several long files that run at the same time can therefore pass
-a limit together. To keep that small, limit how many requests run at once, or refuse files by type:
+a limit together. To keep that small, limit how many requests run at once, or refuse files
+[by type](/docs/input-files#allow-or-deny-file-types):
 
 ```json title="policy.json"
 {
@@ -225,9 +183,6 @@ a limit together. To keep that small, limit how many requests run at once, or re
 	"input": { "mediaTypes": { "allow": ["image/*", "text/*"] } }
 }
 ```
-
-A [`mediaTypes` list](/docs/input-files#allow-or-deny-file-types) also refuses every document by URL
-or file ID, because the gateway never sees its type.
 
 ## Tokens and input text
 
@@ -240,53 +195,44 @@ or file ID, because the gateway never sees its type.
 }
 ```
 
-| Setting           | Counts                                                  | Holds                                                                |
-| ----------------- | ------------------------------------------------------- | -------------------------------------------------------------------- |
-| `inputTokens`     | Provider input tokens, including cache reads and writes | The [estimated input](/docs/usage#input-estimates)                   |
-| `outputTokens`    | Provider output tokens, including reasoning             | The lower of the request's output limit and the deployment's maximum |
-| `tokens`          | Both. Each token counts once                            | Both holds                                                           |
-| `reasoningTokens` | Reasoning tokens that the provider reports              | The output hold of a request that can reason                         |
+| Setting              | Counts                                                                                                                            | Holds                                                                |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `inputTokens`        | Provider input tokens, including cache reads and writes                                                                           | The [estimated input](/docs/usage#input-estimates)                   |
+| `outputTokens`       | Provider output tokens, including reasoning                                                                                       | The lower of the request's output limit and the deployment's maximum |
+| `tokens`             | Both. Each token counts once                                                                                                      | Both holds                                                           |
+| `reasoningTokens`    | Reasoning tokens that the provider reports                                                                                        | The output hold of a request that can reason                         |
+| `standardTextTokens` | [Standard text tokens](/docs/usage#standard-text-tokens): the request's text after redaction, counted the same way on every model | The exact count                                                      |
 
-- A lower output limit in the request, or an [output cap](/docs/policies/output) in a policy, lets
-  the request fit an `outputTokens`, `reasoningTokens` or `tokens` limit.
-- A `reasoningTokens` limit counts nothing on a model whose provider reports no reasoning count.
-  Use `outputTokens` for a limit that counts on every model.
-- Settlement uses the provider's count. Input or output that the provider does not report counts at
-  its hold. A request that fails before it reaches the provider counts nothing.
-
-A `standardTextTokens` limit counts [standard text tokens](/docs/usage#standard-text-tokens) of
-input instead: the request text after redaction, 4 bytes to a token. It counts the same text the
-same way on every model, so one limit means the same amount on every provider. Its hold is exact.
-It counts when the provider reports usage or cost, and is released when the request fails.
+- A lower output limit in the request, or an [output cap](/docs/policies/output) in a policy, makes
+  the output hold smaller, so the request fits more easily.
+- A `reasoningTokens` limit counts nothing on a model whose provider reports no reasoning tokens. An
+  `outputTokens` limit counts on every model.
+- Input or output that the provider does not report counts at its hold. A request that fails before it
+  reaches the provider counts nothing.
 
 ## Requests
 
-`requests` limits count each request once, when the gateway admits it.
+A `requests` limit counts each request once, when the gateway admits it, even if the provider call
+then fails.
 
-- A request that a limit blocks takes nothing. A failed provider call does not give its request
-  back.
-- Every organization also has a platform limit of 120 requests a second, which comes back steadily.
-  Playground and BYOK requests count toward it, and more keys add no capacity. A request that would
-  wait for it longer than two seconds gets `429 platform_rate_limited`. Contact
-  [ops@stogas.ai](mailto:ops@stogas.ai) for a higher rate.
+Every organization also has a platform limit of 120 requests a second, which comes back steadily.
+Playground and BYOK requests count toward it, and more keys add no capacity. A request that would
+wait for it longer than two seconds gets `429 platform_rate_limited`. Contact
+[ops@stogas.ai](mailto:ops@stogas.ai) for a higher rate.
 
 ## Concurrent requests
 
 `concurrentRequests` caps how many requests run at the same time across all gateways, from 1 to
-10,000. Each request uses one place until it finishes, whether or not it streams.
+10,000.
 
-- Lowering the cap does not stop requests that are running.
-- A request sent on the same connection after a response ends finds that request's place free. On
-  another connection, the place can stay taken for a moment, until the finished request's usage is
-  recorded.
+- The place of a finished request can stay taken for a moment. A request sent on the same connection
+  always finds it free.
 - If a gateway stops during a request, the place frees when the request's maximum lifetime ends.
-- Combine it with a request and a spending limit: short requests can still run many times under a
-  small cap.
 
 ## Limits for some requests or keys
 
 `when`, `include` and `exclude` choose what a limit counts, as they choose where a
-[rule](/docs/policies/rules) applies:
+[rule](/docs/policies/rules) applies. A limit never blocks a request that it does not count:
 
 ```json title="Organization policy"
 {
@@ -313,18 +259,13 @@ It counts when the provider reports usage or cost, and is released when the requ
 | `research_monthly`  | The requests of the keys in one folder, together                |
 | `service_key_daily` | The requests of each service key on its own, and no member keys |
 
-- A request that a limit does not count needs no room in it.
 - `when` is a [condition](/docs/policies/rules#conditional-rules) on the request and the deployment
-  that serves it. It cannot read balances, usage or provider results.
+  that serves it.
 - `include` and `exclude` take the
   [same entries](/docs/policies/rules#rules-for-some-folders-roles-members-or-keys) as in a rule. Only
   organization and folder policies can use them.
-- When a limit starts to count a key, for example because its owner takes a role, it counts only the
-  key's later requests.
-- To give every folder a budget and some folders another, use `each` with
-  [`exceptions`](#another-amount-for-some-of-them). To cap one folder alone, use `include`. The
-  managers of a folder can remove a limit from their folder's own policy, but not from a policy above
-  it.
+- The managers of a folder can raise or remove a limit in its own policy, but not one in the
+  organization's policy that names the folder in `include`.
 
 ## Change a limit
 
@@ -335,10 +276,8 @@ It counts when the provider reports usage or cost, and is released when the requ
 | The name                                                                | Deleted. The new name starts from zero.   |
 | Remove the limit                                                        | Deleted. Adding it back starts from zero. |
 
-- A limit below current usage blocks new requests until usage falls under it.
-- Changing only the spaces of a condition is no change.
-- A new concurrent-request limit of an organization or a key also counts the requests that are
-  running, unless it has `when`, `include` or `exclude`.
+A limit below current usage blocks new requests until usage falls under it. Requests that are running
+continue.
 
 ## Blocked requests
 
@@ -353,14 +292,12 @@ The code names the scope, such as `folder_token_limit`, and the message names th
 for a limit with `each`. The [request record](/docs/request-records#policy-refusals) also names the
 folder, role or other resource that has the limit.
 
-A `429` response has `Retry-After` when waiting can help: until a reset, until a gradual limit has
-room, or until running requests finish. When several limits block a request, the error and
-`Retry-After` come from the one that frees up last. Before it blocks a request, the gateway tries
-the other candidates that your [fallbacks](/docs/policies/fallbacks) allow.
-
-A retry cannot fit a hold that is larger than the limit, so lower the output limit or raise the
-limit. Such a response, and one with a wait longer than a minute, has `X-Should-Retry: false`. See
-[Errors](/docs/reference/errors) for every code.
+- A `429` response has `Retry-After` when waiting can help. When several limits block a request, the
+  error and `Retry-After` come from the one that frees up last.
+- A request whose hold is larger than the whole limit never fits. Lower its output limit, or raise
+  the limit.
+- Before it refuses a request, the gateway tries the other candidates that your
+  [fallbacks](/docs/policies/fallbacks) allow.
 
 ## Settings
 

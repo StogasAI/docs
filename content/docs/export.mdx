@@ -6,8 +6,7 @@ icon: Webhook
 
 `export` in a policy posts one JSON record to your webhook when each request finishes. The
 record has the request, the response and every field of the
-[request record](/docs/request-records). Use it to keep your own history of prompts and responses,
-or to process them in another service.
+[request record](/docs/request-records).
 
 <Callout type="warn">
 	Export sends prompt and response content to your receiver. To send a receiver only the request
@@ -35,35 +34,25 @@ Add a destination to a [policy](/docs/policies/editing):
 <PolicySettings section="exportDestination" />
 
 - The URL must use HTTPS and reach a public address, at port 443 or one from 1024 to 65535.
-- Headers go only to your webhook. To keep them private,
+- To keep the headers private,
   [encrypt the export](/docs/customer-encryption#encrypt-policy-settings).
-- Destinations from every policy that applies to a request add together. One policy, counting its
-  rules, can have up to eight. Destinations that differ only in `content`, `sample` and `sampleBy`
-  get one record. They get it if any of them would, and it has bodies if one of them that would get
-  it sends bodies.
-- A [rule](/docs/policies/rules#conditional-rules) that reads deployment or provider fields adds its
-  destinations only for the deployments that it matches. They get the record of every request that
-  called one of those deployments, also when a
-  [fallback](/docs/policies/fallbacks#which-candidate-comes-next) answered the request.
-- An empty `destinations` array replaces
-  [default export destinations](/docs/policies/rules#defaults), but it cannot
-  remove a destination that another scope requires.
-- A [request policy](/docs/policies/request-policies) can add a destination when delegation permits `export`.
+- Destinations from every policy that applies to a request add together, and one that several
+  policies name gets one record. One policy, counting its rules, can have up to eight.
+- A destination in a [rule](/docs/policies/rules#conditional-rules) that reads deployment or provider
+  fields gets the record of every request that called a matching deployment, also when a
+  [fallback](/docs/policies/fallbacks#which-candidate-comes-next) answered it.
 
 ## Check a destination
 
 Save the policy and send one request with a key that it applies to. Each destination gets the
 record within seconds of the response. A request that the gateway refuses, such as one past a
-[limit](/docs/policies/limits), costs nothing and still exports its record, but not to destinations
-of rules that read deployment or provider fields.
+[limit](/docs/policies/limits), costs nothing and still exports its record.
 
 When a destination misses records, [Analytics](/docs/analytics) shows its host, the reason, such as
-HTTP 401, and how many records it missed. That needs **API keys → Read all** and **BYOK → Read
-all**, because every policy can name destinations. A failure shows within two minutes of the
-request, after the last [retry](#delivery). The
-[Dashboard API](/docs/reference/dashboard/policies/listExportFailures) lists the same failures.
-
-[Find missing records](#find-missing-records) to see which ones a destination missed.
+HTTP 401, and how many records it missed, within two minutes. That needs **API keys → Read all** and
+**BYOK → Read all**, because every policy can name destinations. The
+[Dashboard API](/docs/reference/dashboard/policies/listExportFailures) lists the same failures. See
+also how to [find missing records](#find-missing-records).
 
 ## Sign records
 
@@ -112,15 +101,13 @@ export function verify(secret: string, headers: Headers, body: string) {
 | `webhook-timestamp` | When the gateway sent the record, in Unix seconds. A retry has its own time and signature.                                                                                 |
 | `webhook-signature` | `v1,` and the Base64 HMAC-SHA256 of `webhook-id`, `webhook-timestamp` and the body, joined with dots. With a `previousSigningSecret`, its signature follows after a space. |
 
-- `echo "whsec_$(openssl rand -base64 32)"` prints a new secret.
+- `echo "whsec_$(openssl rand -base64 32)"` prints a new secret. To keep it private,
+  [encrypt it](/docs/customer-encryption#encrypt-policy-settings).
 - To change the secret, put the new one in `signingSecret` and the old one in
-  `previousSigningSecret`. Each record then carries a signature with each, so your receivers
-  accept it whichever secret they check. Remove `previousSigningSecret` once every receiver checks
-  the new secret.
-- To keep the secret private, encrypt it with
-  [`stogas encrypt`](/docs/customer-encryption#encrypt-policy-settings).
-- A destination with a `format` or with `compression` takes no signing secret, because the signature
-  covers one record as the receiver reads it. Send its receiver a credential in `headers`.
+  `previousSigningSecret`. Each record then carries both signatures. Remove `previousSigningSecret`
+  once every receiver checks the new secret.
+- A destination with a `format` or with `compression` takes no signing secret. Send its receiver a
+  credential in `headers`.
 
 ## Send some of the records
 
@@ -145,11 +132,9 @@ destination gets no record of an outcome that the object leaves out.
 
 - The gateway chooses by request ID, so destinations with the same share get the same records, and
   a higher share gets every record that a lower share gets.
-- You can repeat the choice. Take the first eight hexadecimal digits of the SHA-512 of the
-  `request_id` as a number and divide it by 2<sup>32</sup>. The destination gets the record when the
-  result is below the share for the record's outcome.
-- A request that no destination can get is not copied, so a low share also lowers the time that
-  export adds to requests.
+- To repeat the choice, take the first eight hexadecimal digits of the SHA-512 of the `request_id` as
+  a number and divide it by 2<sup>32</sup>. The destination gets the record when the result is below
+  the share for the record's outcome.
 - To export only some models, providers or keys, put the destination in a
   [rule](/docs/policies/rules) or in the policy of a key or folder.
 
@@ -170,8 +155,7 @@ destination gets no record of an outcome that the object leaves out.
 ```
 
 `content` takes a share in the same form as `sample`. The destination gets bodies with that share
-of records, chosen in the same way, and gets the other records without bodies. A record that
-`sample` leaves out is not sent, whatever `content` says.
+of its records, and the others without bodies.
 
 ### Send whole sessions
 
@@ -187,17 +171,11 @@ of records, chosen in the same way, and gets the other records without bodies. A
 ```
 
 `sampleBy: "session"` chooses by [session ID](/docs/request-records#sessions) in place of the
-request ID, so a destination gets every record of a session or none of them. Use it for a receiver
-that reads sessions, such as a trace or evaluation tool.
+request ID, so a destination gets every record of a session or none of them. A request without a
+session ID is chosen by its request ID.
 
-- A request without a session ID is chosen by its request ID.
-- A share for each outcome applies to each record, so `{ "failed": 1, "success": 0.1 }` sends every
-  failure, and the successes of one session in ten.
-- To repeat the choice, take the SHA-512 of the record's `session_id`.
-- The caller names the session, so the caller can decide which of its requests a destination
-  gets. To oversee requests, leave `sampleBy` out.
-- Destinations that differ only in how they sample each get their own records, and a record that
-  both choose is sent once.
+The caller names the session, so the caller can decide which of its requests a destination gets. To
+oversee requests, leave `sampleBy` out.
 
 ## Redact the records of one destination
 
@@ -222,19 +200,13 @@ that reads sessions, such as a trace or evaluation tool.
 
 `redaction` replaces each match in the `request` and `response` of a destination's records with a
 placeholder, such as `<EMAIL_ADDRESS>`. The provider and your application still get the original
-text. It takes every setting of [`redaction`](/docs/pii-redaction) except `parts`
-and `action`.
+text. It takes every setting of [`redaction`](/docs/pii-redaction) except `parts` and `action`, and it
+works on top of your policies' own redactions.
 
-- Every record already has the placeholders of your policies' own
-  [redactions](/docs/pii-redaction). The redaction of a destination replaces more, and puts no value
-  back.
 - The other fields of a record, such as `metadata` and `labels`, stay as they are, and so do file
   URLs and file IDs.
-- Destinations that name one URL with different redactions each get a record of the same request,
-  with the same `Idempotency-Key`. Give each of them its own URL, so that your receiver does not
-  take one record for a repetition of the other.
-- One policy, counting its rules, destinations and exceptions, can have up to 1,000 terms and 16
-  patterns.
+- Give destinations with different redactions a URL each. Their records of one request have the same
+  `Idempotency-Key`.
 
 ## Send traces to an OpenTelemetry receiver
 
@@ -285,26 +257,17 @@ receiver reads. `sample`, `content` and the [delivery rules](#delivery) work as 
 | `gen_ai.input.messages`, `gen_ai.output.messages`, `gen_ai.system_instructions`, `gen_ai.tool.definitions`              | The bodies, if the destination gets bodies.                                                                                                                                                                    |
 | `error.type`                                                                                                            | The error that the request ended with. The span status is then an error. A reply that a content filter stopped, or that refused, is not an error. A request that the provider rejected for its content is one. |
 
-- A streamed response times its [tool calls](/docs/request-records#tool-calls). Each span runs
-  from when the stream added the call until it marked the call done, or until the response ended.
 - If the request has a [`traceparent` header](/docs/request-records#traces), the spans join that
   trace with your `tracestate`, and the request span is a child of your span. Otherwise the trace
   and span IDs come from the request ID, so a retry repeats them.
-- The destination's `sample` decides which requests it gets. A `traceparent` whose `sampled` flag is
-  off does not keep a request out, and every span is marked sampled.
+- The destination's `sample` decides which requests it gets, whatever the `sampled` flag of a
+  `traceparent` says.
 - In messages, an inline file is a `blob` part with its `mime_type`, `size` and `sha512` and no
-  content. A tool that the provider ran, such as web search, is a `server_tool_call` part with the
-  item's own fields. A part or an item that the conventions have no type for stays as it was sent.
-- A part keeps the other fields of the object that it came from, under their own names, such as
-  the `annotations` of a text, the `signature` of reasoning and the `detail` of an image. A message
-  of a Chat Completions response keeps the other fields of its choice, such as `logprobs`. An
-  object's own `id`, `status`, `type`, `role` and `index` are left out, and so is an empty field.
-- A destination keeps the attributes of the version that its `format` names. A later version of the
-  conventions gets its own value.
+  content. A tool that the provider ran, such as web search, is a `server_tool_call` part. Each part
+  keeps the other fields of the object that it came from, such as the `annotations` of a text.
 - `resourceAttributes` adds attributes to the resource of each trace, such as
-  `"deployment.environment.name": "production"`. The resource names the service `stogas-gateway`
-  with the gateway's version, unless `resourceAttributes` has a `service.name`. A destination takes
-  up to 32 attributes, of 8,192 bytes in total.
+  `"deployment.environment.name": "production"`. The service is named `stogas-gateway`, unless you set
+  `service.name`. A destination takes up to 32 attributes, of 8,192 bytes in total.
 
 ## Send records in batches
 
@@ -325,12 +288,11 @@ receiver reads. `sample`, `content` and the [delivery rules](#delivery) work as 
 
 With `"format": "ndjson"`, the destination gets the records that finish within 200 milliseconds of
 the first as the lines of one request, with `Content-Type: application/x-ndjson`. Each line is one
-record as [JSON](#record-format), and a line break ends every line. Use it for a receiver that reads
-a row from each line, such as a database or a log store, to send it fewer requests.
+record as [JSON](#record-format). Use it for a receiver that reads a row from each line, such as a
+database or a log store.
 
 - A request holds up to 1 MB of records, and a larger record goes alone.
-- `"compression": "gzip"` sends the body of each request as one gzip member with
-  `Content-Encoding: gzip`. It works with every format.
+- `"compression": "gzip"` works with every format, and sends `Content-Encoding: gzip`.
 
 ## Store records in an object store
 
@@ -352,9 +314,9 @@ a row from each line, such as a database or a log store, to send it fewer reques
 }
 ```
 
-A URL with `{request_id}` in its path stores each request as an object of its own. The gateway
-sends it with `PUT`, so a retry replaces the object and never adds a second one. `sigv4` signs each
-request with AWS Signature Version 4, which Amazon S3 and the object stores with its API check.
+A URL with `{request_id}` in its path stores each record as an object of its own, with `PUT`. `sigv4`
+signs each request with AWS Signature Version 4, which Amazon S3 and the object stores with its API
+check.
 
 | Placeholder    | Value                                                           |
 | -------------- | --------------------------------------------------------------- |
@@ -362,17 +324,13 @@ request with AWS Signature Version 4, which Amazon S3 and the object stores with
 | `{date}`       | The day when the request started, in UTC, such as `2027-01-31`. |
 | `{hour}`       | The hour when the request started, in UTC, from `00` to `23`.   |
 
-- Placeholders work only in the path, and in any destination. An object holds one record, also
-  with a `format`.
 - `roleArn` names an IAM role that trusts your organization, so the destination holds no secret.
   Create the role as for an [AWS credential](/docs/providers/aws#create-a-credential), with a
   policy that allows `s3:PutObject` on the bucket. `region` must then be a commercial AWS Region.
 - For another object store, or for an access key, give `accessKeyId` and `secretAccessKey` in
   place of `roleArn`, with the `region` that the store states. To keep the secret private,
   [encrypt the destination](/docs/customer-encryption#encrypt-policy-settings).
-- The signature covers the body and every header, so `headers` can set the store's own, such as
-  `x-amz-server-side-encryption`. It cannot set `Authorization` or the `x-amz-date`,
-  `x-amz-content-sha256` and `x-amz-security-token` headers, which the signature writes.
+- `headers` can set the store's own headers, such as `x-amz-server-side-encryption`.
 - `service` names another AWS service that checks the signature. It defaults to `s3`.
 
 ## Record format
@@ -399,25 +357,19 @@ Each record is the request record with these fields added:
 
 - A record without bodies has no `request` or `response`.
 
-- What a [redaction](/docs/pii-redaction) replaces is a placeholder in the `request` and the
-  `response` too. With the action `restore`, only your application gets the values back. A response
-  that a redaction refuses leaves only its error in the record.
+- What a [redaction](/docs/pii-redaction) replaces is a placeholder here too, and stays one with the
+  action `restore`.
 
 - The `request` of a [Messages](/docs/reference/provider-behavior#messages) request is in the
   Responses format. Its `response` is the message that your application gets.
 
-- In `request`, each tool's `authorization` and header values read `"[omitted]"`, and
-  `server_url` keeps only its scheme, host and port, so the credentials of a
-  [remote MCP server](/docs/model-tools#remote-mcp-servers) stay out of records, including a token
-  in its URL.
+- A record holds no credentials. It leaves out API keys, provider credentials, webhook headers and
+  signing secrets, and the tokens and URL paths of
+  [remote MCP servers](/docs/model-tools#remote-mcp-servers).
 
-- Records don't carry file contents. Each inline file in the request, such as a base64 image,
-  audio clip, PDF, image mask or skill archive, is replaced by an object with its declared
-  `media_type`, and the `size` in bytes and hex `sha512` of the decoded file. So is each file that
-  the response holds inline, such as an image from
-  [image generation](/docs/providers/openai#image-generation) or from a tool of an MCP server, or a
-  PDF that a web fetch returned, with a `media_type` only if the response states one. Use the hash to
-  match a file that you keep. File URLs and file IDs stay as sent.
+- A record holds no file contents. An object with the `size` in bytes and the hex `sha512` of the
+  decoded file replaces each inline file of the request and the response, such as a base64 image. Use
+  the hash to match a file that you keep. File URLs and file IDs stay as sent.
 
   ```json
   {
@@ -428,50 +380,35 @@ Each record is the request record with these fields added:
   ```
 
 - Requests that fail before the gateway selects a deployment have no record.
-- A rejected request costs nothing, so its record has `"request": null` and the error in
-  `response`. Repeated rejections are exported as their
-  [request records](/docs/request-records#grouped-rejections) are kept: the first five in a group
-  each at once, and the rest in one record with their `request_count` when the minute ends. That
-  record has the `response` of the first rejection that it counts, and goes to that rejection's
-  destinations.
+- The record of a rejected request has `"request": null` and the error in `response`. Repeated
+  rejections share a record with their `request_count`, as in the
+  [request records](/docs/request-records#grouped-rejections).
 - If the client disconnects, the provider still finishes, and the record has the whole output and
   final usage.[^cancellation]
-- The record never contains API keys, provider credentials, webhook headers or signing secrets.
-  Your prompt text is only redacted if a [policy](/docs/pii-redaction) or
-  [the destination](#redact-the-records-of-one-destination) turns redaction on.
-- A record has no salts, so it cannot prove a request or response, and it holds both after redaction
-  and policy changes. To [check a receipt](/docs/receipts#check-a-receipt-later), keep the request,
-  the response and the `stogas` object that the client received.
+- A record cannot prove a request or response. To
+  [check a receipt](/docs/receipts#check-a-receipt-later), keep the request, the response and the
+  `stogas` object that the client received.
 
 ## Delivery
 
 Each record is a `POST` with an `Idempotency-Key` header equal to its `request_id`, a `User-Agent`
 that starts with `stogas-gateway/`, and `Content-Type: application/json` unless the destination has a
-`format`. A URL that
-[names the record](#store-records-in-an-object-store) gets a `PUT`. Any `2xx` response acknowledges
-it. The gateway ignores the response body and does not follow redirects. Each destination receives
-records on its own, so a slow receiver does not delay the others, also on a host that it shares.
+`format`. A [batch](#send-records-in-batches) has the `Idempotency-Key` of its first record. Any `2xx`
+response acknowledges it. The gateway does not follow redirects. A slow receiver does not delay your
+other destinations, and an export never makes a request fail.
 
-With a `format`, the records that finish within 200 milliseconds of the first share one request of
-up to 1 MB, as one trace or one line each, and a larger record goes alone. Such a request has the
-`Idempotency-Key` of its first record. A URL that names the record gets each record alone.
+| Rule        | Behavior                                                                                                                                                                           |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Retry       | Retries after a connection failure or `408`, `429`, `502`, `503` or `504`, and after a `500` for a `PUT`. Other responses are final, and so is a certificate that fails to verify. |
+| Retry delay | Five seconds, then 1.5 times longer for each retry up to 30 seconds, each randomized by half in either direction. A longer `Retry-After` replaces it.                              |
+| Time limits | Ten seconds to connect and finish TLS, ten to receive response headers after the upload, and ten to read the response.                                                             |
+| Lifetime    | One minute from capture, including retries. A gateway that shuts down has five seconds to finish deliveries in progress.                                                           |
+| Concurrency | Each gateway sends a destination up to 128 of your organization's requests at a time, and the others wait for their turn.                                                          |
 
-| Rule        | Behavior                                                                                                                                                                                    |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Retry       | Retries after a connection failure or `408`, `429`, `502`, `503` or `504`, and after a `500` for a `PUT`. Other responses are final, and so is a certificate that fails to verify.          |
-| Retry delay | Five seconds, then 1.5 times longer for each retry up to 30 seconds, each randomized by half in either direction. A longer `Retry-After` replaces it.                                       |
-| Connections | HTTP/1.1 over TLS 1.2 or later. An unused connection stays open for a minute, so that the next records need no new one.                                                                     |
-| Time limits | Ten seconds to connect and finish TLS, ten to receive response headers after the upload, and ten to read the response.                                                                      |
-| Lifetime    | One minute from capture, including retries. A `Retry-After` past it ends delivery.                                                                                                          |
-| Concurrency | Each gateway sends a destination up to 128 of your organization's requests at a time, and the others wait for their turn.                                                                   |
-| Bandwidth   | Each gateway sends up to 48 Mbit/s to the destinations and [screening services](/docs/screening) of all organizations, which take turns. With `compression`, large records take less of it. |
-| Shutdown    | A gateway that shuts down has five seconds to finish deliveries in progress.                                                                                                                |
-
-A retry can send a record that your receiver already accepted, so ignore duplicate
-`Idempotency-Key` values, or for traces, spans that you already have. A `PUT` replaces its object.
-The gateway does not store records for later delivery. When it runs short of memory, it drops
-records that wait for delivery, the oldest first and those of the organization with the most of them
-before others. It never cuts a record short, and an export never makes a request fail.
+- A retry can send a record that your receiver already accepted, so ignore an `Idempotency-Key`, or for
+  traces a span, that you already have. A `PUT` replaces its object.
+- The gateway does not store records for later delivery. When it runs short of memory, it drops the
+  oldest records that wait for delivery.
 
 ## Insert records into ClickHouse
 
@@ -499,9 +436,8 @@ CREATE TABLE stogas_records (
 ) ENGINE = ReplacingMergeTree ORDER BY request_id
 ```
 
-The HTTP interface of ClickHouse reads each line as one row, so the destination needs no receiver
-in between, and each [batch](#send-records-in-batches) is one insert. Add a column for each field
-that you keep. ClickHouse ignores the other fields. `ReplacingMergeTree` removes the second row that
+ClickHouse reads each line as one row, so it needs no receiver in between. Add a column for each field
+that you keep, because ClickHouse ignores the others. `ReplacingMergeTree` removes the second row that
 a retry can insert.
 
 ## Find missing records
@@ -509,12 +445,9 @@ a retry can insert.
 To find records that did not arrive, compare the `request_id` values that your receiver accepted
 with the [request records](/docs/request-records) of the requests that your export policies cover.
 
-- The record of each request that ran has an `export` entry in `content_processing` when a destination's
-  [sample](#send-some-of-the-records) includes it, even when the gateway dropped its export. Its
-  `duration_us` is the time that export added to the request, mostly to describe attached files.
-- Rejections have no `content_processing`. Each of their records is exported to the destinations whose
-  sample includes it, including the [grouped](/docs/request-records#grouped-rejections) record of
-  repeated ones.
+The record of each request that ran has an `export` entry in `content_processing` when a destination's
+[sample](#send-some-of-the-records) includes it, even when the gateway dropped its export. Rejections
+have no `content_processing`.
 
 [^cancellation]:
     On a route that the catalog marks `supportsCancellation`, the gateway stops a stream that no

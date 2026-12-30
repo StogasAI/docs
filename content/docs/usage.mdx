@@ -45,14 +45,10 @@ The gateway prices the reported usage at catalog rates, charges it, and releases
 - Settlement charges actual usage even when it is more than the hold. Your balance can go below
   zero, or past an invoiced organization's credit limit, and then new requests fail until you add
   credit.
-- When a provider changes a price for a set time, such as a promotion, the catalog lists the
-  temporary price with its start and end. A request pays the price in effect when it starts.
+- A request pays the price in effect when it starts.
 - If a request fails before it reaches the provider, the gateway releases the hold and charges nothing.
 - If we lose a request's usage, we release the hold without a charge, and the request gets no
   [request record](/docs/request-records).
-- Contact [billing@stogas.ai](mailto:billing@stogas.ai) about a hold that does not clear.
-- While a gateway cannot settle requests, it rejects new ones with `503 gateway_unavailable`.
-  Requests that already have a hold continue.
 
 ## Meters
 
@@ -90,15 +86,14 @@ charge:
 | `client_stop_output_text_bytes`, `client_stop_reasoning_text_bytes`                          | The visible output and reasoning that the client had received when it [stopped early](#when-the-client-stops-early)   |
 | `input_file_count`, `input_file_url_count`, `input_inline_file_bytes`                        | Attachments, attachments sent as URLs, and decoded inline bytes                                                       |
 
-Some models charge more for every token of a request whose prompt is over a size. The prompt counts
-cache reads and writes. For example, a 300,000-token prompt to a model that charges more over
-272,000 tokens prices each token meter at its `per_1m_tokens_context_gt_272k` rate instead of
-`per_1m_tokens`.
+Some models charge more for every token of a request with a long prompt. For example, a 300,000-token
+prompt to a model that charges more over 272,000 tokens prices each token meter at its
+`per_1m_tokens_context_gt_272k` rate instead of `per_1m_tokens`. The prompt counts cache reads and
+writes.
 
 Priced tool meters name the provider and the tool, such as `anthropic_web_search_calls` with the
-rate `per_1k_calls`. They can differ from `hosted_tool_calls`: OpenAI and Azure charge for searches and
-not for the pages that the model opens, a provider does not charge for some failed calls, and Google
-charges for each query of a search. A free meter has a rate of `"0"`.
+rate `per_1k_calls`. They can differ from `hosted_tool_calls`, because each provider decides which
+calls it charges for. A free meter has a rate of `"0"`.
 
 ## Cost
 
@@ -111,26 +106,21 @@ charges for each query of a search. A free meter has a rate of `"0"`.
 | `cache_read_savings_usd`   | What cache reads saved compared with ordinary input.                    |
 | `cache_write_overhead_usd` | What cache writes cost above ordinary input.                            |
 
-Amounts are exact decimal strings with up to 36 decimal places. The gateway adds each meter's usage
-before it rounds the charge up once, so a rate of $0.001 per million tokens costs exactly
-$0.000000001 for one token. [Billing](/docs/billing#fees) lists the fees.
+Amounts are exact decimal strings with up to 36 decimal places. [Billing](/docs/billing#fees) lists
+the fees.
 
 ## Standard text tokens
 
-Each provider counts tokens with its own tokenizer, so the same prompt can have different token
-counts on different models. Standard text tokens measure text the same way on every model: **one
-standard text token is 4 bytes of UTF-8 text**, which is close to one token of English text.
-
-The `*_text_bytes` [meters](#meters) count text in bytes, so a meter divided by 4 is its standard
-text tokens.
+Each provider counts tokens in its own way, so the same prompt can have different token counts on
+different models. On every model, **one standard text token is 4 bytes of UTF-8 text**, which is close
+to one token of English text. The `*_text_bytes` [meters](#meters) count bytes, so divide them by 4.
 
 - Input is the request text after [PII redaction](/docs/pii-redaction), including tool definitions
   and arguments. JSON syntax, property names and attachments do not count.
 - Output and reasoning count only visible text. Hidden or encrypted reasoning cannot be measured.
 
-Use them to compare text size across models, or to cap input text the same way on every model with
-a [`standardTextTokens` limit](/docs/policies/limits#tokens-and-input-text). They never set the
-price.
+Use them to compare text size across models, or to cap input text with a
+[`standardTextTokens` limit](/docs/policies/limits#tokens-and-input-text). They never set the price.
 
 ## When the client stops early
 
@@ -142,29 +132,23 @@ client stopped in `client_stop_ms`, and what it had received by then in the
 ## Input estimates
 
 The provider counts input tokens only after the request runs, so the gateway estimates them for the
-hold. The estimate uses one formula for every model and counts text after redaction, including tool
-definitions. It adds allowances for message and tool framing and for hidden reasoning. Settlement
-always uses the provider's count.
+hold. The estimate counts text after redaction, including tool definitions, and adds allowances for
+the framing of messages and tools and for hidden reasoning. It is never more than the deployment's
+input limit, and settlement always uses the provider's count.
 
-- The estimate is never more than the deployment's input limit. A large prompt can therefore hold
-  the full input limit.
 - An image holds one token for each square of 28 by 28 pixels, so a screenshot of 1920 by 1080 pixels
   holds 2,691. A small image holds 560, and a large one at most 8,000, or 36,000 on OpenAI's models.
-  The gateway reads the size from a PNG, JPEG, GIF or WebP image. Any other image, such as one by
-  URL, holds 8,000.
-- Audio holds 50 tokens for each second that it plays. The gateway reads that length from a WAV
-  file, from an MP3 file whose tags take at most 4,096 bytes, and from raw PCM with a
-  `sample_rate`.
+  An image whose size the gateway cannot read, such as one by URL, holds 8,000.
+- Audio holds 50 tokens for each second that it plays. The gateway reads that length from WAV files,
+  from raw PCM with a `sample_rate`, and from MP3 files without large tags.
 - Any other file holds 50,000 tokens, because the request doesn't show how long it is: a PDF, an
   Office document, a video, other audio, and every document or audio by URL or file ID. A
   [stored response](/docs/providers/openai#stored-responses) that a request continues holds the same.
   A UTF-8 [text file](/docs/input-files#text-files) and a file that the gateway
   [extracts](/docs/text-extraction) hold their text instead.
-- A long file can use more than it holds, and you pay for what the provider counts. Claude reads
-  about 20 pages of a PDF for 50,000 tokens, and Gemini about 90. See how to
+- A long file can use more than it holds, and you pay for what the provider counts. See how to
   [limit long files](/docs/policies/limits#long-files).
 - Hosted tools add their own [holds](/docs/model-tools#holds-for-hosted-tools).
-- Text is never sampled or cut to lower a hold.
 - Policies read a simpler estimate,
   [`request.standardTextTokens`](/docs/policies/routing-fields#real-token-counts): the text before
   redaction at four bytes a token, with no allowances, the same for every deployment.
