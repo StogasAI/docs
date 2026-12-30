@@ -613,7 +613,7 @@
 					"Catalog"
 				],
 				"summary": "List models",
-				"description": "Lists the IDs that the `model` field accepts, in the OpenAI format.",
+				"description": "Lists the names that the `model` field takes, in the OpenAI format, with the limits, input types and reasoning efforts that coding agents read. A group and `auto` have those of their newest model. A model that was made from another one, or that needs a provider's approval, counts only where there is no other.",
 				"security": [],
 				"parameters": [
 					{
@@ -651,13 +651,57 @@
 													"id": "gpt-5.6-sol",
 													"object": "model",
 													"created": 1783555200,
-													"owned_by": "openai"
+													"owned_by": "openai",
+													"context_length": 1050000,
+													"max_output_tokens": 128000,
+													"architecture": {
+														"input_modalities": [
+															"file",
+															"image",
+															"text"
+														],
+														"output_modalities": [
+															"text"
+														]
+													},
+													"reasoning": {
+														"supported_efforts": [
+															"none",
+															"low",
+															"medium",
+															"high",
+															"xhigh",
+															"max"
+														]
+													}
 												},
 												{
-													"id": "group:gpt-6",
+													"id": "group:claude-haiku",
 													"object": "model",
-													"created": 1792972800,
-													"owned_by": "openai"
+													"created": 1791331200,
+													"owned_by": "anthropic",
+													"context_length": 1000000,
+													"max_output_tokens": 128000,
+													"architecture": {
+														"input_modalities": [
+															"file",
+															"image",
+															"text"
+														],
+														"output_modalities": [
+															"text"
+														]
+													},
+													"reasoning": {
+														"supported_efforts": [
+															"none",
+															"low",
+															"medium",
+															"high",
+															"xhigh",
+															"max"
+														]
+													}
 												}
 											]
 										}
@@ -673,6 +717,90 @@
 								"description": "The version of the answer.",
 								"schema": {
 									"type": "string"
+								}
+							}
+						}
+					},
+					"500": {
+						"$ref": "#/components/responses/CatalogUnavailable"
+					}
+				}
+			}
+		},
+		"/v1/models/{model}": {
+			"get": {
+				"operationId": "getModel",
+				"tags": [
+					"Catalog"
+				],
+				"summary": "Get a model",
+				"description": "Returns one entry of the model list, for any name that the `model` field takes, such as `gpt-5.6-sol` or `provider:azure group:gpt`.",
+				"security": [],
+				"parameters": [
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"description": "A name that the [`model` field](/docs/models#choose-a-model) takes. Write a space as `%20`.",
+						"schema": {
+							"type": "string"
+						},
+						"example": "gpt-5.6-sol"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The model.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelObject"
+								},
+								"example": {
+									"id": "gpt-5.6-sol",
+									"object": "model",
+									"created": 1783555200,
+									"owned_by": "openai",
+									"context_length": 1050000,
+									"max_output_tokens": 128000,
+									"architecture": {
+										"input_modalities": [
+											"file",
+											"image",
+											"text"
+										],
+										"output_modalities": [
+											"text"
+										]
+									},
+									"reasoning": {
+										"supported_efforts": [
+											"none",
+											"low",
+											"medium",
+											"high",
+											"xhigh",
+											"max"
+										]
+									}
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "The catalog has no such model (`model_not_found`), or the model has retired (`model_retired`).",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								},
+								"example": {
+									"error": {
+										"message": "The catalog has no model gpt-9. GET /v1/models lists the IDs.",
+										"type": "invalid_request_error",
+										"code": "model_not_found",
+										"param": "model"
+									}
 								}
 							}
 						}
@@ -2425,7 +2553,10 @@
 					"id",
 					"object",
 					"created",
-					"owned_by"
+					"owned_by",
+					"context_length",
+					"max_output_tokens",
+					"architecture"
 				],
 				"properties": {
 					"id": {
@@ -2438,12 +2569,77 @@
 					},
 					"created": {
 						"type": "integer",
-						"description": "The release date of the model that the ID names, as a Unix time, or `0` when the author states none. A group and `auto` show their newest model's."
+						"description": "The model's release date as a Unix time, or `0` when the author states none."
 					},
 					"owned_by": {
 						"type": "string",
-						"description": "The author of the model that the ID names. A group shows its newest model's, and `auto` shows `stogas`.",
+						"description": "The model's author, or `stogas` for `auto`.",
 						"example": "openai"
+					},
+					"context_length": {
+						"type": "integer",
+						"description": "The context window in tokens, for input and output together. When the deployments that the name can reach differ, the smallest.",
+						"example": 1050000
+					},
+					"max_output_tokens": {
+						"type": "integer",
+						"description": "The most tokens that a reply can have. When the deployments that the name can reach differ, the smallest.",
+						"example": 128000
+					},
+					"architecture": {
+						"type": "object",
+						"required": [
+							"input_modalities",
+							"output_modalities"
+						],
+						"properties": {
+							"input_modalities": {
+								"type": "array",
+								"description": "What a request can hold. The gateway sends it to a deployment that takes it. `file` stands for documents.",
+								"items": {
+									"type": "string",
+									"enum": [
+										"audio",
+										"file",
+										"image",
+										"text",
+										"video"
+									]
+								}
+							},
+							"output_modalities": {
+								"type": "array",
+								"description": "What a reply can hold.",
+								"items": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"reasoning": {
+						"type": "object",
+						"description": "How the model reasons. A model that does not reason has no such field.",
+						"required": [
+							"supported_efforts"
+						],
+						"properties": {
+							"supported_efforts": {
+								"type": "array",
+								"description": "The efforts that the model tells apart, with `none` when it can answer without reasoning. [Any other effort](/docs/reasoning#how-the-gateway-converts-an-effort) runs as the nearest of these.",
+								"items": {
+									"type": "string",
+									"enum": [
+										"none",
+										"minimal",
+										"low",
+										"medium",
+										"high",
+										"xhigh",
+										"max"
+									]
+								}
+							}
+						}
 					}
 				}
 			},
@@ -8515,7 +8711,7 @@
 								"description": "A condition that a deployment must meet, such as `provider.id != 'openai'`."
 							},
 							"sort": {
-								"maxItems": 4,
+								"maxItems": 8,
 								"type": "array",
 								"items": {
 									"type": "object",
@@ -13960,7 +14156,7 @@
 											"description": "A condition that a deployment must meet, such as `provider.id != 'openai'`."
 										},
 										"sort": {
-											"maxItems": 4,
+											"maxItems": 8,
 											"type": "array",
 											"items": {
 												"type": "object",

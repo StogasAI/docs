@@ -16,11 +16,12 @@ Browse the [model catalog](https://stogas.ai/catalog), or list models from the A
 curl https://api.stogas.ai/v1/models
 ```
 
-| Endpoint                                                               | Returns                                                                                                                                      |
-| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`/v1/models`](/docs/reference/catalog/listModels)                     | Every model ID and alias that you can send, each deployment as `deployment:<ID>`, each group as `group:<ID>`, and `auto`                     |
-| [`/v1/catalog`](/docs/reference/catalog/getCatalog)                    | The catalog's root: authors, groups and providers, a summary of every model, route and deployment, current or retired, and scheduled changes |
-| [`/v1/catalog/parts/{sha512}`](/docs/reference/catalog/getCatalogPart) | A part that the root names. The parts hold models, routes and deployments in full, with their prices                                         |
+| Endpoint                                                               | Returns                                                                                                                                                                        |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`/v1/models`](/docs/reference/catalog/listModels)                     | Every model ID and alias that you can send, each deployment as `deployment:<ID>`, each group as `group:<ID>`, and `auto`, with their limits, input types and reasoning efforts |
+| [`/v1/models/{model}`](/docs/reference/catalog/getModel)               | One entry of that list, for any name that the [`model` field](#choose-a-model) takes                                                                                           |
+| [`/v1/catalog`](/docs/reference/catalog/getCatalog)                    | The catalog's root: authors, groups and providers, a summary of every model, route and deployment, current or retired, and scheduled changes                                   |
+| [`/v1/catalog/parts/{sha512}`](/docs/reference/catalog/getCatalogPart) | A part that the root names. The parts hold models, routes and deployments in full, with their prices                                                                           |
 
 These endpoints are public, and the [SDK](/docs/sdk-overview) reads them from the verified gateway.
 
@@ -147,8 +148,10 @@ take the cheapest:
 }
 ```
 
-Such a model never joins the groups of the original's author. A request for `group:glm`, or a policy
-that allows `group:glm`, therefore never reaches one.
+A model that another author made this way never joins the groups of the original's author, so a
+request for `group:glm` never reaches one. An author's own versions do join them, such as OpenAI's
+GPT models for healthcare. With the [default order](/docs/policies/routing#default-order), they come
+after the group's other models.
 
 ### Groups
 
@@ -173,7 +176,7 @@ with their IDs.
 - A new organization's policy has the [default order](/docs/policies/routing#default-order), a rule
   that you can change or remove. It puts the newest model first, by release date, so requests move
   to a new model on the day it joins the catalog. Among models with the same release date, it
-  selects the cheapest.
+  selects the cheapest. [Models made from other models](#models-made-from-other-models) come last.
 - To stay on one model, send its model ID.
 - A deployment that needs approval joins a group only for a credential that has the
   [account options](/docs/byok#account-options) that the deployment requires.
@@ -216,8 +219,7 @@ leave deployments tied, the request returns [`deployment_ambiguous`](/docs/polic
 
 To let your policies choose the model, send `auto`, or leave out `model` where your SDK allows that.
 The gateway then considers the Standard tier, or the tier in `service_tier`, of every model that your
-credentials and policies allow, and the sort criteria choose the model. With the default order, that
-is the newest model.
+credentials and policies allow, and the sort criteria choose the model.
 
 ### Choose the providers of a request
 
