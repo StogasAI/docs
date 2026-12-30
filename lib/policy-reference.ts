@@ -11,17 +11,13 @@ const sections = {
 	timeouts: policy.properties.timeouts,
 	// A value that can be encrypted takes its settings, the first form, or an envelope.
 	exportDestination:
-		policy.properties.plugins.properties.export.anyOf[0]!.properties.destinations!.anyOf[0]!.items!
-			.anyOf[0]!,
+		policy.properties.export.anyOf[0]!.properties.destinations!.anyOf[0]!.items!.anyOf[0]!,
 	screeningService:
-		policy.properties.plugins.properties.screening.anyOf[0]!.properties.services!.anyOf[0]!.items!
-			.anyOf[0]!,
+		policy.properties.screening.anyOf[0]!.properties.services!.anyOf[0]!.items!.anyOf[0]!,
 	limit: policy.properties.limits.additionalProperties,
 	limitPeriod: policy.properties.limits.additionalProperties.properties.per,
 	accessPeriod: policy.properties.access.properties.schedule.properties.allow.items,
-	literalRule:
-		policy.properties.plugins.properties.redaction.anyOf[0]!.properties.literals!.anyOf[0]!.items!
-			.anyOf[0]!
+	literalRule: policy.properties.redaction.anyOf[0]!.properties.literals!.anyOf[0]!.items!.anyOf[0]!
 };
 export type PolicySection = keyof typeof sections;
 
@@ -33,21 +29,25 @@ export const policySectionNames: Record<PolicySection, string> = {
 	input: 'input',
 	output: 'output',
 	timeouts: 'timeouts',
-	exportDestination: 'plugins.export.destinations[]',
-	screeningService: 'plugins.screening.services[]',
+	exportDestination: 'export.destinations[]',
+	screeningService: 'screening.services[]',
 	limit: 'limits.<name>',
 	limitPeriod: 'limits.<name>.per',
 	accessPeriod: 'access.schedule.allow[] and access.schedule.deny[]',
-	literalRule: 'plugins.redaction.literals[]'
+	literalRule: 'redaction.literals[]'
 };
 
 export function policyDocumentFields() {
-	return Object.entries(policy.properties).map(([name, field]) => ({
-		name,
-		type: field.type,
-		description: field.description,
-		href: `/docs/${field['x-stogas-docs']}`
-	}));
+	return Object.entries(policy.properties).map(([name, field]) => {
+		// A section that can be encrypted has its type in its first form.
+		const { type } = policySettings(field) as { type: string };
+		return {
+			name,
+			type,
+			description: field.description,
+			href: `/docs/${field['x-stogas-docs']}`
+		};
+	});
 }
 
 export function policySection(section: PolicySection) {

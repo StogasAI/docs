@@ -82,17 +82,14 @@ test('policy topics retain complete field exports and working links to their own
 		],
 		'/docs/policies/access': [schema.properties.access.properties.schedule.properties.deny.items],
 		'/docs/pii-redaction': [
-			schema.properties.plugins.properties.redaction.anyOf[0]!.properties.literals!.anyOf[0]!.items!
-				.anyOf[0]!,
+			schema.properties.redaction.anyOf[0]!.properties.literals!.anyOf[0]!.items!.anyOf[0]!,
 			schema.properties.input
 		],
 		'/docs/export': [
-			schema.properties.plugins.properties.export.anyOf[0]!.properties.destinations!.anyOf[0]!
-				.items!.anyOf[0]!
+			schema.properties.export.anyOf[0]!.properties.destinations!.anyOf[0]!.items!.anyOf[0]!
 		],
 		'/docs/screening': [
-			schema.properties.plugins.properties.screening.anyOf[0]!.properties.services!.anyOf[0]!.items!
-				.anyOf[0]!
+			schema.properties.screening.anyOf[0]!.properties.services!.anyOf[0]!.items!.anyOf[0]!
 		]
 	};
 	const links = new Set<string>();
@@ -201,7 +198,9 @@ async function openFromSidebar(page: Page, name: string, url: RegExp) {
 	}).toPass();
 }
 
-test('plugin pages are discoverable through the sidebar and search', async ({ page }) => {
+test('pages on content processing are discoverable through the sidebar and search', async ({
+	page
+}) => {
 	await page.goto('/docs');
 	await openFromSidebar(page, 'PII redaction', /\/docs\/pii-redaction$/);
 	await expect(page.getByRole('heading', { name: 'PII redaction', exact: true })).toBeVisible();

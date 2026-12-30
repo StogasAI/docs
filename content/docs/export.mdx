@@ -4,7 +4,7 @@ description: Send each request and its response to your own webhook, database or
 icon: Webhook
 ---
 
-The `export` plugin posts one JSON record to your webhook when each request finishes. The
+`export` in a policy posts one JSON record to your webhook when each request finishes. The
 record has the request, the response and every field of the
 [request record](/docs/request-records). Use it to keep your own history of prompts and responses,
 or to process them in another service.
@@ -20,16 +20,14 @@ Add a destination to a [policy](/docs/policies/editing):
 
 ```jsonc title="policy.json"
 {
-	"plugins": {
-		"export": {
-			"destinations": [
-				{
-					"url": "https://receiver.contoso.com/stogas", // The full URL. No path is added.
-					"headers": { "Authorization": "Bearer YOUR_RECEIVER_TOKEN" }, // Optional.
-					"content": true // Optional. false leaves out request and response bodies.
-				}
-			]
-		}
+	"export": {
+		"destinations": [
+			{
+				"url": "https://receiver.contoso.com/stogas", // The full URL. No path is added.
+				"headers": { "Authorization": "Bearer YOUR_RECEIVER_TOKEN" }, // Optional.
+				"content": true // Optional. false leaves out request and response bodies.
+			}
+		]
 	}
 }
 ```
@@ -38,7 +36,7 @@ Add a destination to a [policy](/docs/policies/editing):
 
 - The URL must use HTTPS and reach a public address, at port 443 or one from 1024 to 65535.
 - Headers go only to your webhook. To keep them private,
-  [encrypt the export](/docs/customer-encryption#encrypt-plugins).
+  [encrypt the export](/docs/customer-encryption#encrypt-policy-settings).
 - Destinations from every policy that applies to a request add together. One policy, counting its
   rules, can have up to eight. Destinations that differ only in `content`, `sample` and `sampleBy`
   get one record. They get it if any of them would, and it has bodies if one of them that would get
@@ -50,8 +48,7 @@ Add a destination to a [policy](/docs/policies/editing):
 - An empty `destinations` array replaces
   [default export destinations](/docs/policies/rules#defaults), but it cannot
   remove a destination that another scope requires.
-- A [request policy](/docs/policies/request-policies) can add a destination when delegation permits
-  `plugins.export` or `plugins`.
+- A [request policy](/docs/policies/request-policies) can add a destination when delegation permits `export`.
 
 ## Check a destination
 
@@ -72,15 +69,13 @@ request, after the last [retry](#delivery). The
 
 ```jsonc title="policy.json"
 {
-	"plugins": {
-		"export": {
-			"destinations": [
-				{
-					"url": "https://receiver.contoso.com/stogas",
-					"signingSecret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw" // whsec_ and the Base64 of 24 to 64 random bytes.
-				}
-			]
-		}
+	"export": {
+		"destinations": [
+			{
+				"url": "https://receiver.contoso.com/stogas",
+				"signingSecret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw" // whsec_ and the Base64 of 24 to 64 random bytes.
+			}
+		]
 	}
 }
 ```
@@ -123,7 +118,7 @@ export function verify(secret: string, headers: Headers, body: string) {
   accept it whichever secret they check. Remove `previousSigningSecret` once every receiver checks
   the new secret.
 - To keep the secret private, encrypt it with
-  [`stogas encrypt`](/docs/customer-encryption#encrypt-plugins).
+  [`stogas encrypt`](/docs/customer-encryption#encrypt-policy-settings).
 - A destination with a `format` or with `compression` takes no signing secret, because the signature
   covers one record as the receiver reads it. Send its receiver a credential in `headers`.
 
@@ -131,17 +126,15 @@ export function verify(secret: string, headers: Headers, body: string) {
 
 ```jsonc title="policy.json"
 {
-	"plugins": {
-		"export": {
-			"destinations": [
-				// One record in ten.
-				{ "url": "https://receiver.contoso.com/sample", "sample": 0.1 },
-				// Every failure and rejection, and no other record.
-				{ "url": "https://receiver.contoso.com/alerts", "sample": { "failed": 1, "rejected": 1 } },
-				// Every failure, and one success in twenty.
-				{ "url": "https://receiver.contoso.com/review", "sample": { "failed": 1, "success": 0.05 } }
-			]
-		}
+	"export": {
+		"destinations": [
+			// One record in ten.
+			{ "url": "https://receiver.contoso.com/sample", "sample": 0.1 },
+			// Every failure and rejection, and no other record.
+			{ "url": "https://receiver.contoso.com/alerts", "sample": { "failed": 1, "rejected": 1 } },
+			// Every failure, and one success in twenty.
+			{ "url": "https://receiver.contoso.com/review", "sample": { "failed": 1, "success": 0.05 } }
+		]
 	}
 }
 ```
@@ -164,16 +157,14 @@ destination gets no record of an outcome that the object leaves out.
 
 ```jsonc title="policy.json"
 {
-	"plugins": {
-		"export": {
-			"destinations": [
-				// Every record. Bodies with every failure and with one success in a hundred.
-				{
-					"url": "https://receiver.contoso.com/records",
-					"content": { "failed": 1, "success": 0.01 }
-				}
-			]
-		}
+	"export": {
+		"destinations": [
+			// Every record. Bodies with every failure and with one success in a hundred.
+			{
+				"url": "https://receiver.contoso.com/records",
+				"content": { "failed": 1, "success": 0.01 }
+			}
+		]
 	}
 }
 ```
@@ -186,13 +177,11 @@ of records, chosen in the same way, and gets the other records without bodies. A
 
 ```jsonc title="policy.json"
 {
-	"plugins": {
-		"export": {
-			"destinations": [
-				// Every record of one session in ten.
-				{ "url": "https://receiver.contoso.com/sessions", "sample": 0.1, "sampleBy": "session" }
-			]
-		}
+	"export": {
+		"destinations": [
+			// Every record of one session in ten.
+			{ "url": "https://receiver.contoso.com/sessions", "sample": 0.1, "sampleBy": "session" }
+		]
 	}
 }
 ```
@@ -214,28 +203,26 @@ that reads sessions, such as a trace or evaluation tool.
 
 ```jsonc title="policy.json"
 {
-	"plugins": {
-		"export": {
-			"destinations": [
-				// Your audit store gets each record as your policies redact it.
-				{ "url": "https://audit.contoso.com/records" },
-				// Your trace tool gets the same records without contact details and project names.
-				{
-					"url": "https://traces.contoso.com/records",
-					"redaction": {
-						"presets": ["email_address", "phone_number"],
-						"literals": [{ "values": ["Project Aurora"], "ignoreCase": true }]
-					}
+	"export": {
+		"destinations": [
+			// Your audit store gets each record as your policies redact it.
+			{ "url": "https://audit.contoso.com/records" },
+			// Your trace tool gets the same records without contact details and project names.
+			{
+				"url": "https://traces.contoso.com/records",
+				"redaction": {
+					"presets": ["email_address", "phone_number"],
+					"literals": [{ "values": ["Project Aurora"], "ignoreCase": true }]
 				}
-			]
-		}
+			}
+		]
 	}
 }
 ```
 
 `redaction` replaces each match in the `request` and `response` of a destination's records with a
 placeholder, such as `<EMAIL_ADDRESS>`. The provider and your application still get the original
-text. It takes every setting of the [`redaction` plugin](/docs/pii-redaction) except `parts`
+text. It takes every setting of [`redaction`](/docs/pii-redaction) except `parts`
 and `action`.
 
 - Every record already has the placeholders of your policies' own
@@ -253,16 +240,14 @@ and `action`.
 
 ```jsonc title="policy.json"
 {
-	"plugins": {
-		"export": {
-			"destinations": [
-				{
-					"url": "https://otlp.contoso.com/v1/traces", // The receiver's OTLP traces URL over HTTP.
-					"headers": { "Authorization": "Bearer YOUR_RECEIVER_TOKEN" },
-					"format": "otlp-genai-0.1"
-				}
-			]
-		}
+	"export": {
+		"destinations": [
+			{
+				"url": "https://otlp.contoso.com/v1/traces", // The receiver's OTLP traces URL over HTTP.
+				"headers": { "Authorization": "Bearer YOUR_RECEIVER_TOKEN" },
+				"format": "otlp-genai-0.1"
+			}
+		]
 	}
 }
 ```
@@ -325,17 +310,15 @@ receiver reads. `sample`, `content` and the [delivery rules](#delivery) work as 
 
 ```jsonc title="policy.json"
 {
-	"plugins": {
-		"export": {
-			"destinations": [
-				{
-					"url": "https://logs.contoso.com/insert/jsonline",
-					"headers": { "Authorization": "Bearer YOUR_RECEIVER_TOKEN" },
-					"format": "ndjson",
-					"compression": "gzip" // Optional.
-				}
-			]
-		}
+	"export": {
+		"destinations": [
+			{
+				"url": "https://logs.contoso.com/insert/jsonline",
+				"headers": { "Authorization": "Bearer YOUR_RECEIVER_TOKEN" },
+				"format": "ndjson",
+				"compression": "gzip" // Optional.
+			}
+		]
 	}
 }
 ```
@@ -353,20 +336,18 @@ a row from each line, such as a database or a log store, to send it fewer reques
 
 ```jsonc title="policy.json"
 {
-	"plugins": {
-		"export": {
-			"destinations": [
-				{
-					// One object for each record, under the day and hour when its request started.
-					"url": "https://contoso-logs.s3.eu-central-1.amazonaws.com/stogas/dt={date}/hour={hour}/{request_id}.json.gz",
-					"sigv4": {
-						"region": "eu-central-1",
-						"roleArn": "arn:aws:iam::123456789012:role/stogas-export"
-					},
-					"compression": "gzip"
-				}
-			]
-		}
+	"export": {
+		"destinations": [
+			{
+				// One object for each record, under the day and hour when its request started.
+				"url": "https://contoso-logs.s3.eu-central-1.amazonaws.com/stogas/dt={date}/hour={hour}/{request_id}.json.gz",
+				"sigv4": {
+					"region": "eu-central-1",
+					"roleArn": "arn:aws:iam::123456789012:role/stogas-export"
+				},
+				"compression": "gzip"
+			}
+		]
 	}
 }
 ```
@@ -388,7 +369,7 @@ request with AWS Signature Version 4, which Amazon S3 and the object stores with
   policy that allows `s3:PutObject` on the bucket. `region` must then be a commercial AWS Region.
 - For another object store, or for an access key, give `accessKeyId` and `secretAccessKey` in
   place of `roleArn`, with the `region` that the store states. To keep the secret private,
-  [encrypt the destination](/docs/customer-encryption#encrypt-plugins).
+  [encrypt the destination](/docs/customer-encryption#encrypt-policy-settings).
 - The signature covers the body and every header, so `headers` can set the store's own, such as
   `x-amz-server-side-encryption`. It cannot set `Authorization` or the `x-amz-date`,
   `x-amz-content-sha256` and `x-amz-security-token` headers, which the signature writes.
@@ -496,16 +477,14 @@ before others. It never cuts a record short, and an export never makes a request
 
 ```jsonc title="policy.json"
 {
-	"plugins": {
-		"export": {
-			"destinations": [
-				{
-					"url": "https://YOUR_HOST:8443/?query=INSERT%20INTO%20stogas_records%20FORMAT%20JSONEachRow&date_time_input_format=best_effort",
-					"headers": { "X-ClickHouse-User": "YOUR_USER", "X-ClickHouse-Key": "YOUR_PASSWORD" },
-					"format": "ndjson"
-				}
-			]
-		}
+	"export": {
+		"destinations": [
+			{
+				"url": "https://YOUR_HOST:8443/?query=INSERT%20INTO%20stogas_records%20FORMAT%20JSONEachRow&date_time_input_format=best_effort",
+				"headers": { "X-ClickHouse-User": "YOUR_USER", "X-ClickHouse-Key": "YOUR_PASSWORD" },
+				"format": "ndjson"
+			}
+		]
 	}
 }
 ```
@@ -530,10 +509,10 @@ a retry can insert.
 To find records that did not arrive, compare the `request_id` values that your receiver accepted
 with the [request records](/docs/request-records) of the requests that your export policies cover.
 
-- The record of each request that ran has a `plugins.export` entry when a destination's
+- The record of each request that ran has an `export` entry in `content_processing` when a destination's
   [sample](#send-some-of-the-records) includes it, even when the gateway dropped its export. Its
   `duration_us` is the time that export added to the request, mostly to describe attached files.
-- Rejections have no plugin entries. Each of their records is exported to the destinations whose
+- Rejections have no `content_processing`. Each of their records is exported to the destinations whose
   sample includes it, including the [grouped](/docs/request-records#grouped-rejections) record of
   repeated ones.
 

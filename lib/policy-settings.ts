@@ -8,8 +8,8 @@ const EDITOR_KEYWORDS = new Set([
 
 /**
  * A policy's schema as the reference shows it: its settings, each with the value that holds without
- * it. A value inside a plugin that a key can encrypt also takes an encrypted envelope, the last form
- * of its anyOf, which Customer encryption documents.
+ * it. A setting that a key can encrypt also takes an encrypted envelope, the last form of its anyOf,
+ * which Customer encryption documents.
  */
 export function policySettings(schema: unknown): unknown {
 	if (Array.isArray(schema)) return schema.map(policySettings);

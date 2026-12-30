@@ -12,9 +12,7 @@ Use it for:
 
 - **Provider credentials** used by [BYOK](/docs/byok#customer-encryption). An organization can
   [require it](/docs/byok#require-customer-encryption) for every provider credential.
-- **Plugins** in a policy: [export](/docs/export) destinations, [screening](/docs/screening)
-  services and their credentials, and the terms that [PII redaction](/docs/pii-redaction) finds. You
-  can encrypt a whole plugin or any value inside it.
+- **Policy settings** that hold your own text, addresses or secrets: [export](/docs/export) destinations, [screening](/docs/screening) services, [instructions](/docs/instructions) and what [PII redaction](/docs/pii-redaction) finds. You can encrypt one of these sections as a whole or any value inside it.
 
 The rest of a policy stays readable.
 
@@ -50,13 +48,12 @@ Registering and removing keys needs organization management. The key works in re
 [within five seconds](/docs/policies/scopes#when-changes-take-effect).
 
 A label is a lowercase letter followed by up to 47 lowercase letters, digits, underscores or
-hyphens. Each ID has one label, and an organization can register up to 32 keys by default. Use
-separate keys when credentials and plugins need different access.
+hyphens. Each ID has one label, and an organization can register up to 32 keys by default. Use separate keys when credentials and policies need different access.
 
 </Step>
 </Steps>
 
-## Encrypt plugins
+## Encrypt policy settings
 
 Open the policy with your key, and write each value to encrypt as `{ "encrypt": value }`:
 
@@ -67,19 +64,17 @@ stogas policy edit organization --organization YOUR_ORGANIZATION_ID --key-file p
 ```json title="The file in your editor"
 {
 	"$schema": "https://stogas.ai/schemas/policy-edit-v1.json",
-	"plugins": {
-		"export": {
-			"destinations": [
-				{
-					"encrypt": {
-						"url": "https://receiver.contoso.com/stogas",
-						"headers": { "Authorization": "Bearer YOUR_RECEIVER_TOKEN" }
-					}
+	"export": {
+		"destinations": [
+			{
+				"encrypt": {
+					"url": "https://receiver.contoso.com/stogas",
+					"headers": { "Authorization": "Bearer YOUR_RECEIVER_TOKEN" }
 				}
-			]
-		},
-		"redaction": { "literals": { "encrypt": [{ "values": ["Project Aurora"] }] } }
-	}
+			}
+		]
+	},
+	"redaction": { "literals": { "encrypt": [{ "values": ["Project Aurora"] }] } }
 }
 ```
 
@@ -87,8 +82,8 @@ When you close the file, the CLI lists the values that saving encrypts and asks 
 
 ```console
 Saving encrypts these values:
-  /plugins/export/destinations/0
-  /plugins/redaction/literals
+  /export/destinations/0
+  /redaction/literals
 Every other value is saved in plain text.
 Save? [Y/n]
 ```
@@ -97,36 +92,33 @@ Each listed value becomes an envelope in its place, and the rest stays as you wr
 
 ```jsonc title="The saved policy (placeholders)"
 {
-	"plugins": {
-		"export": {
-			"destinations": [
-				{
-					"encrypted": {
-						"version": 1,
-						"keyId": "64_LOWERCASE_HEX_CHARACTERS",
-						"salt": "BASE64URL_32_BYTES",
-						"nonce": "BASE64URL_12_BYTES",
-						"blob": "BASE64URL_CIPHERTEXT_AND_TAG"
-					}
+	"export": {
+		"destinations": [
+			{
+				"encrypted": {
+					"version": 1,
+					"keyId": "64_LOWERCASE_HEX_CHARACTERS",
+					"salt": "BASE64URL_32_BYTES",
+					"nonce": "BASE64URL_12_BYTES",
+					"blob": "BASE64URL_CIPHERTEXT_AND_TAG"
 				}
-			]
-		},
-		"redaction": { "literals": { "encrypted": { "version": 1, "keyId": "…" } } }
-	}
+			}
+		]
+	},
+	"redaction": { "literals": { "encrypted": { "version": 1, "keyId": "…" } } }
 }
 ```
 
 The next `policy edit` with the key shows the values in plain text again, so you need no readable
 copy of the policy. [Edit a policy](/docs/cli#edit-a-policy) gives the scopes and the editor.
 
-- You can mark the `export`, `instructions`, `redaction` or `screening` plugin, or any value inside
-  one, in the policy or in a rule.
+- You can mark `export`, `instructions`, `redaction` or `screening`, or any value inside one, in the policy or in a rule.
 - Encrypt the `headers` of a destination or a service together with its `url`, by marking the
   destination, the service or more. Someone who can edit the policy could otherwise move the headers
   beside another URL.
-- Before it encrypts the values, the CLI has a gateway check the plugins that hold them, over a
+- Before it encrypts the values, the CLI has a gateway check the sections that hold them, over a
   verified connection, so a mistake shows now instead of in the requests that need them.
-- Each plugin can use its own registered key. A request needs the key of each encrypted part that
+- Each section can use its own registered key. A request needs the key of each encrypted part that
   applies to it, as [Send the key with a request](#send-the-key-with-a-request) shows.
 - Saving checks the readable settings, each envelope's format and that the organization registers
   its key.
@@ -138,14 +130,13 @@ When you keep policies in files and save them with the
 
 ```console
 stogas encrypt --key-file providers.key --organization YOUR_ORGANIZATION_ID --policy policy.json \
-  --path /plugins/export/destinations/0 --path /plugins/redaction/literals \
+  --path /export/destinations/0 --path /redaction/literals \
   --output policy.encrypted.json
 ```
 
-Each `--path` names a part to encrypt, and a gateway checks the plugins first, as
+Each `--path` names a part to encrypt, and a gateway checks the sections first, as
 [`stogas encrypt`](/docs/cli#encrypt-secrets) describes. Keep the file without encryption, and
-encrypt from it whenever you change it, because the command refuses a plugin that already holds
-encrypted values.
+encrypt from it whenever you change it, because the command refuses a section that already holds encrypted values.
 
 [Policy size limits](/docs/policies/editing#document-rules) count encrypted parts at their
 decrypted size. Anyone who can read the policy still sees:
@@ -170,8 +161,7 @@ your API key in the `Authorization` header:
 ```
 
 - A request uses only the [candidates](/docs/policies/routing#missing-encryption-keys) whose keys
-  it sends: the key of an encrypted credential, and the keys of the encrypted plugins that apply to
-  the candidate. When no candidate is left, or a policy sets
+  it sends: the key of an encrypted credential, and the keys of the encrypted settings that apply to the candidate. When no candidate is left, or a policy sets
   `routing.missingEncryptionKeys` to `refuse`, the request fails with `encryption_key_required`,
   which names the labels of the keys, before any provider call.
 - A request that another candidate serves [records the keys](/docs/request-records#encryption-keys)
@@ -208,8 +198,8 @@ Keep the original provider credentials so you can encrypt them again. To rotate 
    Encrypt each provider credential again with the new key, and save it.
    [List the uses of an encryption key](/docs/reference/dashboard/encryption-keys/listEncryptionKeyUses)
    names each policy and credential that you can view and that still uses the old key, and where
-   each policy holds it, such as `/plugins/redaction` or
-   `/rules/night/plugins/export/destinations/0/url`.
+   each policy holds it, such as `/redaction` or
+   `/rules/night/export/destinations/0/url`.
 
 4. Filter analytics with [`encryption_key:`](/docs/analytics#filters) and the old key's label to
    check that no recent request could still use it.

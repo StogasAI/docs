@@ -20,9 +20,7 @@ A parent policy can [limit which sections](/docs/policies/delegation) anyone can
 ## Save a policy
 
 - A save replaces the whole policy at that scope. The gateway checks it together with the other
-  policies that apply there, and checks
-  an [encrypted plugin](/docs/customer-encryption#encrypt-plugins) only when a request or a
-  [policy check](#check-a-policy-before-saving) sends its key.
+  policies that apply there, and checks [encrypted settings](/docs/customer-encryption#encrypt-policy-settings) only when a request or a [policy check](#check-a-policy-before-saving) sends their key.
 - A save names the revision that you edited, and fails with `409 POLICY_CHANGED` if someone saved
   a newer one. The dashboard and the CLI then merge your changes into it for you to review.
 - Each save that changes a policy adds a version, and so does creating a key or folder with a
@@ -119,26 +117,25 @@ saved version of its scope:
 		{ "scope": "role", "id": "<role ID>", "config": { "timeouts": { "totalSeconds": 120 } } },
 		{ "scope": "key", "config": null } // null is an empty policy.
 	],
-	"encryption_keys": { "default": "<key>" } // Optional. Checks encrypted plugins.
+	"encryption_keys": { "default": "<key>" } // Optional. Checks encrypted settings.
 }
 ```
 
 - Include exactly one organization and one key policy, plus each folder, member and credential
   policy that applies. Give each role its own entry with its `id`, up to 30.
-- An encrypted plugin is checked only with its
-  [key](/docs/customer-encryption#send-the-key-with-a-request). Send the key the same way as with
+- Encrypted settings are checked only with their [key](/docs/customer-encryption#send-the-key-with-a-request). Send the key the same way as with
   inference requests.
 
 ```json title="Response"
-{ "status": "partial", "uncheckedPlugins": [{ "scope": "organization", "plugin": "redaction" }] }
+{ "status": "partial", "uncheckedSections": [{ "scope": "organization", "section": "redaction" }] }
 ```
 
-| Result                               | Meaning                                                                                     |
-| ------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `"status": "valid"`                  | Every policy passed, including conditional rules that would not apply now.                  |
-| `"status": "partial"`                | The rest passed. `uncheckedPlugins` names each encrypted plugin whose key you didn't send.  |
-| `400` with `invalid_policy`          | A policy is invalid. The message does not say which one, to keep encrypted content private. |
-| `400` with `encryption_key_required` | A key or label has the wrong format.                                                        |
+| Result                               | Meaning                                                                                         |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `"status": "valid"`                  | Every policy passed, including conditional rules that would not apply now.                      |
+| `"status": "partial"`                | The rest passed. `uncheckedSections` names each section with a value whose key you didn't send. |
+| `400` with `invalid_policy`          | A policy is invalid. The message does not say which one, to keep encrypted content private.     |
+| `400` with `encryption_key_required` | A key or label has the wrong format.                                                            |
 
 Saving also checks spending and rate limits, editing permissions and conflicts with other edits.
 Validation counts redaction limits as if every conditional rule applied at once.
@@ -146,7 +143,7 @@ Validation counts redaction limits as if every conditional rule applied at once.
 ## Read inherited policies
 
 Anyone who can read a key can read every policy that applies to it. They see every value that is
-not encrypted, so [encrypt the plugin values](/docs/customer-encryption#encrypt-plugins) that only
+not encrypted, so [encrypt the settings](/docs/customer-encryption#encrypt-policy-settings) that only
 some people should read. Reading a policy does not give permission to change it.
 
 ## Document rules
@@ -179,4 +176,4 @@ combines with others.
 
 [`stogas policy edit`](/docs/cli#edit-a-policy) opens a saved policy in your own editor with the
 schema URL already in place, and saves it when you close the file. With your organization key, it
-also shows and encrypts [customer-encrypted plugin values](/docs/customer-encryption#encrypt-plugins).
+also shows and encrypts [encrypted settings](/docs/customer-encryption#encrypt-policy-settings).
