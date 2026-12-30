@@ -2,7 +2,8 @@
  * Serves the exported site. Only the addresses of pages, their Markdown and the lists for language
  * models run this code (`run_worker_first` in `wrangler.toml`), and every other file comes straight
  * from the static assets. A deployment that binds `VISITS` reports each such request to it after the
- * answer has gone, and a failure there never reaches the reader.
+ * answer has gone, and a failure there never reaches the reader. The Worker behind `VISITS` answers
+ * `/_visit` on the same host (`withVisitWhenShown`).
  */
 type Page = { status: number; contentType: string | null };
 /** What Cloudflare knows of where a request came from. */
@@ -22,28 +23,39 @@ export default {
 		env: Env,
 		ctx: { waitUntil(promise: Promise<unknown>): void }
 	) {
-		if (env.VISITS && isForeignPrefetch(request)) {
-			// No browser shows or keeps this answer: it asks again once the person opens the page.
-			return new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } });
-		}
 		const response = await env.ASSETS.fetch(request);
-		if (env.VISITS && request.method === 'GET') {
-			const page = { status: response.status, contentType: response.headers.get('content-type') };
-			const { country, asn, asOrganization } = request.cf ?? {};
-			ctx.waitUntil(report(env.VISITS, request, page, { country, asn, asOrganization }));
-		}
+		if (!env.VISITS || request.method !== 'GET') return response;
+		if (isForeignPrefetch(request)) return withVisitWhenShown(request, response);
+		const page = { status: response.status, contentType: response.headers.get('content-type') };
+		const { country, asn, asOrganization } = request.cf ?? {};
+		ctx.waitUntil(report(env.VISITS, request, page, { country, asn, asOrganization }));
 		return response;
 	}
 };
 
 /**
- * Whether another site, or the browser while its user still types, loads a page ahead of time, as
- * Google's results do with their first two links. A browser shows such a page without another
- * request, so nothing would tell a person who came from one who did not.
+ * Whether another site, or the address bar while its user types, loads a page ahead of time, as
+ * Google's results do with their first two links, for a person who may never open it.
  */
 function isForeignPrefetch({ headers }: Request) {
 	const purpose = `${headers.get('sec-purpose')} ${headers.get('purpose')}`;
 	return /prefetch|prerender/i.test(purpose) && !/^same-/.test(headers.get('sec-fetch-site') ?? '');
+}
+
+/**
+ * A page that is loaded ahead of time, which counts once its reader opens it. A browser shows such a
+ * page without another request, but asks for what `rel=prefetch` names once it shows the page and
+ * never before.
+ */
+function withVisitWhenShown(request: Request, response: Response) {
+	const { pathname, search } = new URL(request.url);
+	const load = new URLSearchParams({
+		page: pathname + search,
+		from: request.headers.get('referer') ?? ''
+	});
+	const ahead = new Response(response.body, response);
+	ahead.headers.append('link', `</_visit?${load}>; rel=prefetch`);
+	return ahead;
 }
 
 /** Reports a request again after a failure, such as while a deployment replaces the other Worker. */

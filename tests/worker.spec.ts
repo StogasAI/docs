@@ -116,25 +116,33 @@ test.describe('the Worker in front of the pages', () => {
 		}
 	});
 
-	test('refuses a page that another site loads ahead of time, so that opening it asks again', async () => {
+	test('a page that is loaded ahead of time is reported when its reader opens it', async () => {
 		const ahead = { ...FROM_A_LINK, 'sec-purpose': 'prefetch;anonymous-client-ip' };
+		const whenShown = `</_visit?${new URLSearchParams({
+			page: '/docs?ref=a%3Eb,c',
+			from: FROM_A_LINK.referer
+		})}>; rel=prefetch`;
 		for (const headers of [
 			ahead,
-			{ ...ahead, 'sec-purpose': 'prefetch;prerender' },
 			// The address bar, while its user types.
-			{ ...ahead, 'sec-fetch-site': 'none' },
+			{ ...ahead, 'sec-purpose': 'prefetch;prerender', 'sec-fetch-site': 'none' },
 			{ ...FROM_A_LINK, purpose: 'prefetch' }
 		]) {
-			const { response, calls } = await ask('/docs', { headers });
-			expect(response.status).toBe(403);
-			expect(response.headers.get('cache-control')).toBe('no-store');
+			const { response, calls } = await ask('/docs?ref=a>b,c', { headers });
+			expect(response.status).toBe(200);
+			expect(await response.text()).toBe('page');
+			expect(response.headers.get('link')).toBe(whenShown);
 			expect(calls).toBe(0);
 		}
-		// Pages of the same site may load the next one ahead, and so may anyone where nothing counts.
-		expect(
-			(await ask('/docs', { headers: { ...ahead, 'sec-fetch-site': 'same-origin' } })).response
-				.status
-		).toBe(200);
-		expect((await ask('/docs', { headers: ahead, counts: false })).response.status).toBe(200);
+		// Not a page that the site itself loads ahead, one that is opened now, or where nothing counts.
+		for (const options of [
+			{ headers: { ...ahead, 'sec-fetch-site': 'same-origin' } },
+			{ headers: FROM_A_LINK },
+			{ headers: ahead, counts: false }
+		]) {
+			const { response } = await ask('/docs', options);
+			expect(response.status).toBe(200);
+			expect(response.headers.get('link')).toBeNull();
+		}
 	});
 });
