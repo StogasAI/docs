@@ -918,7 +918,7 @@
 						"schema": {
 							"type": "string"
 						},
-						"description": "Beta values, separated by commas. The gateway takes `advanced-tool-use-2025-11-20`, `cache-diagnosis-2026-04-07`, `claude-code-20250219`, `compact-2026-01-12`, `context-management-2025-06-27`, `dangerous-tool-use-2026-09-03`, `effort-2025-11-24`, `extended-cache-ttl-2025-04-11`, `fast-mode-2026-02-01`, `files-api-2025-04-14`, `fine-grained-tool-streaming-2025-05-14`, `inline-tools-2026-09-15`, `interleaved-thinking-2025-05-14`, `mcp-client-2025-11-20`, `mcp-client-2026-09-15`, `mid-conversation-output-config-2026-07-01`, `mid-conversation-system-2026-04-07`, `mid-conversation-system-clear-at-2026-08-21`, `mid-conversation-tool-changes-2026-07-01`, `per-turn-control-2026-07-01`, `structured-outputs-2025-11-13`, `structured-outputs-2025-12-15`, `task-budgets-2026-03-13`, `thinking-display-titles-2026-12-01`, `thinking-display-updates-2026-08-18`, `thinking-token-count-2026-05-13` and `tool-search-tool-2025-10-19`, and sends each hosting the values that the fields of your request need. The request runs without any other value, and [`dropped_params`](/docs/reference/provider-behavior#unknown-fields) names it."
+						"description": "Beta values, separated by commas. The gateway takes `advanced-tool-use-2025-11-20`, `cache-diagnosis-2026-04-07`, `claude-code-20250219`, `compact-2026-01-12`, `context-management-2025-06-27`, `dangerous-tool-use-2026-09-03`, `effort-2025-11-24`, `extended-cache-ttl-2025-04-11`, `fast-mode-2026-02-01`, `files-api-2025-04-14`, `fine-grained-tool-streaming-2025-05-14`, `inline-tools-2026-09-15`, `interleaved-thinking-2025-05-14`, `mcp-client-2025-11-20`, `mcp-client-2026-09-15`, `mid-conversation-output-config-2026-07-01`, `mid-conversation-system-2026-04-07`, `mid-conversation-system-clear-at-2026-08-21`, `mid-conversation-tool-changes-2026-07-01`, `per-turn-control-2026-07-01`, `structured-outputs-2025-11-13`, `structured-outputs-2025-12-15`, `task-budgets-2026-03-13`, `thinking-display-titles-2026-12-01`, `thinking-display-updates-2026-08-18`, `thinking-token-count-2026-05-13` and `tool-search-tool-2025-10-19`, and sends each hosting the values that the fields of your request need. The request runs without any other value, which counts as an [unknown field](/docs/reference/provider-behavior#unknown-fields)."
 					},
 					{
 						"name": "anthropic-version",
@@ -2528,6 +2528,12 @@
 									"order"
 								],
 								"title": "Provider order"
+							},
+							{
+								"required": [
+									"require_parameters"
+								],
+								"title": "Required parameters"
 							}
 						],
 						"properties": {
@@ -2546,9 +2552,17 @@
 								},
 								"minItems": 1,
 								"description": "Providers to try first, in order."
+							},
+							"require_parameters": {
+								"type": [
+									"boolean",
+									"null"
+								],
+								"default": false,
+								"description": "Use only deployments that take each parameter that the request sends, instead of [leaving out](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks) the ones that a deployment lacks. The request fails with `unsupported_parameter` when no deployment is left. Fields that the gateway doesn't know don't count."
 							}
 						},
-						"description": "Provider rules. Set `only`, `order` or both.",
+						"description": "Provider rules. Set at least one.",
 						"title": "Provider constraints"
 					}
 				],
@@ -6255,9 +6269,9 @@
 									"type": "array",
 									"items": {
 										"type": "string",
-										"pattern": "^[\\w.-]+$"
+										"pattern": "^[a-z_]{1,64}$"
 									},
-									"description": "What the provider got the request without: [parameters that the deployment lacks](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks), such as `seed`, fields that the gateway [doesn't know](/docs/reference/provider-behavior#unknown-fields), such as `messages.priority`, and [parts of the conversation that another model wrote](/docs/reference/provider-behavior#conversations-that-change-the-model), such as `history.reasoning`. Empty when it got everything."
+									"description": "The [parameters](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks) that the provider got the request without, such as `seed`. `unknown_fields` stands for the fields that the gateway [doesn't know](/docs/reference/provider-behavior#unknown-fields). Empty when it got everything."
 								},
 								"capped_params": {
 									"type": "array",
@@ -10555,6 +10569,103 @@
 								"x-stogas-default": "failure"
 							},
 							"missingEncryptionKeys": {
+							"dropParameters": {
+								"anyOf": [
+									{
+										"type": "boolean"
+									},
+									{
+										"type": "object",
+										"properties": {
+											"allow": {
+												"minItems": 1,
+												"maxItems": 29,
+												"type": "array",
+												"items": {
+													"type": "string",
+													"enum": [
+														"cache_control",
+														"diagnostics",
+														"frequency_penalty",
+														"image",
+														"labels",
+														"parallel_tool_calls",
+														"prediction",
+														"presence_penalty",
+														"prompt_cache_key",
+														"prompt_cache_options",
+														"prompt_cache_retention",
+														"reasoning_context",
+														"reasoning_effort",
+														"reasoning_enabled",
+														"reasoning_max_tokens",
+														"reasoning_summary",
+														"repetition_penalty",
+														"safety_identifier",
+														"seed",
+														"service_tier",
+														"task_budget",
+														"temperature",
+														"tool_grammar",
+														"top_k",
+														"top_p",
+														"truncation",
+														"unknown_fields",
+														"user",
+														"verbosity"
+													]
+												},
+												"uniqueItems": true,
+												"description": "A deployment may leave out only these parameters. Use `false` to allow none."
+											},
+											"deny": {
+												"maxItems": 29,
+												"type": "array",
+												"items": {
+													"type": "string",
+													"enum": [
+														"cache_control",
+														"diagnostics",
+														"frequency_penalty",
+														"image",
+														"labels",
+														"parallel_tool_calls",
+														"prediction",
+														"presence_penalty",
+														"prompt_cache_key",
+														"prompt_cache_options",
+														"prompt_cache_retention",
+														"reasoning_context",
+														"reasoning_effort",
+														"reasoning_enabled",
+														"reasoning_max_tokens",
+														"reasoning_summary",
+														"repetition_penalty",
+														"safety_identifier",
+														"seed",
+														"service_tier",
+														"task_budget",
+														"temperature",
+														"tool_grammar",
+														"top_k",
+														"top_p",
+														"truncation",
+														"unknown_fields",
+														"user",
+														"verbosity"
+													]
+												},
+												"uniqueItems": true,
+												"description": "A deployment may not leave out these parameters. Without `allow`, it may leave out every other one."
+											}
+										},
+										"additionalProperties": false,
+										"minProperties": 1
+									}
+								],
+								"description": "Which request parameters a deployment may leave out because it has no control for them, such as `seed`. true, the default, lets it leave out any, and the request record names them in `dropped_params`. false lets it leave out none. `allow` names the only ones it may leave out, and `deny` the ones that must take effect. `unknown_fields` stands for the fields that the gateway does not know. A deployment that would leave out another one does not serve the request, and the request is refused with unsupported_parameter, which names the parameters, when none is left. Allow lists of several policies intersect and deny lists join.",
+								"x-stogas-default": true
+							},
 								"type": "string",
 								"enum": [
 									"skip",
@@ -10588,7 +10699,7 @@
 											"type": "string",
 											"minLength": 1,
 											"x-stogas-maxBytes": 16384,
-											"description": "A CEL expression that reads something that differs by deployment, such as blendedPrice(3, 1) or size(request.droppedParams). It may read other request fields too. random() or random(weight), without a direction, gives an order by weight, drawn as routing.affinity says, and must come last."
+											"description": "A CEL expression that reads something that differs by deployment, such as blendedPrice(3, 1). It may read request fields too. random() or random(weight), without a direction, gives an order by weight, drawn as routing.affinity says, and must come last."
 										},
 										"direction": {
 											"type": "string",
@@ -14058,6 +14169,103 @@
 											"x-stogas-default": "failure"
 										},
 										"missingEncryptionKeys": {
+										"dropParameters": {
+											"anyOf": [
+												{
+													"type": "boolean"
+												},
+												{
+													"type": "object",
+													"properties": {
+														"allow": {
+															"minItems": 1,
+															"maxItems": 29,
+															"type": "array",
+															"items": {
+																"type": "string",
+																"enum": [
+																	"cache_control",
+																	"diagnostics",
+																	"frequency_penalty",
+																	"image",
+																	"labels",
+																	"parallel_tool_calls",
+																	"prediction",
+																	"presence_penalty",
+																	"prompt_cache_key",
+																	"prompt_cache_options",
+																	"prompt_cache_retention",
+																	"reasoning_context",
+																	"reasoning_effort",
+																	"reasoning_enabled",
+																	"reasoning_max_tokens",
+																	"reasoning_summary",
+																	"repetition_penalty",
+																	"safety_identifier",
+																	"seed",
+																	"service_tier",
+																	"task_budget",
+																	"temperature",
+																	"tool_grammar",
+																	"top_k",
+																	"top_p",
+																	"truncation",
+																	"unknown_fields",
+																	"user",
+																	"verbosity"
+																]
+															},
+															"uniqueItems": true,
+															"description": "A deployment may leave out only these parameters. Use `false` to allow none."
+														},
+														"deny": {
+															"maxItems": 29,
+															"type": "array",
+															"items": {
+																"type": "string",
+																"enum": [
+																	"cache_control",
+																	"diagnostics",
+																	"frequency_penalty",
+																	"image",
+																	"labels",
+																	"parallel_tool_calls",
+																	"prediction",
+																	"presence_penalty",
+																	"prompt_cache_key",
+																	"prompt_cache_options",
+																	"prompt_cache_retention",
+																	"reasoning_context",
+																	"reasoning_effort",
+																	"reasoning_enabled",
+																	"reasoning_max_tokens",
+																	"reasoning_summary",
+																	"repetition_penalty",
+																	"safety_identifier",
+																	"seed",
+																	"service_tier",
+																	"task_budget",
+																	"temperature",
+																	"tool_grammar",
+																	"top_k",
+																	"top_p",
+																	"truncation",
+																	"unknown_fields",
+																	"user",
+																	"verbosity"
+																]
+															},
+															"uniqueItems": true,
+															"description": "A deployment may not leave out these parameters. Without `allow`, it may leave out every other one."
+														}
+													},
+													"additionalProperties": false,
+													"minProperties": 1
+												}
+											],
+											"description": "Which request parameters a deployment may leave out because it has no control for them, such as `seed`. true, the default, lets it leave out any, and the request record names them in `dropped_params`. false lets it leave out none. `allow` names the only ones it may leave out, and `deny` the ones that must take effect. `unknown_fields` stands for the fields that the gateway does not know. A deployment that would leave out another one does not serve the request, and the request is refused with unsupported_parameter, which names the parameters, when none is left. Allow lists of several policies intersect and deny lists join.",
+											"x-stogas-default": true
+										},
 											"type": "string",
 											"enum": [
 												"skip",
@@ -14091,7 +14299,7 @@
 														"type": "string",
 														"minLength": 1,
 														"x-stogas-maxBytes": 16384,
-														"description": "A CEL expression that reads something that differs by deployment, such as blendedPrice(3, 1) or size(request.droppedParams). It may read other request fields too. random() or random(weight), without a direction, gives an order by weight, drawn as routing.affinity says, and must come last."
+														"description": "A CEL expression that reads something that differs by deployment, such as blendedPrice(3, 1). It may read request fields too. random() or random(weight), without a direction, gives an order by weight, drawn as routing.affinity says, and must come last."
 													},
 													"direction": {
 														"type": "string",

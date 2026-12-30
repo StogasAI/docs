@@ -42,6 +42,7 @@ first, sort by `{ "by": "deployment.maxOutputTokens", "direction": "desc" }`.
 | `model_ambiguous`, `deployment_ambiguous` | The [order](#ties) leaves a tie among the candidates that the request would try.                                                          | Name a model, or add a sort criterion. The error names the tied IDs.      |
 | `model_retired`                           | What the `model` field selects retired. The error gives the date unless the provider retired it early.                                    | Choose another model.                                                     |
 | `attachment_unsupported`                  | No candidate can read an attachment, named by `param`.                                                                                    | See [Images and files](/docs/input-files#when-no-candidate-reads-a-file). |
+| `unsupported_parameter`                   | Your policies or the request let no candidate drop a parameter that it lacks. The message names the parameters.                           | Leave them out, or change [`dropParameters`](#dropped-parameters).        |
 | `provider_state_unsupported`              | No candidate can keep or read a stored response, named by `param`.                                                                        | See [Stored responses](/docs/providers/openai#stored-responses).          |
 
 Filters and lists from every policy apply together, so an OpenAI-only policy and an Anthropic-only
@@ -424,9 +425,9 @@ itself.
 ### Settings for some candidates
 
 Credential policies, and rules whose `when` reads `author`, `model`, `deployment`, `route`,
-`provider` or `credential` fields, apply to the candidates that they match. They can set `retries`
-and `missingEncryptionKeys`, which belong to one candidate, but not `fallbacks`, which belongs to
-the whole request:
+`provider` or `credential` fields, apply to the candidates that they match. They can set `retries`,
+`missingEncryptionKeys` and `dropParameters`, which belong to one candidate, but not `fallbacks`,
+which belongs to the whole request:
 
 ```json title="Retry AWS deployments up to three times"
 {
@@ -551,6 +552,40 @@ With this policy:
    order follows. After any other failure, the next deployment follows.
 4. Each candidate gets one retry, and three on a TEE deployment.
 5. A request with a remote MCP server makes one call.
+
+## Dropped parameters
+
+```json title="Refuse a request that no deployment can serve in full"
+{
+	"routing": { "dropParameters": false }
+}
+```
+
+A call runs without the
+[parameters that its deployment lacks](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks),
+such as `seed`, and without the
+[fields that the gateway doesn't know](/docs/reference/provider-behavior#unknown-fields).
+`dropParameters` says which of them a call can drop:
+
+| Value                             | A call can drop                               |
+| --------------------------------- | --------------------------------------------- |
+| `true`, the default               | Every one of them                             |
+| `false`                           | None of them                                  |
+| `{ "deny": ["seed"] }`            | Every one except `seed`                       |
+| `{ "allow": ["unknown_fields"] }` | Only the fields that the gateway doesn't know |
+
+- A deployment that would drop another parameter doesn't serve the request. When no deployment is
+  left, the request fails with `unsupported_parameter` before any provider call.
+- Both lists take only parameters that a call can run without, by their
+  [names](/docs/policies/routing-fields#the-parameters-of-a-request). `unknown_fields` stands for
+  every field that the gateway doesn't know, and `tool_grammar` for the grammar of a
+  [custom tool](/docs/model-tools#take-free-form-input).
+- When several policies set it, a call can drop only what each of them lets it drop.
+- A credential's policy, or a rule whose `when` reads what
+  [differs by deployment](/docs/policies/rules#conditional-rules), decides for the candidates that it
+  matches.
+- One request can ask for its parameters with
+  [`provider.require_parameters`](/docs/models#how-the-gateway-chooses-a-deployment).
 
 ## Missing encryption keys
 

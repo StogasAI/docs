@@ -9,10 +9,11 @@ it, translated into the provider's own format, and the provider's error reaches 
 
 A field that decides what the reply holds, which tools the model can call, what the request costs or
 where its data is kept returns `400` when the selected deployment has no place for it, and costs
-nothing. A request runs without two other kinds of field, and names them: a
+nothing. A request runs without two other kinds of field: a
 [parameter that the deployment lacks](#parameters-that-a-deployment-lacks) and a
-[field that the gateway doesn't know](#unknown-fields). Each [provider page](/docs/providers) lists
-the fields and tools that only that provider accepts.
+[field that the gateway doesn't know](#unknown-fields). A policy can
+[return an error instead](/docs/policies/routing#dropped-parameters). Each
+[provider page](/docs/providers) lists the fields and tools that only that provider accepts.
 
 ## Rejected fields
 
@@ -97,18 +98,14 @@ none.
 - `dropped_params` names what a call ran without, in the
   [request record](/docs/request-records#dropped-parameters), in the reply's
   [`stogas` object](/docs/receipts) and in a [dry run](#see-what-the-provider-receives).
-- A [policy](/docs/policies/routing) can refuse a deployment that would drop something, for every
-  request or for one that [sends it](/docs/policies/request-policies):
+- A [policy](/docs/policies/routing#dropped-parameters) can refuse to drop all of them or some of
+  them, for every request or for one that [sends it](/docs/policies/request-policies):
 
 ```json title="Return an error instead of dropping anything"
 {
-	"routing": {
-		"filter": "request.droppedParams == []"
-	}
+	"routing": { "dropParameters": false }
 }
 ```
-
-To require one parameter, write `!('seed' in request.droppedParams)`.
 
 ## Unknown fields
 
@@ -121,30 +118,27 @@ To require one parameter, write `!('seed' in request.droppedParams)`.
 ```
 
 ```json title="In its request record"
-{ "dropped_params": ["messages.priority", "temprature"] }
+{ "dropped_params": ["unknown_fields"] }
 ```
 
 A request runs without a field that the gateway doesn't know, and no provider gets the field. Your
 client therefore keeps working when its next version sends a new one.
 
-- `dropped_params` names each one by its path, beside the
-  [parameters that the deployment lacks](#parameters-that-a-deployment-lacks).
+- The record says only that the request had such fields. A
+  [dry run](#see-what-the-provider-receives) names them by their paths, such as
+  `messages.priority`.
 - This applies to every object of a request, also to a tool and to an MCP server. A limit with a
-  misspelled name therefore limits nothing. To get an error instead,
-  [use a policy](/docs/policies/examples#return-an-error-instead-of-dropping-anything).
-- An `anthropic-beta` value that the gateway doesn't know is named too, such as
-  `anthropic-beta.new-feature-2026-12-01`. Only the Messages API uses this header, so Chat
-  Completions and Responses name every value of it.
-- The gateway ignores other headers that it doesn't know. No header of yours reaches the provider.
+  misspelled name therefore limits nothing. To get an error that names the field instead, let your
+  policies [drop no parameter](/docs/policies/routing#dropped-parameters).
+- On Messages, an `anthropic-beta` value that the gateway doesn't know counts as an unknown field.
+- The gateway ignores every other header that it doesn't know. No header of yours reaches the
+  provider.
 
 These still return `400`:
 
 - An unknown field of `policy`, `provider` or `encryption_keys`, which tell the gateway itself what
   to do.
 - An unknown type of message part, item or tool, because the model would miss what it holds.
-- An unknown field whose name has more than 64 characters, or others than letters, digits, `_` and
-  `-`.
-- More unknown fields than a record holds, about 30.
 
 ## Fields that the gateway changes
 
@@ -215,10 +209,9 @@ curl https://api.stogas.ai/v1/chat/completions \
   body is what the provider would receive after your policies, redaction and the conversion to the
   provider's format. A deployment that the gateway would skip has an `error` instead.
 - `byok` names your credential, and is `null` for a Stogas-managed one.
-- `dropped_params` names what the call would run without: parameters that the deployment
-  [lacks](#parameters-that-a-deployment-lacks), fields that the gateway
-  [doesn't know](#unknown-fields), and what the deployment
-  [doesn't read](#conversations-that-change-the-model) of the conversation.
+- `dropped_params` names the [parameters](#parameters-that-a-deployment-lacks) that the call would
+  run without. When `unknown_fields` is one of them, a list of that name holds the paths of the
+  first of these [fields](#unknown-fields), such as `["messages.priority", "temprature"]`.
 - `capped_params` names the parameters that your policies'
   [output caps](/docs/policies/output) lowered or set.
 - `headers` lists the headers that the request itself adds, such as `anthropic-beta`. The headers
@@ -241,10 +234,6 @@ JSON. Claude and Gemini take only a JSON object, so they get the text inside one
 
 ## Conversations that change the model
 
-```json title="An attempt in the request record"
-{ "dropped_params": ["history.reasoning", "history.web_search"] }
-```
-
 A conversation can move to another model, provider or credential with every request, also through a
 [fallback](/docs/policies/routing). Send it back as you received it. Each deployment gets the whole
 conversation, except what only the model or the account that wrote it can read:
@@ -260,9 +249,6 @@ conversation, except what only the model or the account that wrote it can read:
 | A call of another [hosted tool](/docs/model-tools#send-hosted-calls-back), such as web search                                          | Nothing. What the model wrote from its result stays                                    |
 | A [tool search](/docs/model-tools#tool-search) that your app ran                                                                       | The tools that it loaded, as tools of the request                                      |
 | A [compaction](/docs/providers/openai#compaction), or a [message between Codex's agents](/docs/coding-agents#agents-that-codex-starts) | The request goes only to the credential that wrote it, or returns `400`                |
-
-`dropped_params` names what an attempt went without as `history.reasoning`, `history.tool_search`
-or `history.` and the hosted tool.
 
 ## Output
 
