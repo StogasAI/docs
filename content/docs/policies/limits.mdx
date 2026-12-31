@@ -288,6 +288,48 @@ wait for it longer than two seconds gets `429 platform_rate_limited`. Contact
 A limit below current usage blocks new requests until usage falls under it. Requests that are running
 continue.
 
+## Read a key's limits
+
+An application can ask what its key has left, and slow down before a request is refused:
+
+```bash
+curl https://api.stogas.ai/v1/key/limits \
+  -H "Authorization: Bearer $STOGAS_API_KEY"
+```
+
+```json title="Response"
+{
+	"limits": [
+		{
+			"scope": "organization",
+			"name": "member_monthly",
+			"each": "member",
+			"conditional": false,
+			"measure": "usd",
+			"per": {
+				"count": 1,
+				"unit": "month",
+				"refill": "reset",
+				"anchor": "2026-11-01T00:00:00Z",
+				"timeZone": "UTC"
+			},
+			"maximum": "50",
+			"used": "31.46",
+			"held": "0.54",
+			"available": "18",
+			"refillPerSecond": null,
+			"windowStart": "2027-01-01T00:00:00Z",
+			"resetAt": "2027-02-01T00:00:00Z"
+		}
+	]
+}
+```
+
+- The [response](/docs/reference/policies/getKeyLimits) has every limit that counts the key's
+  requests, except those of a credential. A limit with a `when` is `conditional`.
+- Reading counts toward no limit and works while a limit is used up. A key that may not send requests
+  now, or from your network, can't read its limits either.
+
 ## Blocked requests
 
 | Status | Cause                                             | Codes                                                                      |
@@ -298,8 +340,10 @@ continue.
 
 The code names the scope, such as `folder_token_limit`, and the message names the limit:
 `Folder token limit "daily" exceeded`, or `Organization spend limit "member_monthly" for each member exceeded`
-for a limit with `each`. The [request record](/docs/request-records#policy-refusals) also names the
-folder, role or other resource that has the limit.
+for a limit with `each`. If a retry can pass only after more than a minute, the message ends with that
+time, such as `Retry after Feb 1, 2027, 00:00 UTC.` The
+[request record](/docs/request-records#policy-refusals) also names the folder, role or other resource
+that has the limit.
 
 - A `429` response has `Retry-After` when waiting can help. When several limits block a request, the
   error and `Retry-After` come from the one that frees up last.

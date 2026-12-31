@@ -33,7 +33,7 @@
 		},
 		{
 			"name": "Policies",
-			"description": "Policy checks."
+			"description": "Policy checks and limits."
 		},
 		{
 			"name": "Credentials",
@@ -1347,6 +1347,259 @@
 					},
 					"413": {
 						"$ref": "#/components/responses/PayloadTooLarge"
+					},
+					"429": {
+						"$ref": "#/components/responses/RateLimited"
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					}
+				}
+			}
+		},
+		"/v1/key/limits": {
+			"get": {
+				"operationId": "getKeyLimits",
+				"summary": "Get a key's limits",
+				"tags": [
+					"Policies"
+				],
+				"description": "Returns every [limit](/docs/policies/limits) that counts the key's requests, with what is left of it, and the broadest policy's limits first. Limits of a [credential](/docs/byok) are left out. The request counts toward no limit and is not in your request records. It works while a limit is used up or the balance is empty.",
+				"responses": {
+					"200": {
+						"description": "The key's limits.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"required": [
+										"limits"
+									],
+									"properties": {
+										"limits": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"required": [
+													"scope",
+													"name",
+													"conditional",
+													"measure",
+													"per",
+													"maximum",
+													"used",
+													"held",
+													"available",
+													"refillPerSecond",
+													"windowStart",
+													"resetAt"
+												],
+												"properties": {
+													"scope": {
+														"type": "string",
+														"enum": [
+															"organization",
+															"folder",
+															"role",
+															"member",
+															"key"
+														],
+														"description": "The [scope](/docs/policies/scopes) of the policy that sets the limit."
+													},
+													"name": {
+														"type": "string",
+														"maxLength": 48,
+														"description": "The limit's name in its policy."
+													},
+													"each": {
+														"type": "string",
+														"enum": [
+															"folder",
+															"member",
+															"key"
+														],
+														"description": "Set for a [limit for each folder, member or key](/docs/policies/limits#a-limit-for-each-folder-member-or-key). The amounts are those of the key's own folder or member, or of the key."
+													},
+													"conditional": {
+														"type": "boolean",
+														"description": "Whether the limit has a `when`, so that it counts only some requests."
+													},
+													"measure": {
+														"type": "string",
+														"enum": [
+															"usd",
+															"inputUsd",
+															"outputUsd",
+															"tokens",
+															"inputTokens",
+															"outputTokens",
+															"reasoningTokens",
+															"standardTextTokens",
+															"requests",
+															"concurrentRequests"
+														],
+														"description": "What the limit counts."
+													},
+													"per": {
+														"anyOf": [
+															{
+																"type": "object",
+																"required": [
+																	"count",
+																	"unit",
+																	"refill",
+																	"anchor",
+																	"timeZone"
+																],
+																"properties": {
+																	"count": {
+																		"type": "integer",
+																		"minimum": 1,
+																		"maximum": 1000
+																	},
+																	"unit": {
+																		"type": "string",
+																		"enum": [
+																			"second",
+																			"minute",
+																			"hour",
+																			"day",
+																			"week",
+																			"month",
+																			"year"
+																		]
+																	},
+																	"refill": {
+																		"type": "string",
+																		"enum": [
+																			"reset",
+																			"gradual"
+																		]
+																	},
+																	"anchor": {
+																		"anyOf": [
+																			{
+																				"type": "string",
+																				"format": "date-time"
+																			},
+																			{
+																				"type": "null"
+																			}
+																		]
+																	},
+																	"timeZone": {
+																		"type": [
+																			"string",
+																			"null"
+																		]
+																	}
+																}
+															},
+															{
+																"type": "null"
+															}
+														],
+														"description": "The [period](/docs/policies/limits#lifetime-or-recurring) after which the limit repeats, or null."
+													},
+													"maximum": {
+														"type": "string",
+														"pattern": "^\\d+(?:\\.\\d+)?$",
+														"maxLength": 78,
+														"description": "The limit's amount."
+													},
+													"used": {
+														"type": "string",
+														"pattern": "^\\d+(?:\\.\\d+)?$",
+														"maxLength": 78,
+														"description": "What finished requests have used of it, or how many requests are running for `concurrentRequests`."
+													},
+													"held": {
+														"type": "string",
+														"pattern": "^\\d+(?:\\.\\d+)?$",
+														"maxLength": 78,
+														"description": "What running requests [hold](/docs/usage#how-a-request-is-charged) of it."
+													},
+													"available": {
+														"type": "string",
+														"pattern": "^\\d+(?:\\.\\d+)?$",
+														"maxLength": 78,
+														"description": "What is left for the next request."
+													},
+													"refillPerSecond": {
+														"anyOf": [
+															{
+																"type": "string",
+																"pattern": "^\\d+(?:\\.\\d+)?$",
+																"maxLength": 78
+															},
+															{
+																"type": "null"
+															}
+														],
+														"description": "How much comes back each second with `gradual`, or null."
+													},
+													"windowStart": {
+														"anyOf": [
+															{
+																"type": "string",
+																"format": "date-time"
+															},
+															{
+																"type": "null"
+															}
+														],
+														"description": "When the current period started with `reset`, or null."
+													},
+													"resetAt": {
+														"anyOf": [
+															{
+																"type": "string",
+																"format": "date-time"
+															},
+															{
+																"type": "null"
+															}
+														],
+														"description": "When the whole amount comes back with `reset`, or null."
+													}
+												}
+											}
+										}
+									}
+								},
+								"example": {
+									"limits": [
+										{
+											"scope": "organization",
+											"name": "member_monthly",
+											"each": "member",
+											"conditional": false,
+											"measure": "usd",
+											"per": {
+												"count": 1,
+												"unit": "month",
+												"refill": "reset",
+												"anchor": "2026-11-01T00:00:00Z",
+												"timeZone": "UTC"
+											},
+											"maximum": "50",
+											"used": "31.46",
+											"held": "0.54",
+											"available": "18",
+											"refillPerSecond": null,
+											"windowStart": "2027-01-01T00:00:00Z",
+											"resetAt": "2027-02-01T00:00:00Z"
+										}
+									]
+								}
+							}
+						}
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
 					},
 					"429": {
 						"$ref": "#/components/responses/RateLimited"
