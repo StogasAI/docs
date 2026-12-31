@@ -709,11 +709,16 @@ test('copy controls copy their example and clear native scrollbars, and statuses
 test("a guide's copy button covers the end of a long command", async ({ page }) => {
 	await page.goto('/docs/receipts');
 	const block = page.locator('figure').filter({ hasText: '--hide request' }).first();
-	const colors = await block.evaluate((figure) => {
+	const [cover, frame] = await block.evaluate((figure) => {
 		const button = figure.querySelector('button')!.parentElement!;
-		return [button, figure].map((element) => getComputedStyle(element).backgroundColor);
+		return [button, figure].map((element) => {
+			const { backgroundColor, borderRightWidth } = getComputedStyle(element);
+			const right = element.getBoundingClientRect().right - parseFloat(borderRightWidth);
+			return { color: backgroundColor, right };
+		});
 	});
-	expect(colors[0]).toBe(colors[1]);
+	expect(cover!.color).toBe(frame!.color);
+	expect(cover!.right).toBeCloseTo(frame!.right, 0);
 });
 
 test('single-property schemas omit filtering and nested filters fit narrow cards', async ({
