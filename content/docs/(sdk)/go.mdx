@@ -124,9 +124,7 @@ fails, and the transport does not send it again.
 
 ## Check evidence offline
 
-Check a saved receipt later, with the `boot.json` and `evidence.json` that
-[`stogas verify receipt --evidence`](/docs/receipts#check-without-network-access) saves. This makes no
-network requests:
+Check a saved receipt later, without network requests:
 
 ```go
 verifier, err := stogas.NewEvidence(stogas.EvidenceOptions{Environment: "prod"})
@@ -143,15 +141,21 @@ response, err := stogas.ResponseDigest(responseBytes)
 if err != nil {
 	return err
 }
-// stogasObject is the saved `stogas` object with its salts. Pass nil for a side that you
-// don't check, for example a request kept private.
+// Pass nil for a side that you don't check, for example a request kept private.
 receipt, err := verifier.VerifyReceiptArchive(bootBytes, evidenceBytes, stogasObject, request, response)
 ```
 
-`VerifyReceiptArchive` checks the boot against the evidence that was valid when it was logged. For
-a stream, `Push` each event that arrived into `stogas.NewStreamContent()`, and pass its `Digest()`
-as the response's. The digest of a Responses stream covers
+- `bootBytes` and `evidenceBytes` are the `boot` and the `evidence` of a file that
+  [`stogas verify receipt --share`](/docs/receipts#share-a-proof) wrote. Every receipt with the same
+  `boot_sha512` uses the same two. The function checks the boot against the evidence that was valid
+  when it was logged.
+- `stogasObject` is the response's `stogas` object with its salts.
+
+For a stream, `Push` each event that arrived into `stogas.NewStreamContent()`, and pass its
+`Digest()` as the response's. The digest of a Responses stream covers
 [every event](/docs/receipts#what-the-signature-covers), and `receipt.EventsVerified` says that they
-match. To check current evidence instead, call `verifier.Refresh(evidenceBytes)`, then
-`VerifyLoggedBoot` or `VerifyReceipt` on the snapshot it returns. Close each snapshot and stream
-reader when you finish with it.
+match.
+
+To check current evidence instead, call `verifier.Refresh(evidenceBytes)`, then `VerifyLoggedBoot` or
+`VerifyReceipt` on the snapshot that it returns. Close each snapshot and stream reader when you finish
+with it.

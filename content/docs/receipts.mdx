@@ -4,32 +4,58 @@ description: Get a signed record of a request and its response, and prove either
 icon: ReceiptText
 ---
 
-A receipt proves that a verified gateway received a request and returned a response. The gateway
-signs it with a key bound to its hardware evidence. Use receipts when you or an auditor must check a
-request later. You can prove the response without revealing the request, or the other way round.
-
-## Choose a proof
-
-| Proof                                                                   | What you keep                                          | What it proves later                                                                                          |
-| ----------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| [Receipt](#get-a-receipt)                                               | The request, and the response with its `stogas` object | The content, the gateway and how the request ran. It arrives with the response, and a check needs no account. |
-| [Request record](#prove-a-request-record)                               | Nothing. [Analytics](/docs/analytics) keeps it.        | Everything that the gateway logged, such as the policies, the credential and the cost, but not the content    |
-| [Request record with a proof key](#prove-a-request-without-its-receipt) | One key, and the content that you may want to prove    | The content too, for every request that sent the key                                                          |
-
-Gateways sign every request record, so you need a receipt only to prove content, or to have a proof
-that does not depend on access to our service. You can use both together.
-
-## Get a receipt
-
-Send this header with an inference request:
+A receipt proves that a verified gateway received your request and returned this response. Ask for
+one with a header:
 
 ```http
 Stogas-Metadata: v1
 ```
 
-The response then ends with a `stogas` object. It has the parts of the
-[request record](/docs/request-records) that describe how the request ran, a compact receipt and two
-salts:
+The receipt arrives with the response. Save both, and check them whenever you need to:
+
+```console
+$ stogas verify receipt response.json --request request.json
+Verified the receipt of request 019a3a6b-6b2e-7c4d-8a1b-2c3d4e5f6a7b
+  node: quiet-heron-...
+  boot: 9f2c...
+  metadata: matches the receipt
+  request: matches the receipt
+  response: matches the receipt
+```
+
+The check needs no account. You can also show the response to someone else and
+[hide the request](#share-a-proof), or the other way round.
+
+## How a receipt works
+
+1. You send a request with `Stogas-Metadata: v1`.
+2. The gateway adds a random salt to the request and another one to the response, and hashes each
+   pair. These two hashes are the receipt's commitments.
+3. The gateway signs the commitments, together with facts such as the provider, the usage and the
+   policies. Its signing key belongs to its [hardware evidence](/docs/verification).
+4. You receive the response, the signed receipt and both salts. The gateway keeps no salt.
+5. A later check hashes your copies with the salts again. It compares the result with the receipt
+   and verifies the signature against the public record of that gateway.
+
+A changed word in the request or the response gives another hash, so the check fails. Without a
+salt, nobody who sees the receipt can test a guess of your prompt.
+
+## Choose a proof
+
+| Proof                                                                   | What you keep                                          | What it proves later                                                                                       |
+| ----------------------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| [Receipt](#get-a-receipt)                                               | The request, and the response with its `stogas` object | The content, the gateway and how the request ran. A check needs no account.                                |
+| [Request record](#prove-a-request-record)                               | Nothing. [Analytics](/docs/analytics) keeps it.        | Everything that the gateway logged, such as the policies, the credential and the cost, without the content |
+| [Request record with a proof key](#prove-a-request-without-its-receipt) | One key, and the content that you may want to prove    | The content too, for every request that sent the key                                                       |
+
+Gateways sign the record of every request. You need a receipt only to prove content, or to hold a
+proof that does not depend on access to our service.
+
+## Get a receipt
+
+A response to a request with `Stogas-Metadata: v1` ends with a `stogas` object. It holds the
+receipt, the salts and the parts of the [request record](/docs/request-records) that describe how
+the request ran:
 
 ```jsonc
 {
@@ -74,151 +100,65 @@ A stream sends the `stogas` object in its last event:
 OpenAI and Anthropic clients keep fields that they don't know, so you can read `stogas` from that
 chunk or event.
 
-Every field above `policy_versions_sha512` is the request record's field of that name with the
-same value, without what concerns your account, such as `byok`. An error response has no `stogas`
-object.
+Every field above `policy_versions_sha512` has the name and the value that the request record gives
+it. Fields that concern your account, such as `byok`, stand only in the record. An error response
+has no `stogas` object.
 
-The [SDK](/docs/sdk-overview) and [CLI](/docs/cli) check the receipt before they report that the
+The [SDK](/docs/sdk-overview) and the [CLI](/docs/cli) check the receipt before they report that the
 request completed. Streamed output arrives before that check.
 
-## What the signature covers
-
-The gateway signs these parts together:
-
-- a commitment to the request,
-- a commitment to the response,
-- for a Responses stream, a commitment to its events, and
-- the `stogas` object, without its `receipt` and `salts`.
-
-Each commitment covers the meaning of its content, not its bytes, so whitespace and key order don't
-change it. A receipt covers:
-
-- the request body that you sent, without its top-level `encryption_keys`,
-- a buffered response, without its `stogas` object,
-- the `chat.completion` that a Chat Completions stream's chunks add up to, however the reply was
-  split into chunks,
-- the `response` of a Responses stream's last event, `response.completed` or
-  `response.incomplete`, and every event of that stream, in order, and
-- the message that a Messages stream's events add up to.
-
-The last event of a Responses stream repeats the whole response, so that event alone proves the
-response. The receipt's `events_commitment` covers the whole stream, so a change to any event shows.
-
-The [receipt format](/docs/reference/security#receipt-format) lists each field and how each
-commitment is computed.
-
-## Keep your content private
-
-Each commitment also covers a salt that only you receive, in `salts`: a random one, or the one that
-your [proof key](#prove-a-request-without-its-receipt) gives the request. The gateway keeps neither
-salt, and request records and [exports](/docs/export) don't have them. Without a salt, nobody who
-holds a receipt can confirm a guessed prompt or reply.
-
-To prove one side, share its content and its salt, and leave out the other side's salt. For example,
-to show an auditor what the model replied without revealing your prompt, share the response and the
-`stogas` object with only `salts.response`. The [CLI](#share-a-proof) writes such a proof for you.
-
-## Numbers in a receipt
-
-A request that sends `Stogas-Metadata` or `Stogas-Proof-Key` fails with a `400` error when it holds an
-integer beyond 9007199254740991, which JSON tools read differently. Send such a number as a string, for
-example `"seed": "9007199254740993"`.
-
-## Check which policies applied
-
-```json
-[
-	{ "scope": "organization", "id": "0199c1f0-...", "sha512": "6dd1..." },
-	{ "scope": "key", "id": "0199c1f4-...", "sha512": "27c7..." }
-]
-```
-
-`policy_versions_sha512` is the SHA-512 of this list in RFC 8785 canonical JSON. The list has one
-entry for each of the request record's [`policy_versions`](/docs/request-records#policy-hashes), in
-order, with the entry's `scope`, `id` and `sha512`. To check a receipt, build the list from the
-record, hash its canonical form and compare.
-
-A policy that you save again with the same content keeps its value.
-
-## Zero trust enforcement of policy contents
-
-```http
-Stogas-Accept-Policies: chain=6a0f..., policy=91c2..., policy=5be0...
-```
-
-The gateway reads each policy with its hash and revision from our database, and the receipt and the
-request record state them, so you can audit which policies applied after the fact. If you do not
-want to trust the database, send the hashes of the policies that you reviewed. The gateway compares
-them inside the attested boundary. When other policies apply, it refuses the request with a `412`
-error before a provider or an [export destination](/docs/export) receives anything. Each member says
-what its hash is:
-
-- **`chain`** takes a `policy_versions_sha512`. The request's policies must be exactly that chain:
-  the same content, in the same order, on the same resources. Any other chain fails with
-  [`policy_chain_mismatch`](/docs/reference/errors#412-precondition-failed), and the message gives
-  the value of the chain that applies.
-- **`policy`** takes the [hash of one policy](/docs/request-records#policy-hashes), which
-  [`stogas policy hash`](/docs/cli#hash-a-policy) computes from your own copy. Every saved policy
-  that applies must be one that you name, on whichever resource it is saved. Another policy fails
-  with [`policy_not_accepted`](/docs/reference/errors#412-precondition-failed), and the message
-  gives the hash of each policy that you did not name.
-
-A `policy` member cannot tell that a policy was removed, because a resource without a policy needs
-no entry. Send a `chain` when a missing policy matters, such as one that redacts.
-
-The header takes 1 to 38 members, at most once, and each kind that you send must hold. A request
-passes when its chain is any `chain` that you sent, so send the old and the new value while a
-change reaches your clients. A [request policy](/docs/policies/request-policies) is part of its
-chain and needs no `policy` member. A key whose [credentials](/docs/byok) have policies of their own
-has one chain for each credential.
-
 ## Check a receipt later
-
-Save the request body, and the response with its `stogas` object. Their formatting doesn't matter.
-Then run:
 
 ```console
 stogas verify receipt response.json --request request.json
 ```
 
-A stream that you saved as it arrived works too, and the command then checks every event of a
-Responses stream. Leave out `--request` to check only the response. If you saved the `stogas` object
-on its own, give its file in place of the response, and add the response with `--response`. `--json`
-prints the result for a program.
+Save the request body, and the response with its `stogas` object. Their formatting does not matter,
+and a stream that you saved as it arrived works too.
 
-The command downloads the record of the gateway boot that `boot_sha512` names, and the evidence that
-was valid when that boot was logged. Then it checks the receipt against them, so later key changes
-and expired revocation lists do not invalidate a saved receipt. The
-[Trust page](https://stogas.ai/trust) shows the same boot records.
+- Leave out `--request` to check only the response.
+- If you saved the `stogas` object on its own, name its file first and the response with
+  `--response`.
+- Add `--json` to print the result for a program.
+
+The command downloads the public record of the gateway boot that signed the receipt, and the evidence
+that was valid at that boot. Later key changes and expired revocation lists therefore don't
+invalidate a saved receipt. The [Trust page](https://stogas.ai/trust) shows the same boot records.
 
 ### Share a proof
 
-To let someone else check a receipt, add `--share` with a directory:
-
 ```console
-stogas verify receipt response.json --request request.json --share proof/ --hide request
+stogas verify receipt response.json --request request.json --share proof.json --hide request
 ```
 
-This writes `metadata.json`, `response.json` and the evidence to `proof/`, and prints the command
-that checks them. That check needs neither network access nor an account. `--hide request` leaves out
-the request and its salt. Without `--hide`, the proof also has `request.json`, without your
-`encryption_keys`. For a stream, `response.json` is the response that the stream adds up to, without
-the stream's events.
-
-### Check without network access
+`--share` writes one file with everything that the check needs. Anyone can check it, without an
+account, without a network connection and without our servers:
 
 ```console
-stogas verify receipt response.json --request request.json --evidence evidence/
+stogas verify receipt proof.json
 ```
 
-Name a directory with `--evidence`. The first check of a gateway boot saves the boot's record and its
-evidence there, in a folder that `boot_sha512` names. Every later check of a receipt or a record of
-that boot reads them from the directory and makes no network request. These files never change, so one
-directory serves everything that you keep.
+`--hide request` leaves out the request and its salt. The reader then sees the response and learns
+nothing about your prompt. Without `--hide`, the file shows each side that you named, and the request
+stands in it without your `encryption_keys`.
 
-The SDKs offer the same offline check, for example `verify_receipt_archive` in
-[JavaScript](/docs/javascript#check-receipts-and-records-offline), `verify_receipt` in
-[Python](/docs/python) and `VerifyReceipt` in [Go](/docs/go).
+```jsonc
+{
+	"schema": "stogas.proof.v1",
+	"request": { ... }, // Left out by --hide request.
+	"response": { ... }, // Of a stream, the response that its events add up to.
+	"stogas": { ... }, // The receipt, and the salt of each side that the file shows.
+	"boot": { ... }, // The signed record of the gateway's boot.
+	"evidence": { ... } // The signed evidence that was valid at that boot.
+}
+```
+
+Keep such a file for yourself when you must be able to check a request without us.
+
+The SDKs check a receipt offline too, for example in
+[JavaScript](/docs/javascript#check-receipts-and-records-offline), [Python](/docs/python) and
+[Go](/docs/go). They take the `boot` and `evidence` of a shared file. Both never change, so one copy
+serves every receipt with the same `boot_sha512`.
 
 ## Prove a request record
 
@@ -226,50 +166,31 @@ The SDKs offer the same offline check, for example `verify_receipt_archive` in
 stogas verify record <request_id> --organization <organization_id>
 ```
 
-Each gateway boot also signs its [request records](/docs/request-records) with its receipt keys. It
-signs them in batches, and each record names its batch and its leaf index in `log_batch`. A proof
-of a record shows that the attested gateway wrote exactly that record.
+Each gateway boot also signs its [request records](/docs/request-records) with its receipt keys. This
+command proves that the attested gateway wrote exactly that record. It works for each request that
+you can read in [Analytics](/docs/analytics) and needs [`stogas login`](/docs/cli#use-your-account).
 
-The command reads the proof of a request that you can read in [Analytics](/docs/analytics), which
-needs [`stogas login`](/docs/cli#use-your-account). It checks that the record belongs to its batch,
-downloads the boot record that the batch names and its evidence, and checks the batch's signature
-against them. It prints the record's batch and leaf index, and when the batch opened and was signed.
-`--organization` names the request's organization, and [without it](/docs/cli#use-your-account) the
-CLI uses your first organization.
+A gateway signs its records in batches, and `log_batch` names a record's batch and its place in it.
+The command prints both, and when the batch opened and was signed.
 
-Add `--share <dir>` to save the proof as `request-<request_id>-proof.json`, together with the
-evidence. The command prints how to check them, and anyone can do that without an account:
+- `--organization` names the request's organization. [Without it](/docs/cli#use-your-account), the CLI
+  uses your first organization.
+- `--policy <file>` also requires that a policy with exactly the settings of your file applied to the
+  request, such as the policy in your repository.
+- `--share proof.json` writes [one file](#share-a-proof) that anyone can check with
+  `stogas verify record proof.json`.
 
-```console
-stogas verify record proof/request-<request_id>-proof.json --evidence proof/evidence
-```
-
-Add `--policy <file>` to also require that the request applied a policy with exactly the settings
-of your file, such as the policy in your repository:
+A request that asked for a receipt has the same commitments in its record, in `receipt_commitments`.
+Name the saved response, and the command checks the content against the record too:
 
 ```console
-stogas verify record <request_id> --organization <organization_id> --policy policy.json
+stogas verify record <request_id> --request request.json --response response.json
 ```
 
-`GET /api/{orgId}/analytics/proof?requestId=<request_id>` returns the same file with an
-[access token](/docs/reference/dashboard#access-tokens). `--evidence` works
-[as for a receipt](#check-without-network-access).
-
-A request's page in [Analytics](/docs/analytics) runs the same check in your browser when you open
-it, and shows the result.
-
-When the request asked for a receipt, the record's `receipt_commitments` are the receipt's
-`request_commitment`, `response_commitment` and, for a Responses stream, `events_commitment`. A
-request that sent a [proof key](#prove-a-request-without-its-receipt) has them too, with or without a
-receipt. To check a saved response and its record together, save the record's proof with `--share`
-and pass it as `--record`:
-
-```console
-stogas verify receipt response.json --record request-<request_id>-proof.json
-```
-
-The command checks the receipt and the record's proof, and fails unless the record holds that
-receipt's commitments.
+A request's page in [Analytics](/docs/analytics) checks the record in your browser when you open it.
+`GET /api/{orgId}/analytics/proof?requestId=<request_id>` returns the record's proof with an
+[access token](/docs/reference/dashboard#access-tokens), and the command takes its file in place of
+the request ID.
 
 - A record can reach Analytics a few seconds before its signed batch. Until then, the record has
   no proof.
@@ -282,10 +203,10 @@ receipt's commitments.
 Stogas-Proof-Key: <your proof key>
 ```
 
-Send a proof key with your requests, and keep one key in place of every receipt. The gateway
+Send a proof key with your requests, and keep that one key in place of every receipt. The gateway
 derives each request's salts from the key and the request ID, and the request record keeps the
-commitments that they give. You can then prove any request that sent the key from its record,
-whether or not it asked for a receipt.
+commitments. You can then prove the content of any request that sent the key, whether or not it asked
+for a receipt.
 
 Create a key in a new file that only you can read:
 
@@ -323,24 +244,23 @@ curl https://api.stogas.ai/v1/chat/completions \
 ```
 
 For an application that takes only a base URL, start the [CLI's endpoint](/docs/cli#serve) with
-`--proof-key-file proof.key`, and it sends the key with each Chat Completions, Responses and
-Messages request that sends none.
+`--proof-key-file proof.key`. It then sends the key with each Chat Completions, Responses and Messages
+request that sends none.
 
-To check a request, save its body, its response and the request ID that the response's
-`X-Request-ID` header gives, then run:
+To check a request, save its body, its response and the ID in the response's `X-Request-ID` header.
+Then run:
 
 ```console
 stogas verify record <request_id> --proof-key-file proof.key \
   --request request.json --response response.json
 ```
 
-A stream that you saved as it arrived works as the response. Leave out a side to check only the other.
-Add `--share proof/ --hide request` to share only the response: the command writes the record's
-proof, the response's salt and the response, and prints the command that anyone can run to check
-them.
+Leave out a side to check only the other one. `--share` and `--hide` work as they do
+[for a receipt](#share-a-proof), and the shared file holds the salts of this one request, never your
+key.
 
-- Keep the key as secret as your requests. Whoever has it and a request's record can check a
-  guess of that request's content.
+- Keep the key as secret as your requests. Whoever has it and a request's record can test a guess of
+  that request's content.
 - Keep the key for as long as you may need to prove a request. Without it, the records of the
   requests that sent it prove nothing about their content.
 - To change keys, send a new one. A request stays provable with the key that it sent.
@@ -348,16 +268,18 @@ them.
 ## Check on the Trust page
 
 The [Trust page](https://stogas.ai/trust?tab=proof) checks the same proofs in your browser, with the
-verifier that the CLI uses. Paste each part, choose its file, or drop files or a folder on the page.
-A ZIP, tar or gzip file works too. Your browser does not upload them.
+verifier that the CLI uses. Your browser does not upload them. Drop a file that `--share` wrote on the
+page, or add the parts of one request in any combination:
 
-You can add the request, the response, a complete saved stream, the `stogas` object, a request record's
-proof or a [commitment](#check-a-hash-instead-of-content), in any combination, and the page shows what it
-could check. It also reads them out of a copied cURL command with what it printed, an SDK's list of
-events, a log entry, a HAR export of one request and an [exported](/docs/export) record.
+- the request, the response or a complete saved stream,
+- the `stogas` object,
+- a request record's proof, or
+- a [commitment](#check-a-hash-instead-of-content).
 
-Add the parts of one request. When they hold both a receipt and a record's proof, the check also
-compares the record's `receipt_commitments` with the receipt.
+You can paste each part, choose its file, or drop files, a folder, or a ZIP, tar or gzip file. The page
+also reads the parts out of a copied cURL command with what it printed, an SDK's list of events, a log
+entry, a HAR export of one request and an [exported](/docs/export) record. It shows what it could
+check. With a receipt and a record's proof, it also compares their commitments.
 
 To check a proof without relying on our web servers, use the [CLI](/docs/cli) or an
 [SDK](/docs/sdk-overview).
@@ -370,22 +292,110 @@ import json
 
 from stogas import request_digest
 
-salt = bytes.fromhex(json.load(open("metadata.json"))["salts"]["request"])
+salt = bytes.fromhex(json.load(open("response.json"))["stogas"]["salts"]["request"])
 digest = request_digest(open("request.json", "rb").read())
 prefix = b"stogas.receipt.v1.commitment\0request\0"
 print(hashlib.sha512(prefix + salt + digest).hexdigest())
 ```
 
-To keep a request or a response from the page, paste its commitment, the salted hash that the
-gateway signed. This example computes a request's commitment from your own copy. For a response, use
-`response_digest`, the `response` salt, and `response` in place of `request` in the prefix. The digest
-of a Responses stream is 128 bytes: 64 for the response, then 64 for the events. The events' commitment
-takes the `response` salt too, and `events` in the prefix.
+To keep a request or a response from the page, paste its commitment, which is the salted hash that the
+gateway signed. This example computes a request's commitment from your own copy. For a response, make
+these changes:
 
-The page finds which side a commitment is for, so you can paste it alone or as JSON, such as
-`{"request": "41d7...", "response": "c08e..."}`. It needs no salt for a commitment, so you can leave
-`salts` out of the `stogas` object that you paste. With the salts, you can paste the digest that an SDK
-computes of a request, a response or a stream as hex, and the page computes the commitment.
+- Use `response_digest` and the `response` salt.
+- Write `response` in place of `request` in the prefix.
+- The digest of a Responses stream has 128 bytes. The first 64 are the response's. The last 64 are the
+  events', whose commitment takes the `response` salt too and `events` in the prefix.
+
+You can paste a commitment alone or as JSON, such as
+`{"request": "41d7...", "response": "c08e..."}`. A commitment needs no salt, so you can leave `salts`
+out of the `stogas` object that you paste. If you paste the salts, you can also paste the digest that
+an SDK computes as hex, and the page computes the commitment.
+
+## What the signature covers
+
+The gateway signs these parts together:
+
+- a commitment to the request,
+- a commitment to the response,
+- for a Responses stream, a commitment to its events, and
+- the `stogas` object, without its `receipt` and `salts`.
+
+A commitment covers the meaning of its content and not its bytes, so whitespace and key order don't
+change it. It covers this content:
+
+| Content                    | What the commitment covers                                                                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Request                    | The body that you sent, without its top-level `encryption_keys`                                                                    |
+| Response without streaming | The body, without its `stogas` object                                                                                              |
+| Chat Completions stream    | The `chat.completion` that its chunks add up to, however the reply was split into chunks                                           |
+| Responses stream           | The `response` of its last event, `response.completed` or `response.incomplete`. `events_commitment` covers every event, in order. |
+| Messages stream            | The message that its events add up to                                                                                              |
+
+The last event of a Responses stream repeats the whole response, so that event alone proves the
+response. `events_commitment` shows a change to any other event.
+
+The [receipt format](/docs/reference/security#receipt-format) lists each field and how each
+commitment is computed.
+
+## Keep your content private
+
+Only you receive the salts. The gateway keeps neither, and request records and [exports](/docs/export)
+don't have them. Without a salt, nobody who holds a receipt or a record can confirm a guessed prompt or
+reply.
+
+To prove one side, share its content and its salt, and leave out the other side's salt. A file that
+[`--share` writes](#share-a-proof) does this for each side that it leaves out.
+
+## Numbers in a receipt
+
+A request that sends `Stogas-Metadata` or `Stogas-Proof-Key` fails with a `400` error when it holds an
+integer beyond 9007199254740991, which JSON tools read differently. Send such a number as a string, for
+example `"seed": "9007199254740993"`.
+
+## Check which policies applied
+
+```json
+[
+	{ "scope": "organization", "id": "0199c1f0-...", "sha512": "6dd1..." },
+	{ "scope": "key", "id": "0199c1f4-...", "sha512": "27c7..." }
+]
+```
+
+`policy_versions_sha512` is the SHA-512 of this list in RFC 8785 canonical JSON. The list has one
+entry for each of the request record's [`policy_versions`](/docs/request-records#policy-hashes), in
+order, with the entry's `scope`, `id` and `sha512`. To check a receipt, build the list from the
+record, hash its canonical form and compare.
+
+A policy that you save again with the same content keeps its value.
+
+## Zero trust enforcement of policy contents
+
+```http
+Stogas-Accept-Policies: chain=6a0f..., policy=91c2..., policy=5be0...
+```
+
+The gateway reads each policy with its hash and revision from our database. The receipt and the
+request record state them, so you can check afterwards which policies applied.
+
+If you do not want to trust the database, send the hashes of the policies that you reviewed. The
+gateway compares them inside the attested boundary. When other policies apply, it refuses the request
+with a `412` error before a provider or an [export destination](/docs/export) receives anything.
+
+| Member   | Its value                                                                                                                                        | What must hold                                                                                             | Error                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `chain`  | A `policy_versions_sha512`                                                                                                                       | The request's policies are exactly that chain: the same content, in the same order, on the same resources. | [`policy_chain_mismatch`](/docs/reference/errors#412-precondition-failed) |
+| `policy` | The [hash of one policy](/docs/request-records#policy-hashes), which [`stogas policy hash`](/docs/cli#hash-a-policy) computes from your own copy | You named every saved policy that applies, on whichever resource it is saved.                              | [`policy_not_accepted`](/docs/reference/errors#412-precondition-failed)   |
+
+Each error's message gives the hashes that apply.
+
+- Send a `chain` when a missing policy matters, such as one that redacts. A `policy` member cannot tell
+  that a policy was removed, because a resource without a policy needs no entry.
+- Send the old and the new `chain` while a change reaches your clients. A request passes when its chain
+  is any that you sent.
+- The header takes 1 to 38 members, at most once. If you send both kinds, both must hold.
+- A [request policy](/docs/policies/request-policies) is part of its chain and needs no `policy` member.
+- A key whose [credentials](/docs/byok) have policies of their own has one chain for each credential.
 
 ## What a receipt does not prove
 
@@ -399,5 +409,5 @@ computes of a request, a response or a stream as hex, and the page computes the 
 ## If a check fails
 
 A failed check means that the receipt cannot prove what the gateway returned. It does not mean that
-the model did not run, and the request can still be billed. Do not retry it automatically: a retry
-is a new request.
+the model did not run, and the request can still be billed. Do not retry it automatically, because a
+retry is a new request.
