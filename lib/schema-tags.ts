@@ -28,38 +28,47 @@ function valuesOf(form: Form, field: string): unknown[] {
 	return schema.const === undefined ? (schema.enum ?? []) : [schema.const];
 }
 
+/** The values, or the first of many: a long name would push out the path to the form. */
+function listed(values: Iterable<unknown>) {
+	const names = Array.from(new Set(values), (value) => JSON.stringify(value));
+	return names.length > 2 ? `${names[0]} | …` : names.join(' | ');
+}
+
 /**
- * Tells apart the forms of a choice that would all read `object`: by the field that has other
- * values in each, as `kind: "stored"`, or else by the fields that a form requires and the others
- * do not take, as `{ apiKey }`.
+ * Tells a form apart from others of the same type: by its format, as `string<ipv4>`, or its values.
+ * An object by the field that has other values in each, as `kind: "stored"`, or else by the fields
+ * that it requires and the others do not take, as `{ apiKey }`.
  */
-const withNamedForms: Transform = (data, { schema }) => {
-	const forms = formsOf(schema);
-	if (data.type !== 'or' || forms?.length !== data.items.length) return data;
-	const repeats = (name: string) => data.items.filter((item) => item.name === name).length > 1;
-	const alike = forms.filter((_, index) => repeats(data.items[index]!.name));
+function nameOf(form: Form, alike: Form[]) {
+	if (form.format) return `${form.type}<${form.format}>`;
+	if (form.enum) return listed(form.enum);
 	const tag = alike.flatMap(fieldsOf).find((field) => {
 		const values = alike.map((form) => [...new Set(valuesOf(form, field))]);
 		const all = values.flat();
 		return values.every(({ length }) => length > 0) && new Set(all).size === all.length;
 	});
-	const nameOf = (form: Form) => {
-		if (tag) {
-			const values = [...new Set(valuesOf(form, tag))].map((value) => JSON.stringify(value));
-			// The field itself lists them all, and a long name would push out the path to the form.
-			return `${tag}: ${values.length > 2 ? `${values[0]} | …` : values.join(' | ')}`;
-		}
-		const others = alike.filter((other) => other !== form).flatMap(fieldsOf);
-		const own = form.required?.filter((field: string) => !others.includes(field));
-		return own?.length ? `{ ${own.join(', ')} }` : undefined;
-	};
+	if (tag) return `${tag}: ${listed(valuesOf(form, tag))}`;
+	const others = alike.filter((other) => other !== form).flatMap(fieldsOf);
+	const own = form.required?.filter((field: string) => !others.includes(field));
+	return own?.length ? `{ ${own.join(', ')} }` : undefined;
+}
+
+/** Names the forms of a choice that would all read the same, such as `object | object`. */
+const withNamedForms: Transform = (data, { schema }) => {
+	const forms = formsOf(schema);
+	if (data.type !== 'or' || forms?.length !== data.items.length) return data;
 	return {
 		...data,
-		items: data.items.map((item, index) =>
-			repeats(item.name) ? { ...item, name: nameOf(forms[index]!) ?? item.name } : item
-		)
+		items: data.items.map((item, index) => {
+			const alike = forms.filter((_, other) => data.items[other]!.name === item.name);
+			return alike.length > 1 ? { ...item, name: nameOf(forms[index]!, alike) ?? item.name } : item;
+		})
 	};
 };
 
+/** A schema that states no type takes any value. */
+const withAnyValue: Transform = (data) =>
+	data.typeName === 'unknown' ? { ...data, typeName: 'any', aliasName: 'any' } : data;
+
 export const schemaTransform: Transform = (data, context) =>
-	withNamedForms(withoutRepeatedValue(data, context), context);
+	withAnyValue(withNamedForms(withoutRepeatedValue(data, context), context), context);

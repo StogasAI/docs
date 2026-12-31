@@ -328,6 +328,38 @@ test('provider routing alternatives name and expose their object fields', async 
 	}
 });
 
+test('a choice inside a choice opens under its own name', async ({ page }) => {
+	const row = (field: string) =>
+		page
+			.getByRole('button', { name: `Copy Link: ${field}`, exact: true })
+			.first()
+			.locator('../..');
+	const forms = page.getByRole('combobox', { name: 'Schema variant' });
+
+	await page.goto('/docs/reference/openai-compatible/createResponse');
+	await waitForHydration(page);
+	await row('input').getByRole('button', { name: 'ResponsesRequestInputItem' }).click();
+	await expect(row('output')).toContainText('|ResponsesInputImageBlock|ResponsesInputFileBlock|');
+	await expect(row('content')).toContainText('string|array<ResponsesRequestContentBlock>');
+	await row('content').getByRole('button', { name: 'ResponsesRequestContentBlock' }).click();
+	await expect(forms).toHaveText(['ResponsesRequestTextBlock']);
+	await forms.click();
+	await page.getByRole('option', { name: 'ResponsesInputImageBlock' }).click();
+	await expect(forms).toHaveText(['ResponsesInputImageBlock', '{ image_url }']);
+
+	// A JSON value can hold JSON values, and its line still ends.
+	await page.goto('/docs/reference/dashboard/activity/getActivityEvent');
+	await waitForHydration(page);
+	await row('changes').getByRole('button', { name: 'object', exact: true }).click();
+	await expect(row('before')).toContainText('string|number|boolean|null|array<Json>|object');
+	await row('before').getByRole('button', { name: 'Json', exact: true }).click();
+	await forms.click();
+	await page.getByRole('option', { name: 'array<Json>' }).click();
+	await expect(row('[index: integer]')).toContainText(
+		'string|number|boolean|null|array<Json>|object'
+	);
+});
+
 test('API samples are formatted and highlighted with JavaScript disabled', async ({ browser }) => {
 	const context = await browser.newContext({ javaScriptEnabled: false });
 	try {

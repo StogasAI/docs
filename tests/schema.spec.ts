@@ -27,6 +27,11 @@ test('a type that names its only value does not list that value again', () => {
 	expect(render({ enum: [{ a: 1 }] }).infoTags).toMatchObject([{ id: 'enum' }]);
 });
 
+test('a schema without a type reads as any value', () => {
+	expect(render({ description: 'The input of the call.' })).toMatchObject({ aliasName: 'any' });
+	expect(render({ type: 'string' })).toMatchObject({ aliasName: 'string' });
+});
+
 test('the forms of a choice are told apart by the field or the values that only they have', () => {
 	const form = (properties: Record<string, JsonSchema>, required = Object.keys(properties)) =>
 		({ type: 'object', properties, required }) satisfies JsonSchema;
@@ -69,4 +74,19 @@ test('the forms of a choice are told apart by the field or the values that only 
 	expect(names({ anyOf: [key, { type: 'null' }] })).toEqual(['object', 'null']);
 	expect(names({ anyOf: [{ ...key, title: 'Key' }, sealed] })).toEqual(['Key', 'object']);
 	expect(names({ oneOf: [form({ a: plain }), form({ a: plain })] })).toEqual(['object', 'object']);
+	// Texts by their format or their values. What a pattern describes has no short name.
+	const text = (keywords: JsonSchema) => ({ type: 'string', ...(keywords as object) }) as const;
+	expect(names({ anyOf: [text({ format: 'ipv4' }), text({ format: 'ipv6' })] })).toEqual([
+		'string<ipv4>',
+		'string<ipv6>'
+	]);
+	expect(
+		names({
+			anyOf: [text({ enum: ['a', 'b'] }), text({ enum: ['c', 'd', 'e'] }), text({ pattern: '^f' })]
+		})
+	).toEqual(['"a" | "b"', '"c" | …', 'string']);
+	// Each type has names of its own beside another that repeats.
+	expect(
+		names({ anyOf: [text({ format: 'ipv4' }), key, text({ format: 'ipv6' }), sealed] })
+	).toEqual(['string<ipv4>', 'kind: "key"', 'string<ipv6>', 'kind: "sealed"']);
 });

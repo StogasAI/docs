@@ -570,7 +570,18 @@ function ObjectProperty({
 	);
 }
 
-function TypeInfo({ name, $ref, children }: { name: string; $ref: string; children: ReactNode }) {
+function TypeInfo({
+	name,
+	$ref,
+	inside = false,
+	children
+}: {
+	name: string;
+	$ref: string;
+	/** whether it is part of a choice */
+	inside?: boolean;
+	children: string;
+}) {
 	const { refs } = useSchemaUI();
 	const { open, isExpanded } = use(TypeContext)!;
 	const schema = refs[$ref];
@@ -583,7 +594,10 @@ function TypeInfo({ name, $ref, children }: { name: string; $ref: string; childr
 		);
 	}
 
-	if (schema.type === 'and' || schema.type === 'or') {
+	// inside a choice, a choice with a name of its own opens under that name. Its forms would read as
+	// forms of the outer one, and a type that refers to itself, such as a JSON value, would never end
+	const named = inside && children !== schema.typeName;
+	if (!named && (schema.type === 'and' || schema.type === 'or')) {
 		return (
 			<span
 				className={cn(typeClassName, 'flex flex-wrap items-center gap-1.5')}
@@ -592,7 +606,7 @@ function TypeInfo({ name, $ref, children }: { name: string; $ref: string; childr
 				{schema.items.map((item, i) => (
 					<Fragment key={item.$type}>
 						{i > 0 && (schema.type === 'and' ? '&' : '|')}
-						<TypeInfo name={name} $ref={item.$type}>
+						<TypeInfo name={name} $ref={item.$type} inside>
 							{item.name}
 						</TypeInfo>
 					</Fragment>
@@ -605,7 +619,7 @@ function TypeInfo({ name, $ref, children }: { name: string; $ref: string; childr
 		return (
 			<span className={cn(typeClassName, 'flex flex-wrap items-center')} data-type="array">
 				{'array<'}
-				<TypeInfo name={`${name}[]`} $ref={schema.item.$type}>
+				<TypeInfo name={`${name}[]`} $ref={schema.item.$type} inside={inside}>
 					{refs[schema.item.$type].aliasName}
 				</TypeInfo>
 				{'>'}
