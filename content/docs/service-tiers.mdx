@@ -63,13 +63,21 @@ On the [Messages API](/docs/reference/provider-behavior#messages), `speed` selec
 
 - **Flex**: the request can take longer than at Standard. When the provider has no Flex capacity,
   the request fails with `429` or `503`.
-- **Fast and Ultrafast**: some providers run the request at Standard, for example when your Fast
-  traffic grows too quickly, and you then pay the Standard price[^fast].
+- **Fast and Ultrafast**: the provider can run the request at Standard, for example when your Fast
+  traffic grows too quickly, and you then pay the Standard price. Claude returns an error instead.
 - **Ultrafast**: the request fails with `429` when you reach your Ultrafast rate limit.
 
 ## Check which tier ran
 
-The response's `service_tier` is the tier that the provider reports[^reported]. In the
+The response's `service_tier` is the tier that the provider reports, in its own words:
+
+| Models | Standard  | Flex   | Fast                                  | Ultrafast   |
+| ------ | --------- | ------ | ------------------------------------- | ----------- |
+| GPT    | `default` | `flex` | `fast`, or `priority`, its older name | `ultrafast` |
+| Gemini | `default` | `flex` | `priority`                            |             |
+| Claude | `default` |        | `default`, with `"speed": "fast"`     |             |
+
+A Fast or Ultrafast request that ran at Standard reports `default`. In the
 [request record](/docs/request-records#request-parameters), `request_params.service_tier` is the
 tier that you asked for, and each attempt's `deployment` is the deployment that ran and that you paid
 for, such as `openai-gpt-5.6-sol-fast`. When the provider ran another tier,
@@ -89,14 +97,3 @@ which is `standard`, `flex`, `fast` or `ultrafast`. For example, to block Ultraf
 A policy cannot move a request to another tier. The request's `model` and `service_tier` choose it,
 and a filter on `deployment.upstream.serviceTier` can require Fast where your requests must not run
 at Standard.
-
-[^fast]: OpenAI, GPT on Azure and AWS, and Gemini. Claude returns an error instead.
-
-[^reported]:
-    OpenAI and GPT on Azure and AWS report `default`, `flex`, `fast`, `priority` or `ultrafast`,
-    where `priority` is the older name for Fast, and a Fast or Ultrafast request that ran at Standard
-    reports `default`. Gemini reports `default` for Standard, `flex` for Flex and `priority` for Fast, and
-    `provisioned` when Provisioned Throughput in your Google Cloud project served the request.
-    Claude reports Fast as `"speed": "fast"`, with `service_tier` `default`, and reports
-    `priority` when your account's [Priority Tier](/docs/providers/anthropic#priority-tier)
-    commitment ran the request.

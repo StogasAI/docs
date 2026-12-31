@@ -51,7 +51,7 @@ the file itself.
 }
 ```
 
-An image can be an HTTP(S) URL or a base64 data URL. On Responses, `file_id` also works[^sources].
+An image can be an HTTP(S) URL or a base64 data URL. On Responses, `file_id` also works.
 
 ## Send a document
 
@@ -95,11 +95,14 @@ An image can be an HTTP(S) URL or a base64 data URL. On Responses, `file_id` als
 
 Give each document exactly one source:
 
-| Field       | Contents                                                     | Works on                                 |
-| ----------- | ------------------------------------------------------------ | ---------------------------------------- |
-| `file_data` | A base64 data URL, such as `data:application/pdf;base64,...` | Every deployment that accepts documents  |
-| `file_url`  | An HTTP(S) URL                                               | Responses[^sources]                      |
-| `file_id`   | A file that you uploaded to the provider                     | [BYOK](/docs/byok) credentials[^sources] |
+| Field       | Contents                                                     | Works on                                |
+| ----------- | ------------------------------------------------------------ | --------------------------------------- |
+| `file_data` | A base64 data URL, such as `data:application/pdf;base64,...` | Every deployment that accepts documents |
+| `file_url`  | An HTTP(S) URL                                               | Responses                               |
+| `file_id`   | A file that you uploaded to the provider                     | [BYOK](/docs/byok) credentials          |
+
+URLs and file IDs work only on [some deployments](/docs/providers#files-by-url-or-id). Inline data
+works on all that read the file.
 
 A URL in `file_data`, as OpenRouter's Chat Completions take it, counts as `file_url`.
 
@@ -300,16 +303,16 @@ content. When neither names a type, the extension of `filename` does.
 - Text formats have no signature, so a client can send any text file as `text/plain`, and a list
   cannot tell one text format from another.
 
-| Attachment                                                                              | Type the lists check                                                                   |
-| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| PNG, JPEG, GIF or WebP data in an image part                                            | The type the content shows                                                             |
-| Other inline data                                                                       | The declared type                                                                      |
-| Other inline data with no type or `application/octet-stream`                            | The type of the `filename`. When its extension names none, the type the content shows. |
-| Other inline data whose content is another type, such as a PDF declared as `text/plain` | None. The request fails.                                                               |
-| `input_audio` on Chat Completions                                                       | `audio/mpeg` for `mp3`, otherwise `audio/` and the `format`                            |
-| An image URL or file ID                                                                 | Only `image/*`, because the gateway never downloads it[^fetched]                       |
-| The URL or file ID of a document or a video                                             | None                                                                                   |
-| The `file_id` of an [`input_video_reference`](/docs/providers/openai#video)             | Only `video/*`                                                                         |
+| Attachment                                                                              | Type the lists check                                                                                                                      |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| PNG, JPEG, GIF or WebP data in an image part                                            | The type the content shows                                                                                                                |
+| Other inline data                                                                       | The declared type                                                                                                                         |
+| Other inline data with no type or `application/octet-stream`                            | The type of the `filename`. When its extension names none, the type the content shows.                                                    |
+| Other inline data whose content is another type, such as a PDF declared as `text/plain` | None. The request fails.                                                                                                                  |
+| `input_audio` on Chat Completions                                                       | `audio/mpeg` for `mp3`, otherwise `audio/` and the `format`                                                                               |
+| An image URL or file ID                                                                 | Only `image/*`, because the gateway never downloads it. None for [models that Google runs](/docs/providers/google-cloud#files-for-gemini) |
+| The URL or file ID of a document or a video                                             | None                                                                                                                                      |
+| The `file_id` of an [`input_video_reference`](/docs/providers/openai#video)             | Only `video/*`                                                                                                                            |
 
 An attachment whose type the lists cannot check is refused, so a list that names `image/png`
 refuses an image URL. Send such a file inline with its media type.
@@ -348,19 +351,3 @@ model, such as `provider:openai`, or use a key with one credential for the provi
   The provider applies its own limits on the number, size, pages and length of files. Each catalog
   deployment states the limits that its provider documents in `inputLimits`, which
   [policies can read](/docs/policies/routing-fields).
-
-[^sources]:
-    Anthropic models also take `file_url` on Chat Completions, and do not take an image
-    `file_id`. Models that AWS or Google runs take no URLs, except
-    [Gemini](/docs/providers/google-cloud#files-for-gemini), which also takes `file_url` on Chat
-    Completions, and [Meta's models](/docs/providers/google-cloud#meta-models) on Google Cloud.
-    They take no file IDs either, except
-    [an S3 URL on AWS](/docs/providers/aws#models-of-other-authors) and, for Gemini, a `gs://`
-    address on Google Cloud or a file in the Files API of
-    [Google AI Studio](/docs/providers/google-ai-studio#differences-from-google-cloud). Claude that
-    Azure runs takes none.
-
-[^fetched]:
-    Google reads a file that it fetches by what it holds, whatever type the request names, so a URL or
-    a file ID that Gemini or Meta's models on [Google Cloud](/docs/providers/google-cloud#meta-models)
-    read has no type that the lists can check.

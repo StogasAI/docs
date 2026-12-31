@@ -8,9 +8,9 @@ A request can give the model three kinds of tools:
 
 - **Your tools** run in your application. `function` tools work on both endpoints and every
   provider. [`custom` tools](#take-free-form-input) take text that a grammar can limit. Some models
-  also know a shell, a file editing, a memory, a computer or a video tool of their
-  provider[^provider-tools].
-  You pay only for tokens.
+  also know a shell, a file editing, a memory, a computer or a video tool of
+  [OpenAI](/docs/providers/openai#shell-and-apply_patch) or
+  [Anthropic](/docs/providers/anthropic#client-tools). You pay only for tokens.
 - **Hosted tools**, such as web search, run at the provider during the request. They can have a
   price per call.
 - **Remote MCP servers** give the model the tools of a server that you choose. The provider calls
@@ -45,9 +45,12 @@ A request can give the model three kinds of tools:
 ```
 
 Add `"strict": true` to a function to make the model's arguments always match its `parameters`.
-Most models enforce it.[^strict] On Responses, some models make a function strict when you leave
-`strict` out and its schema allows it. Send `"strict": false` to turn that off. With a model
-that does not enforce it, check the tool call error rate in [Analytics](/docs/analytics).
+Most models enforce it, and DeepSeek models take it only on all functions of a request or on none.
+With a model that does not enforce it, check the tool call error rate in
+[Analytics](/docs/analytics).
+
+On Responses, some models make a function strict when you leave `strict` out and its schema allows
+it. Send `"strict": false` to turn that off.
 
 A provider can refuse a name that another one takes, such as `crm.find_customer` with its dot. The
 gateway then sends it another name for the function, and returns the calls under yours.
@@ -100,8 +103,8 @@ call and its output. An `additional_tools` input item can also declare tools, an
 of a tool replaces an earlier one.
 
 - `tool_choice` accepts `auto`, `none`, `required` or a named function or custom tool, which the model
-  must then call. Some models cannot be forced to call a tool[^forced], so `required` and a named tool
-  leave their deployments out.
+  must then call. Newer [Claude models](/docs/providers/anthropic#tools) and some open models cannot
+  be forced to call a tool, so `required` and a named tool leave their deployments out.
 - Under `none`, some models still write a call. The gateway prefers the deployments whose
   `capabilities.toolChoiceNone` is true.
 - `parallel_tool_calls: false` asks for at most one tool call per turn. Some models write several
@@ -131,8 +134,9 @@ of a tool replaces an earlier one.
 }
 ```
 
-An `allowed_tools` choice lets the model call only the tools that it lists, on every
-model[^allowed-tools]. With the mode `required`, the model must call one of them.
+An `allowed_tools` choice lets the model call only the tools that it lists, on every model. With the
+mode `required`, the model must call one of them. OpenAI's models still read every declared tool, so
+a new list keeps their [cached prompt](/docs/prompt-caching). Other models read only the listed tools.
 
 ### Ask for a JSON answer
 
@@ -166,8 +170,10 @@ a function for the answer, such as `final_answer`, with your schema as its `para
 
 ## Take free-form input
 
-A `custom` tool gets text in place of JSON arguments. A grammar, in Lark or as a regular
-expression[^grammar], limits what the model can write:
+A `custom` tool gets text in place of JSON arguments. A grammar limits what the model can write, as a
+regular expression or in Lark, for which
+[OpenAI's guide](https://developers.openai.com/api/docs/guides/function-calling) lists the supported
+features:
 
 ```jsonc title="Chat Completions"
 {
@@ -227,9 +233,9 @@ On Responses, a `namespace` tool groups your tools under one name:
 ```
 
 The call is a `function_call` item with `"namespace": "crm"` and `"name": "find_customer"`. Send it
-back with both. Models without namespaces[^namespaces] get each tool as a function with a name such
-as `crm__find_customer` and the namespace's description before its own. The gateway returns their
-calls with your namespace and name.
+back with both. Models without namespaces, such as Claude, get each tool as a function with a name
+such as `crm__find_customer` and the namespace's description before its own. The gateway returns
+their calls with your namespace and name.
 
 - A namespace holds `function` and `custom` tools.
 - [Policies](#restrict-tools-with-a-policy) read a tool in a namespace by its own name.
@@ -238,8 +244,9 @@ calls with your namespace and name.
 
 ## Tool search
 
-On some models[^tool-search], a `tool_search` tool keeps tools with `defer_loading` out of the
-input until the model searches for them:
+A `tool_search` tool keeps tools with `defer_loading` out of the input until the model searches for
+them. It works on models whose
+[`capabilities.toolSearch`](/docs/policies/routing-fields#capabilities) is true:
 
 ```jsonc title="Responses"
 {
@@ -302,18 +309,25 @@ With `"execution": "client"`, your app runs the search. Give the tool a `descrip
 
 - A `tool_search_output` loads `function`, `custom` and `namespace` tools. Your app's search can load
   tools that `tools` does not declare.
-- On a model without tool search, the tools that your app's searches loaded become tools of the
-  request.
+- A model without tool search gets every tool at once, also those that your app's searches loaded.
+- OpenAI's models on [AWS](/docs/providers/aws#openai-models) and
+  [Google Cloud](/docs/providers/google-cloud#openai-models) take only a search that your app runs.
+  Leave the tools that it can load out of `tools` there, because the model gets a deferred tool at
+  once.
 - When a request defers a top-level tool without a `tool_search` tool, the gateway adds one for
-  models that need it.[^deferred]
+  OpenAI's models on OpenAI and Azure. Claude sees such a tool once
+  [a message offers it](/docs/providers/anthropic#change-a-conversation-as-it-runs), and other models
+  get it at once.
 - A search costs only its tokens, and the [hold](/docs/usage#how-a-request-is-charged) counts every
   deferred tool as loaded.
-- A [remote MCP server](#remote-mcp-servers) takes `defer_loading` too.[^deferred-server]
+- A [remote MCP server](#remote-mcp-servers) takes `defer_loading` too. OpenAI's models load its
+  tools as a namespace named `mcp_` and the server's `server_label`.
 
 ## Programs
 
-On some models[^programs], a `programmatic_tool_calling` tool lets the model write a JavaScript
-program that calls your tools. The model then reads only what the program returns, not every result:
+On the OpenAI models that the [catalog](https://stogas.ai/catalog) lists with programmatic tool
+calling, a `programmatic_tool_calling` tool lets the model write a JavaScript program that calls your
+tools. The model then reads only what the program returns, not every result:
 
 ```jsonc title="Responses"
 {
@@ -367,7 +381,8 @@ Continue until the reply holds a `program_output` and the model's message.
 
 ## Async tools
 
-On some models[^async], a tool with `async: true` lets the model go on while your app runs it:
+On the OpenAI models that the [catalog](https://stogas.ai/catalog) lists with async tools, a tool with
+`async: true` lets the model go on while your app runs it:
 
 ```jsonc title="Responses"
 {
@@ -423,16 +438,18 @@ add the output to the request that you send when the tool is done:
 | `web_search_preview`    | Responses                            |
 | `web_search_options`    | Chat Completions, search models only |
 | `web_fetch`             | Responses                            |
-| `file_search`           | Responses[^file-search]              |
-| `code_interpreter`      | Responses[^containers]               |
-| `shell` in a container  | Responses[^containers]               |
-| `image_generation`      | Responses[^images]                   |
-| `enterprise_web_search` | Responses[^google-tools]             |
-| `google_maps`           | Responses[^google-tools]             |
-| `vertex_ai_search`      | Responses[^google-tools]             |
+| `file_search`           | Responses                            |
+| `code_interpreter`      | Responses                            |
+| `shell` in a container  | Responses                            |
+| `image_generation`      | Responses                            |
+| `enterprise_web_search` | Responses                            |
+| `google_maps`           | Responses                            |
+| `vertex_ai_search`      | Responses                            |
 
 [Compare providers](/docs/providers) shows which providers run each tool, and the
-[catalog](https://stogas.ai/catalog) lists the hosted tools of each route.
+[catalog](https://stogas.ai/catalog) lists the hosted tools of each route. `file_search` reads the
+file stores of your own provider account. `code_interpreter`, a hosted `shell` and
+`image_generation` can also bill that account for containers and images.
 
 A request goes to deployments that run each hosted tool that it lists. When there are none, it
 [runs without the missing ones](#tools-that-a-deployment-lacks). A tool that is not in this table goes to
@@ -454,9 +471,11 @@ The catalog also lists the price of each tool and its versions, such as `web_sea
 ### Send hosted calls back
 
 On Responses, a reply returns each hosted call as an item, such as a `web_search_call`. Send these
-items back in `input` with the rest of the reply.
+items back in `input` unchanged, with the rest of the reply.
+[Claude](/docs/providers/anthropic#tools) reads a search again only with the encrypted content of its
+results, and [OpenAI](/docs/providers/openai#file-search) a file search only with its results.
 
-A deployment gets the calls of the tools that its route runs[^replay]. A
+A deployment gets the calls of the tools that its route runs. A
 [conversation that changes the model](/docs/reference/provider-behavior#conversations-that-change-the-model)
 keeps finished runs of code and commands and finished MCP calls as text, and goes on without the other
 calls. An `image_generation_call` reaches only OpenAI and Azure, which read its image from a
@@ -472,8 +491,9 @@ calls. An `image_generation_call` reaches only OpenAI and Azure, which read its 
 }
 ```
 
-With `external_web_access: false`, `web_search` reads only the pages that the provider already
-holds[^cached], and the search sends nothing to other sites. The [catalog](https://stogas.ai/catalog),
+With `external_web_access: false`, `web_search` on [OpenAI](/docs/providers/openai#tools) and
+[Azure](/docs/providers/azure#tools) reads only the pages that OpenAI already holds, and the search
+sends nothing to other sites. The [catalog](https://stogas.ai/catalog),
 policies and request records name it `web_search_cached`. A deployment without it runs the request
 without a search, never with one of the live web.
 
@@ -498,8 +518,7 @@ without a search, never with one of the live web.
 ```
 
 - Each entry is a bare domain, such as `go.dev`, and also covers its subdomains.
-- Some providers take only one of the lists in a tool[^lists]. `web_search_preview` takes no
-  filters.
+- Anthropic returns `400` for both lists in one tool. `web_search_preview` takes no filters.
 
 ### Data handling of hosted tools
 
@@ -536,9 +555,14 @@ Hosted tools can make many calls in one request, so the [hold](/docs/usage#how-a
 reserves for them:
 
 - Without `max_tool_calls`, the hold covers ten calls of the most expensive hosted tool in the
-  request. `max_tool_calls` limits the calls[^max-tool-calls], and a value under ten lowers the hold.
-- The hold also covers 8,000 tokens of content for each call[^content], or a fetch's
-  `max_content_tokens`, and one more pass of the model over the request's input.
+  request. A value under ten lowers the hold.
+- Providers apply `max_tool_calls` differently. [Claude](/docs/providers/anthropic#tools) caps each web
+  tool by itself, and [Gemini](/docs/providers/google-cloud#geminis-own-tools) caps none.
+- The hold also covers 8,000 tokens of content for each call, or a fetch's `max_content_tokens`, and
+  one more pass of the model over the request's input. A search model on Chat Completions reserves
+  50,000 tokens for the pages that it reads.
+- Claude reads every earlier result again in each step of its tool loop, so its hold covers each step
+  with the content of all calls before it.
 - `tool_choice: "none"` turns hosted tools off, so the hold covers no calls.
 
 The provider does not stop at the hold. You pay for the calls and tokens that it reports, even when
@@ -564,7 +588,7 @@ they are more.
 
 The provider connects to each server, lists its tools for the model and makes the calls that the
 model asks for. Responses accepts `mcp` tools on the routes that run the `mcp` hosted tool in the
-[catalog](https://stogas.ai/catalog)[^mcp]. `connector_id` or `tunnel_id` can name the server
+[catalog](https://stogas.ai/catalog). `connector_id` or `tunnel_id` can name the server
 instead of `server_url`. Two servers can offer tools with the same name, because each call names
 its server.
 
@@ -626,7 +650,7 @@ A server decides how long its tool list and its results are, so the
 
 - The tool list of each server in `tools`, unless you send its `mcp_list_tools` item back in `input`.
 - Each approved call that has not run.
-- Ten calls when some tool runs without approval, or `max_tool_calls` if you set it[^max-tool-calls].
+- Ten calls when some tool runs without approval, or `max_tool_calls` if you set it.
 
 You pay for the tokens of tool lists and results, even when they are more than the hold. There is no
 price per call.
@@ -703,11 +727,12 @@ What counts as a tool of the request:
   `code_interpreter` and a hosted `shell` still count, because the provider can connect to the server or
   start the container before the model chooses a tool.
 - `request.clientTools` lists the tools of a namespace by their own names, the tools that a
-  [tool search](#tool-search) in `input` loaded, and a provider's tools that your application
-  runs[^provider-tools], such as `shell`, `bash` or `computer`.
+  [tool search](#tool-search) in `input` loaded, and a provider's tools that your application runs,
+  such as `shell`, `bash` or `computer`.
 - An MCP server that your application connects to itself gives the model ordinary tools. Many MCP
   clients put the server's name in each tool's name, such as `mcp__github__create_issue`.
-- A web tool that runs the provider's code also counts as `code_interpreter`[^web-code].
+- A web tool that [Claude's code can call](/docs/providers/anthropic#web-tools-that-claudes-code-calls)
+  also counts as `code_interpreter`.
 - A tool that the gateway [doesn't know](/docs/reference/provider-behavior#unknown-tools) puts `unknown`
   in `request.hostedTools` and its name in `request.clientTools`. An `mcp` tool with an unknown field
   counts as a server without a name.
@@ -732,7 +757,7 @@ names of their tools, so a filter on a name holds only while they keep it.
 
 Every model that calls functions takes your functions, custom tools and namespaces. A tool that the
 provider runs, such as `web_search`, or that a model knows by its type, such as
-`apply_patch`[^computer], works only with some models.
+[`apply_patch`](/docs/providers/openai#shell-and-apply_patch), works only with some models.
 
 The gateway sends a request to deployments that take all of its tools. When there are none, it uses
 those that lack the fewest, and sends the request without the tools that they lack.
@@ -759,116 +784,3 @@ To get an error in place of a missing tool, let a
 ```
 
 Chat Completions takes only `function` and `custom` tools, and returns `400` for any other type.
-
-[^grammar]:
-    [OpenAI's guide](https://developers.openai.com/api/docs/guides/function-calling) lists the Lark
-    features that a grammar can use and how complex it can be.
-
-[^provider-tools]:
-    [OpenAI's `shell` and `apply_patch`](/docs/providers/openai#shell-and-apply_patch),
-    [`computer`](/docs/providers/openai#computer-use) and
-    [`video_read`](/docs/providers/openai#video), and
-    [Anthropic's bash, text editor, memory and computer tools](/docs/providers/anthropic#client-tools).
-
-[^computer]:
-    [OpenAI's `shell` and `apply_patch`](/docs/providers/openai#shell-and-apply_patch) and
-    [`computer`](/docs/providers/openai#computer-use) work with GPT models. The pages of
-    [Azure](/docs/providers/azure#tools), [AWS](/docs/providers/aws#openai-models) and
-    [Google Cloud](/docs/providers/google-cloud#openai-models) say which of them each takes.
-    [Anthropic's bash, text editor and memory tools](/docs/providers/anthropic#client-tools) work with
-    Claude on every provider. [OpenAI's `video_read`](/docs/providers/openai#video) works with the models
-    that read videos in parts.
-
-[^cached]: OpenAI's own index, on [OpenAI](/docs/providers/openai#tools) and [Azure](/docs/providers/azure#tools).
-
-[^allowed-tools]:
-    [OpenAI's models](/docs/providers/openai#tools) still read every declared tool, so a new list keeps
-    their [cached prompt](/docs/prompt-caching). Other models get only the listed tools.
-
-[^forced]:
-    Some Claude models and some
-    [open models on Google Cloud](/docs/providers/google-cloud#open-models). See
-    [Anthropic](/docs/providers/anthropic#tools).
-
-[^strict]:
-    DeepSeek models take it on every function of a request or on none, and can refuse a mix.
-    [gpt-oss on Google Cloud](/docs/providers/google-cloud#open-models) often fails with it. Claude on
-    Google's Agent Platform needs
-    [your organization policy to allow it](/docs/providers/google-cloud#differences-from-anthropic).
-
-[^namespaces]:
-    [Claude](/docs/providers/anthropic#tools),
-    [Meta's models on Google Cloud](/docs/providers/google-cloud#meta-models), and deployments that
-    take Responses [through Chat Completions](/docs/providers#responses-through-chat-completions).
-
-[^lists]: [Anthropic](/docs/providers/anthropic#tools) returns `400` for both lists in one tool.
-
-[^tool-search]:
-    The [catalog](https://stogas.ai/catalog) shows which models take one, and a policy reads it as
-    [`deployment.capabilities.toolSearch`](/docs/policies/routing-fields#capabilities). Other models
-    get every tool at once, [without the search](#tools-that-a-deployment-lacks). OpenAI's models on
-    [AWS](/docs/providers/aws#openai-models) and
-    [Google Cloud](/docs/providers/google-cloud#openai-models) take only a search that your app runs.
-    Leave the tools that it can load out of `tools` there, because the model gets a deferred tool at
-    once.
-
-[^programs]:
-    OpenAI's models with programmatic tool calling in the [catalog](https://stogas.ai/catalog). A
-    policy reads it as
-    [`deployment.capabilities.programmaticToolCalling`](/docs/policies/routing-fields#capabilities),
-    which is also true for the Claude models that call your tools from their code execution. Other
-    models get the request [without the tool](#tools-that-a-deployment-lacks).
-
-[^async]:
-    OpenAI's models with async tools in the [catalog](https://stogas.ai/catalog). A policy reads them
-    as [`deployment.capabilities.asyncTools`](/docs/policies/routing-fields#capabilities), which is
-    also true for the Claude models that [take them on the Messages API](/docs/providers/anthropic#async-tools).
-
-[^deferred]:
-    OpenAI's models on OpenAI and Azure. Claude sees such a tool only after
-    [a message offers it](/docs/providers/anthropic#change-a-conversation-as-it-runs), as does any
-    model on the Messages API. On Responses, other models get it at once.
-
-[^deferred-server]: OpenAI's models load its tools as a namespace named `mcp_` and the server's `server_label`.
-
-[^replay]:
-    [Claude](/docs/providers/anthropic#tools) reads a search again only with the encrypted content
-    of its results, and [OpenAI](/docs/providers/openai#file-search) a file search only with its
-    results.
-
-[^file-search]:
-    [OpenAI](/docs/providers/openai#file-search) and [Azure](/docs/providers/azure#file-search)
-    search the vector stores of your own account, and
-    [Gemini on Google AI Studio](/docs/providers/google-ai-studio#file-search) the file search stores
-    of your own project.
-
-[^containers]:
-    [OpenAI](/docs/providers/openai#code-interpreter-and-hosted-shells) runs both in containers in
-    your own account. [Azure](/docs/providers/azure#code-interpreter) and
-    [Claude](/docs/providers/anthropic#code-execution) run `code_interpreter` that way, and
-    [Gemini](/docs/providers/google-cloud#geminis-own-tools) runs it without a container.
-
-[^images]:
-    [OpenAI](/docs/providers/openai#image-generation) and
-    [Azure](/docs/providers/azure#image-generation) bill the images to your own account.
-
-[^google-tools]:
-    [Gemini](/docs/providers/google-cloud#geminis-own-tools) runs them, and only `google_maps` on
-    [Google AI Studio](/docs/providers/google-ai-studio#differences-from-google-cloud).
-
-[^max-tool-calls]:
-    [OpenAI](/docs/providers/openai#code-interpreter-and-hosted-shells) doesn't count a hosted
-    shell's commands. [Claude](/docs/providers/anthropic#tools) caps each web tool by itself and no
-    other tool, and [Gemini](/docs/providers/google-cloud#geminis-own-tools) caps none.
-
-[^web-code]:
-    [Claude](/docs/providers/anthropic#web-tools-that-claudes-code-calls) runs code execution for a
-    web tool that its code can call.
-
-[^mcp]: [OpenAI](/docs/providers/openai#tools), [Azure](/docs/providers/azure#tools) and [Claude](/docs/providers/anthropic#remote-mcp-servers) run remote MCP servers.
-
-[^content]:
-    [Claude](/docs/providers/anthropic#tools) reads every earlier result again in each later step
-    of its tool loop, so its hold covers each step with the content of every call before it. With
-    caching on, the content that a step reads again is held at the cache-read rate. A search model
-    on Chat Completions reserves 50,000 tokens for the pages that it reads.
