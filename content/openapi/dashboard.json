@@ -21023,7 +21023,7 @@
 														"additionalProperties": false
 													},
 													"capabilities": {
-														"maxItems": 19,
+														"maxItems": 20,
 														"type": "array",
 														"items": {
 															"type": "string",
@@ -21043,6 +21043,7 @@
 																"byok.manage_access",
 																"members.read",
 																"members.manage",
+																"organization.read",
 																"organization.skip_sso",
 																"organization.use_access_tokens",
 																"organization.manage",
@@ -27605,6 +27606,19 @@
 												}
 											]
 										},
+										"lowBalanceUsd": {
+											"anyOf": [
+												{
+													"type": "string",
+													"maxLength": 77,
+													"pattern": "^(0|[1-9]\\d{0,39})(?:\\.\\d{0,35}[1-9])?$",
+													"description": "Exact USD amount as a decimal string."
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
 										"updatedAt": {
 											"anyOf": [
 												{
@@ -27624,6 +27638,7 @@
 										"customerType",
 										"legalName",
 										"accountingEmailProblem",
+										"lowBalanceUsd",
 										"updatedAt"
 									],
 									"additionalProperties": false
@@ -27776,6 +27791,20 @@
 												"type": "string",
 												"minLength": 1,
 												"maxLength": 200
+											},
+											{
+												"type": "null"
+											}
+										]
+									},
+									"lowBalanceUsd": {
+										"description": "We email the billing email once requests leave this much of the balance, or of the credit limit with invoiced billing. Null sends no such email. Omit to keep the saved amount.",
+										"anyOf": [
+											{
+												"type": "string",
+												"maxLength": 77,
+												"pattern": "^(0|[1-9]\\d{0,39})(?:\\.\\d{0,35}[1-9])?$",
+												"description": "Exact USD amount as a decimal string."
 											},
 											{
 												"type": "null"
@@ -27943,6 +27972,19 @@
 												}
 											]
 										},
+										"lowBalanceUsd": {
+											"anyOf": [
+												{
+													"type": "string",
+													"maxLength": 77,
+													"pattern": "^(0|[1-9]\\d{0,39})(?:\\.\\d{0,35}[1-9])?$",
+													"description": "Exact USD amount as a decimal string."
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
 										"updatedAt": {
 											"anyOf": [
 												{
@@ -27962,6 +28004,7 @@
 										"customerType",
 										"legalName",
 										"accountingEmailProblem",
+										"lowBalanceUsd",
 										"updatedAt"
 									],
 									"additionalProperties": false
@@ -34722,13 +34765,146 @@
 			}
 		},
 		"/api/{orgId}/settings": {
+			"get": {
+				"operationId": "getOrganization",
+				"tags": [
+					"Organizations"
+				],
+				"summary": "Get organization settings",
+				"description": "Returns the organization's settings and your name in it. notificationsEmail and notificationsEmailProblem are null for a member without organization.read.",
+				"security": [
+					{
+						"accessToken": []
+					}
+				],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/version"
+					},
+					{
+						"$ref": "#/components/parameters/orgId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"accessTokens": {
+											"type": "string",
+											"enum": [
+												"all",
+												"roles",
+												"none"
+											]
+										},
+										"playgroundAssistant": {
+											"type": "string",
+											"enum": [
+												"off",
+												"confirm",
+												"auto"
+											]
+										},
+										"requireCustomerEncryption": {
+											"type": "boolean"
+										},
+										"displayName": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 100
+										},
+										"name": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 100
+										},
+										"notificationsEmail": {
+											"anyOf": [
+												{
+													"type": "string",
+													"maxLength": 254,
+													"format": "email"
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
+										"notificationsEmailProblem": {
+											"anyOf": [
+												{
+													"type": "string",
+													"enum": [
+														"undeliverable",
+														"stopped"
+													]
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
+										"requireTwoFactor": {
+											"type": "boolean"
+										},
+										"keyLifetimeDays": {
+											"anyOf": [
+												{
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 366
+												},
+												{
+													"type": "null"
+												}
+											]
+										},
+										"confirmationMinutes": {
+											"anyOf": [
+												{
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 43200
+												},
+												{
+													"type": "null"
+												}
+											]
+										}
+									},
+									"required": [
+										"accessTokens",
+										"playgroundAssistant",
+										"requireCustomerEncryption",
+										"displayName",
+										"name",
+										"notificationsEmail",
+										"notificationsEmailProblem",
+										"requireTwoFactor",
+										"keyLifetimeDays",
+										"confirmationMinutes"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					},
+					"default": {
+						"$ref": "#/components/responses/Error"
+					}
+				}
+			},
 			"patch": {
 				"operationId": "updateOrganization",
 				"tags": [
 					"Organizations"
 				],
 				"summary": "Change organization settings",
-				"description": "Changing name, accessTokens, playgroundAssistant, requireCustomerEncryption, requireTwoFactor, keyLifetimeDays or confirmationMinutes needs organization management, and so does notificationsEmail. notificationsEmail is the address that gets the organization's notices by email, or null for none, and the response gives null to a member who cannot manage the organization. displayName is your name in this organization, and gets 409 PROFILE_MANAGED while the organization syncs profiles from the identity provider that your account is linked to. accessTokens decides whose access tokens act in this organization: all members' tokens, only those of members whose roles include organization.use_access_tokens (roles), or none. Any other token gets 403 ACCESS_TOKENS_NOT_ALLOWED for this organization at once. playgroundAssistant decides what members may do with the Playground agent, which reads the organization as them and sends what it reads to the model through their own API key: nothing (off), turn it on and approve each change that it makes (confirm), or also let it make changes without asking (auto). With requireCustomerEncryption true, the organization keeps only provider credentials that its own encryption keys encrypt: adding a stored credential gets 409 CUSTOMER_ENCRYPTION_REQUIRED, and turning it on gets 409 STORED_CREDENTIALS_EXIST while any stored credential remains. With requireTwoFactor true, a member whose account has no passkey or authenticator app gets 403 TWO_FACTOR_REQUIRED for this organization, unless its identity provider signed the session in or authorized the access token. Turning it on needs a passkey or an authenticator app on your own account, and gets 409 TWO_FACTOR_MISSING without one. keyLifetimeDays, from 1 to 366 or null for no limit, is the most days that a secret of the organization's API keys and access tokens may stay valid after it was made or rotated: a new or rotated secret with a later expiry or none gets 400 KEY_LIFETIME_EXCEEDED, setting or lowering it moves the organization's keys and access tokens that expire later to expire that many days from now, and a member's access token whose secret is older gets 403 KEY_LIFETIME_EXCEEDED in this organization. confirmationMinutes, from 0 to 43200 (30 days) or null and 120 for a new organization, is how long a browser session's last sign-in or confirmation covers the organization's sensitive changes, which otherwise get 428 REAUTH_REQUIRED. With 0, each of those changes needs its own sign-in or confirmation from the last 10 minutes. With null, those changes never ask. Account changes always need a confirmation from the last 10 minutes.",
+				"description": "Changing name, accessTokens, playgroundAssistant, requireCustomerEncryption, requireTwoFactor, keyLifetimeDays or confirmationMinutes needs organization management, and so does notificationsEmail. notificationsEmail is the address that gets the organization's notices by email, or null for none, and the response gives null to a member without organization.read. displayName is your name in this organization, and gets 409 PROFILE_MANAGED while the organization syncs profiles from the identity provider that your account is linked to. accessTokens decides whose access tokens act in this organization: all members' tokens, only those of members whose roles include organization.use_access_tokens (roles), or none. Any other token gets 403 ACCESS_TOKENS_NOT_ALLOWED for this organization at once. playgroundAssistant decides what members may do with the Playground agent, which reads the organization as them and sends what it reads to the model through their own API key: nothing (off), turn it on and approve each change that it makes (confirm), or also let it make changes without asking (auto). With requireCustomerEncryption true, the organization keeps only provider credentials that its own encryption keys encrypt: adding a stored credential gets 409 CUSTOMER_ENCRYPTION_REQUIRED, and turning it on gets 409 STORED_CREDENTIALS_EXIST while any stored credential remains. With requireTwoFactor true, a member whose account has no passkey or authenticator app gets 403 TWO_FACTOR_REQUIRED for this organization, unless its identity provider signed the session in or authorized the access token. Turning it on needs a passkey or an authenticator app on your own account, and gets 409 TWO_FACTOR_MISSING without one. keyLifetimeDays, from 1 to 366 or null for no limit, is the most days that a secret of the organization's API keys and access tokens may stay valid after it was made or rotated: a new or rotated secret with a later expiry or none gets 400 KEY_LIFETIME_EXCEEDED, setting or lowering it moves the organization's keys and access tokens that expire later to expire that many days from now, and a member's access token whose secret is older gets 403 KEY_LIFETIME_EXCEEDED in this organization. confirmationMinutes, from 0 to 43200 (30 days) or null and 120 for a new organization, is how long a browser session's last sign-in or confirmation covers the organization's sensitive changes, which otherwise get 428 REAUTH_REQUIRED. With 0, each of those changes needs its own sign-in or confirmation from the last 10 minutes. With null, those changes never ask. Account changes always need a confirmation from the last 10 minutes.",
 				"security": [
 					{
 						"accessToken": [
@@ -34946,7 +35122,7 @@
 					"Organizations"
 				],
 				"summary": "Get network rules",
-				"description": "Needs organization management. connection is where you connect from, as the rules read it.",
+				"description": "Needs organization.read. connection is where you connect from, as the rules read it.",
 				"security": [
 					{
 						"accessToken": []
@@ -38162,7 +38338,7 @@
 														"maximum": 9007199254740991
 													},
 													"capabilities": {
-														"maxItems": 19,
+														"maxItems": 20,
 														"type": "array",
 														"items": {
 															"type": "string",
@@ -38182,6 +38358,7 @@
 																"byok.manage_access",
 																"members.read",
 																"members.manage",
+																"organization.read",
 																"organization.skip_sso",
 																"organization.use_access_tokens",
 																"organization.manage",
@@ -38298,7 +38475,7 @@
 								"properties": {
 									"capabilities": {
 										"description": "Without them, a copy gets the permissions of the role that it copies.",
-										"maxItems": 19,
+										"maxItems": 20,
 										"type": "array",
 										"items": {
 											"type": "string",
@@ -38318,6 +38495,7 @@
 												"byok.manage_access",
 												"members.read",
 												"members.manage",
+												"organization.read",
 												"organization.skip_sso",
 												"organization.use_access_tokens",
 												"organization.manage",
@@ -38501,7 +38679,7 @@
 											"maximum": 9007199254740991
 										},
 										"capabilities": {
-											"maxItems": 19,
+											"maxItems": 20,
 											"type": "array",
 											"items": {
 												"type": "string",
@@ -38521,6 +38699,7 @@
 													"byok.manage_access",
 													"members.read",
 													"members.manage",
+													"organization.read",
 													"organization.skip_sso",
 													"organization.use_access_tokens",
 													"organization.manage",
@@ -39573,7 +39752,7 @@
 									"addCapabilities": {
 										"default": [],
 										"description": "Permissions that the role gets, with the ones that they include.",
-										"maxItems": 19,
+										"maxItems": 20,
 										"type": "array",
 										"items": {
 											"type": "string",
@@ -39593,6 +39772,7 @@
 												"byok.manage_access",
 												"members.read",
 												"members.manage",
+												"organization.read",
 												"organization.skip_sso",
 												"organization.use_access_tokens",
 												"organization.manage",
@@ -39603,7 +39783,7 @@
 									"removeCapabilities": {
 										"default": [],
 										"description": "Permissions that the role loses. It keeps one that another of its permissions includes.",
-										"maxItems": 19,
+										"maxItems": 20,
 										"type": "array",
 										"items": {
 											"type": "string",
@@ -39623,6 +39803,7 @@
 												"byok.manage_access",
 												"members.read",
 												"members.manage",
+												"organization.read",
 												"organization.skip_sso",
 												"organization.use_access_tokens",
 												"organization.manage",
@@ -39799,7 +39980,7 @@
 											"maximum": 9007199254740991
 										},
 										"capabilities": {
-											"maxItems": 19,
+											"maxItems": 20,
 											"type": "array",
 											"items": {
 												"type": "string",
@@ -39819,6 +40000,7 @@
 													"byok.manage_access",
 													"members.read",
 													"members.manage",
+													"organization.read",
 													"organization.skip_sso",
 													"organization.use_access_tokens",
 													"organization.manage",
@@ -40104,7 +40286,7 @@
 											"maximum": 9007199254740991
 										},
 										"capabilities": {
-											"maxItems": 19,
+											"maxItems": 20,
 											"type": "array",
 											"items": {
 												"type": "string",
@@ -40124,6 +40306,7 @@
 													"byok.manage_access",
 													"members.read",
 													"members.manage",
+													"organization.read",
 													"organization.skip_sso",
 													"organization.use_access_tokens",
 													"organization.manage",
@@ -40284,7 +40467,7 @@
 											"maximum": 9007199254740991
 										},
 										"capabilities": {
-											"maxItems": 19,
+											"maxItems": 20,
 											"type": "array",
 											"items": {
 												"type": "string",
@@ -40304,6 +40487,7 @@
 													"byok.manage_access",
 													"members.read",
 													"members.manage",
+													"organization.read",
 													"organization.skip_sso",
 													"organization.use_access_tokens",
 													"organization.manage",
