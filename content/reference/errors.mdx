@@ -204,7 +204,7 @@ Send the request again later. These requests reached no model, except with
 | Code                            | Meaning                                                                                            |
 | ------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `gateway_unavailable`           | The gateway is temporarily unavailable.                                                            |
-| `gateway_draining`              | The gateway is shutting down for an update. Send new work on a new connection.                     |
+| `gateway_draining`              | The gateway stops for an update. The same request sent again reaches another one.                  |
 | `gateway_capacity_exceeded`     | The gateway is too busy to accept the request now, or needed the memory a slow upload held.        |
 | `key_configuration_changed`     | The key's policies or credentials changed before the request could go to its next deployment.      |
 | `policy_unsupported`            | The gateway can't read a saved policy of the key, which is our fault.                              |
@@ -246,6 +246,19 @@ carry both headers.
 - After `upstream_outcome_unknown`, a provider's `5xx` or a broken connection to the gateway, the
   model may already have run. Check the request in [Analytics](/docs/analytics) before you send it
   again.
+
+## When a connection ends
+
+We replace a gateway with every update, and one can fail.
+
+- For an update, the gateway serves every request on its open connections to the end. Each response
+  asks your HTTP client to open a new connection for its next request, which clients do on their own.
+- When a gateway fails, the requests on its connections fail too. The next ones reach another gateway.
+
+A client that waits for a response cannot tell a failed gateway from a slow model, so give each
+request a timeout. A stream over HTTPS has failed after 30 seconds without a byte, because the
+gateway sends a [keepalive](/docs/streaming#keepalives) every 15. The
+[SDK and CLI](/docs/sdk-overview) notice within seconds that a connection no longer answers.
 
 ## When every fallback fails
 
