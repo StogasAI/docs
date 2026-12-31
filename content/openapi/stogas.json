@@ -65,7 +65,7 @@
 					"Catalog"
 				],
 				"summary": "Catalog",
-				"description": "Returns the root of the active public catalog. It holds the places and companies that records name, authors, groups and providers in full, a summary of each model and route, the times at which records change, and the parts that hold models, routes and deployments in full, each with a list of its deployments. Retired records stay in it with their retirement date.",
+				"description": "Returns the root of the active public catalog. It holds every author, group and provider in full, and a summary of each model and route. It also holds the places and companies that these records name, and the times at which records change. Models, routes and deployments are in full in the parts that it lists, each with its deployments. Retired records stay in it with their retirement date.",
 				"security": [],
 				"parameters": [
 					{
@@ -594,7 +594,7 @@
 						}
 					},
 					"404": {
-						"description": "The gateway has no file with this SHA-512: a newer catalog replaced it, Stogas serves none of the part's records, or all of them had retired when the gateway loaded the catalog. Read `/v1/catalog` again.",
+						"description": "The gateway has no file with this SHA-512, so read `/v1/catalog` again. Either a newer catalog replaced the file, or we serve none of its records. We also stop serving a file once all of its records have retired.",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -868,7 +868,7 @@
 				},
 				"responses": {
 					"200": {
-						"description": "Successful completion. Non-streaming requests return JSON; streaming requests return Server-Sent Events.",
+						"description": "The completion as JSON, or as Server-Sent Events for a streaming request.",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -970,7 +970,7 @@
 				},
 				"responses": {
 					"200": {
-						"description": "Successful response. Non-streaming requests return JSON; streaming requests return Server-Sent Events.",
+						"description": "The response as JSON, or as Server-Sent Events for a streaming request.",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1094,7 +1094,7 @@
 				},
 				"responses": {
 					"200": {
-						"description": "Successful response. Non-streaming requests return JSON; streaming requests return Server-Sent Events.",
+						"description": "The response as JSON, or as Server-Sent Events for a streaming request.",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1694,7 +1694,7 @@
 						}
 					},
 					"400": {
-						"description": "The body holds more than `encryption_keys` (`invalid_request`), a key is missing or wrong (`encryption_key_required`), the organization no longer registers the credential's key (`byok_key_unregistered`), or the credential is stored by Stogas (`credential_stored`). See [400 errors](/docs/reference/errors#400-bad-request)."
+						"description": "The `code` says what is wrong, as [400 errors](/docs/reference/errors#400-bad-request) explain:\n\n- `invalid_request`: the body holds more than `encryption_keys`\n- `encryption_key_required`: a key is missing or wrong\n- `byok_key_unregistered`: the organization no longer registers the credential's key\n- `credential_stored`: we store the credential, so no key of yours encrypts it"
 					},
 					"401": {
 						"description": "The grant is missing, invalid or expired (`invalid_check_grant`).",
@@ -2147,7 +2147,7 @@
 					},
 					"locations": {
 						"type": "object",
-						"description": "The places that records name, by ID: `world`, continents such as `europe`, regions such as `apac`, unions such as `eu`, countries by ISO 3166-1 alpha-2 code, subdivisions by ISO 3166-2 code, and the data center regions of cloud providers, such as `google-cloud-asia-southeast1`. Every place but `world` lists the places that directly contain it: a country lies in each smallest region that lists it, a region in each smallest region that lists all of its countries, and a subdivision or a cloud region in its country. A deployment's `processingLocation` and `storageLocation` are places, `unknown`, or, for storage only, `none`.",
+						"description": "The places that records name, by ID. An ID is one of these:\n\n- `world`\n- a continent such as `europe`, a region such as `apac` or a union such as `eu`\n- a country by its ISO 3166-1 alpha-2 code, or a subdivision by its ISO 3166-2 code\n- the data center region of a cloud provider, such as `google-cloud-asia-southeast1`\n\nEvery place but `world` lists the places that directly contain it. A country lies in each smallest region that lists it, and a region in each smallest region that lists all of its countries. A subdivision or a cloud region lies in its country. A deployment's `processingLocation` and `storageLocation` are places, `unknown`, or, for storage only, `none`.",
 						"additionalProperties": {
 							"type": "object",
 							"required": [
@@ -2197,7 +2197,7 @@
 					},
 					"companies": {
 						"type": "object",
-						"description": "The companies that records name, by ID. An author and a provider each name their company in `companyId`, a deployment names the company that runs its model in `hosting`, and data handling names each other company that receives requests in `sharedWith`.",
+						"description": "The companies that records name, by ID. An author and a provider name their company in `companyId`. A deployment names the company that runs its model in `hosting`. Data handling names each other company that receives requests in `sharedWith`.",
 						"additionalProperties": {
 							"type": "object",
 							"required": [
@@ -2350,7 +2350,7 @@
 					},
 					"schedule": {
 						"type": "array",
-						"description": "Each time at which records change, oldest first. `summaries` lists in full each author, group and provider that changes then, and the summary of each model and route whose summary changes. A record stays as an entry states it until a later entry lists it again, so the catalog at a given time is the root with every entry that has started applied in order. A part lists its own records that change, under the same `start`.",
+						"description": "Each time at which records change, oldest first. `summaries` lists in full each author, group and provider that changes then. It also lists the summary of each model and route whose summary changes. A record stays as an entry states it until a later entry lists it again. So the catalog at a given time is the root with every entry that has started, applied in order. A part lists its own records that change, under the same `start`.",
 						"items": {
 							"type": "object",
 							"required": [
@@ -2428,7 +2428,13 @@
 												"line",
 												"checkpoints"
 											],
-											"description": "What the group's name stands for, and so which later models join it: a brand such as Claude, a version number such as GPT-6.1, a line such as Claude Opus, whose models the author sells by size, price or purpose, or one model that its author released several times, such as DeepSeek V4.1 Flash."
+											"x-enumDescriptions": {
+												"family": "A brand, such as Claude.",
+												"generation": "A version number, such as GPT-6.1.",
+												"line": "Models that the author sells by size, price or purpose, such as Claude Opus.",
+												"checkpoints": "One model that its author released several times, such as DeepSeek V4.1 Flash."
+											},
+											"description": "What the group's name stands for, and so which later models join it."
 										},
 										"retirementDate": {
 											"$ref": "#/components/schemas/CatalogRetirementDate"
@@ -2485,7 +2491,7 @@
 			"CatalogRetirementDate": {
 				"type": "string",
 				"format": "date",
-				"description": "The date on which the record retires. A record without one leaves it out. The provider can name one for a deployment, a route or itself, and can mean the start or the end of the date in any time zone, so the gateway serves the record until the date has ended everywhere, at 12:00 UTC on the next day. A provider's date ends each of its routes, and a deployment retires once its routes have all retired. Any record retires with the last of the records it exists for, once all of them have dates: a model or a route with its deployments, a provider with its routes, an author with its models and a group with the models in it."
+				"description": "The date on which the record retires. A record without one leaves it out. The provider can name one for a deployment, a route or itself. It can mean the start or the end of the date in any time zone. So the gateway serves the record until the date has ended everywhere, at 12:00 UTC on the next day. A provider's date ends each of its routes, and a deployment retires once its routes have all retired. Any other record retires with the last of the records that it exists for, once all of them have dates. A model or a route exists for its deployments, a provider for its routes, an author for its models, and a group for the models in it."
 			},
 			"CatalogModelSummary": {
 				"type": "object",
@@ -3127,18 +3133,18 @@
 					},
 					"frequency_penalty": {
 						"type": "number",
-						"description": "Lowers the chance of repeating tokens by how often they appear. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "Lowers the chance of repeating tokens by how often they appear. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"logit_bias": {
 						"type": "object",
-						"description": "Raises or lowers the chance of specific token IDs. Not every provider accepts it; see [Providers](/docs/providers).",
+						"description": "Raises or lowers the chance of specific token IDs. Not every provider accepts it. See [Providers](/docs/providers).",
 						"additionalProperties": {
 							"type": "number"
 						}
 					},
 					"logprobs": {
 						"type": "boolean",
-						"description": "Return the log probability of each output token. Not every provider accepts it; see [Providers](/docs/providers)."
+						"description": "Return the log probability of each output token. Not every provider accepts it. See [Providers](/docs/providers)."
 					},
 					"max_tokens": {
 						"type": "integer",
@@ -3229,15 +3235,15 @@
 					},
 					"presence_penalty": {
 						"type": "number",
-						"description": "Lowers the chance of repeating tokens that already appear. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "Lowers the chance of repeating tokens that already appear. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"repetition_penalty": {
 						"type": "number",
-						"description": "Penalizes tokens that already appear, where `1` means no penalty. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "Penalizes tokens that already appear, where `1` means no penalty. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"prompt_cache_key": {
 						"type": "string",
-						"description": "Groups requests that share a prompt prefix. Not every provider accepts it; see [Prompt caching](/docs/prompt-caching)."
+						"description": "Groups requests that share a prompt prefix. Not every provider accepts it. See [Prompt caching](/docs/prompt-caching)."
 					},
 					"prompt_cache_retention": {
 						"type": "string",
@@ -3353,7 +3359,7 @@
 					},
 					"response_format": {
 						"type": "object",
-						"description": "Ask for JSON, or JSON that matches a schema. Not every provider accepts it; see [Providers](/docs/providers).",
+						"description": "Ask for JSON, or JSON that matches a schema. Not every provider accepts it. See [Providers](/docs/providers).",
 						"properties": {
 							"type": {
 								"type": "string",
@@ -3401,7 +3407,7 @@
 					},
 					"seed": {
 						"type": "integer",
-						"description": "Asks the provider to sample the same way each time. Results can still differ. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "Asks the provider to sample the same way each time. Results can still differ. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"service_tier": {
 						"type": [
@@ -3459,7 +3465,7 @@
 					"temperature": {
 						"type": "number",
 						"default": 1,
-						"description": "The provider decides which values its model accepts. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "The provider decides which values its model accepts. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"tool_choice": {
 						"type": [
@@ -3484,22 +3490,22 @@
 					},
 					"top_logprobs": {
 						"type": "integer",
-						"description": "How many likely tokens to return at each position. Not every provider accepts it; see [Providers](/docs/providers)."
+						"description": "How many likely tokens to return at each position. Not every provider accepts it. See [Providers](/docs/providers)."
 					},
 					"top_k": {
 						"type": "integer",
-						"description": "Sample from the K most likely tokens. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "Sample from the K most likely tokens. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"top_p": {
 						"type": "number",
-						"description": "The provider decides which values its model accepts. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "The provider decides which values its model accepts. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"safety_identifier": {
 						"type": [
 							"string",
 							"null"
 						],
-						"description": "An opaque ID for your end user, such as a hash of your user ID, so the provider can act on that user instead of your whole account. OpenAI, Azure OpenAI, and GPT and Muse models on Google Cloud receive it as sent, Claude as `metadata.user_id`, and Google AI Studio as [a label](/docs/providers/google-ai-studio#end-users). Other deployments go without it, and so does every request with a Stogas-managed credential."
+						"description": "An opaque ID for your end user, such as a hash of your user ID. With it, the provider can act on that user instead of your whole account. OpenAI, Azure OpenAI, and GPT and Muse models on Google Cloud receive it as you sent it. Claude receives it as `metadata.user_id`, and Google AI Studio as [a label](/docs/providers/google-ai-studio#end-users). Other deployments go without it, and so does every request with a Stogas-managed credential."
 					},
 					"user": {
 						"type": [
@@ -3510,7 +3516,7 @@
 					},
 					"verbosity": {
 						"type": "string",
-						"description": "How long the answer is: `low`, `medium` or `high`. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "How long the answer is: `low`, `medium` or `high`. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"reasoning_display": {
 						"type": "string",
@@ -4354,7 +4360,7 @@
 					},
 					"prompt_cache_key": {
 						"type": "string",
-						"description": "Groups requests that share a prompt prefix. Not every provider accepts it; see [Prompt caching](/docs/prompt-caching)."
+						"description": "Groups requests that share a prompt prefix. Not every provider accepts it. See [Prompt caching](/docs/prompt-caching)."
 					},
 					"prompt_cache_retention": {
 						"type": "string",
@@ -4437,15 +4443,15 @@
 					"temperature": {
 						"type": "number",
 						"default": 1,
-						"description": "The provider decides which values its model accepts. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "The provider decides which values its model accepts. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"frequency_penalty": {
 						"type": "number",
-						"description": "Lowers the chance of repeating tokens by how often they appear. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "Lowers the chance of repeating tokens by how often they appear. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"presence_penalty": {
 						"type": "number",
-						"description": "Lowers the chance of repeating tokens that already appear. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "Lowers the chance of repeating tokens that already appear. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"text": {
 						"type": "object",
@@ -4462,22 +4468,22 @@
 					},
 					"top_logprobs": {
 						"type": "integer",
-						"description": "How many likely tokens to return at each position. Not every provider accepts it; see [Providers](/docs/providers)."
+						"description": "How many likely tokens to return at each position. Not every provider accepts it. See [Providers](/docs/providers)."
 					},
 					"top_k": {
 						"type": "integer",
-						"description": "Sample from the K most likely tokens. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "Sample from the K most likely tokens. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"top_p": {
 						"type": "number",
-						"description": "The provider decides which values its model accepts. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "The provider decides which values its model accepts. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"tool_choice": {
 						"type": [
 							"string",
 							"object"
 						],
-						"description": "`auto`, `none`, `required`, one named tool, or [`allowed_tools`](/docs/model-tools#allow-some-of-the-declared-tools). Not every provider accepts every choice; see [Providers](/docs/providers)."
+						"description": "`auto`, `none`, `required`, one named tool, or [`allowed_tools`](/docs/model-tools#allow-some-of-the-declared-tools). Not every provider accepts every choice. See [Providers](/docs/providers)."
 					},
 					"tools": {
 						"type": "array",
@@ -4488,14 +4494,14 @@
 					},
 					"truncation": {
 						"type": "string",
-						"description": "What the provider does with input longer than the context window. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "What the provider does with input longer than the context window. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"safety_identifier": {
 						"type": [
 							"string",
 							"null"
 						],
-						"description": "An opaque ID for your end user, such as a hash of your user ID, so the provider can act on that user instead of your whole account. OpenAI, Azure OpenAI, and GPT and Muse models on Google Cloud receive it as sent, Claude as `metadata.user_id`, and Google AI Studio as [a label](/docs/providers/google-ai-studio#end-users). Other deployments go without it, and so does every request with a Stogas-managed credential."
+						"description": "An opaque ID for your end user, such as a hash of your user ID. With it, the provider can act on that user instead of your whole account. OpenAI, Azure OpenAI, and GPT and Muse models on Google Cloud receive it as you sent it. Claude receives it as `metadata.user_id`, and Google AI Studio as [a label](/docs/providers/google-ai-studio#end-users). Other deployments go without it, and so does every request with a Stogas-managed credential."
 					},
 					"user": {
 						"type": [
@@ -4956,7 +4962,7 @@
 			},
 			"ResponsesInputItem": {
 				"type": "object",
-				"description": "An output item: a message, a tool call, reasoning, a hosted tool call, a tool search, a video call, a program, an MCP item, a compaction, or the `configuration_update` that OpenAI writes after a compaction.",
+				"description": "An output item: a message, reasoning, a tool call, a hosted tool call, a tool search, a video call, a program, an MCP item or a compaction. After a compaction, OpenAI also writes a `configuration_update`.",
 				"properties": {
 					"id": {
 						"type": "string"
@@ -5283,7 +5289,7 @@
 			"ResponsesRequestInputItem": {
 				"type": "object",
 				"additionalProperties": false,
-				"description": "An input item: a message, a tool call, a tool output, reasoning, a hosted tool call, a tool search, a video call, a program or an MCP item from an earlier response, a [message from one of your agents to another](/docs/coding-agents#agents-that-codex-starts), tools that a client declares or [settings that it changes](/docs/reasoning#change-the-effort-in-a-conversation) during the conversation, or OpenAI's compaction items. Send items back as the reply returned them.",
+				"description": "An input item is one of these:\n\n- a message, or a [message from one of your agents to another](/docs/coding-agents#agents-that-codex-starts)\n- a tool output\n- an item from an earlier response: reasoning, a tool call, a hosted tool call, a tool search, a video call, a program, an MCP item or a compaction\n- tools that a client declares, or [settings that it changes](/docs/reasoning#change-the-effort-in-a-conversation), during the conversation\n\nSend items from a response back as you received them.",
 				"properties": {
 					"id": {
 						"type": "string"
@@ -5422,7 +5428,7 @@
 						"type": "string"
 					},
 					"output": {
-						"description": "A tool output: text, a list of [text, image, file, audio and video blocks](/docs/input-files#files-in-tool-results), the output of each command of a `shell_call_output`, the screenshot of a `computer_call_output`, or what a [video call](/docs/providers/openai#video) returned.",
+						"description": "A tool output: text, or a list of [text, image, file, audio and video blocks](/docs/input-files#files-in-tool-results). A `shell_call_output` holds the output of each command, and a `computer_call_output` the screenshot. A [video call](/docs/providers/openai#video) holds what it returned.",
 						"oneOf": [
 							{
 								"type": "string"
@@ -5490,7 +5496,7 @@
 							"object",
 							"string"
 						],
-						"description": "The commands of a `shell_call`, what a `web_search_call` or `web_fetch_call` did, the one action of a `computer_call` from the retired preview, whose fields OpenAI decides, or the name of an `image_generation_call`'s action, such as `generate`.",
+						"description": "What the call did, which depends on its type:\n\n- `shell_call`: its commands\n- `web_search_call` or `web_fetch_call`: its search or the page that it read\n- `computer_call` from the retired preview: its one action, whose fields OpenAI decides\n- `image_generation_call`: the name of its action, such as `generate`",
 						"properties": {
 							"type": {
 								"type": "string",
@@ -5734,7 +5740,7 @@
 							"string",
 							"null"
 						],
-						"description": "What a `program_output` returned, or the image of an `image_generation_call`, in base64. The gateway sends an image to OpenAI with only its `type` and `id`, and OpenAI reads the image from the stored response, so the response needs `store: true` and your own credential."
+						"description": "What a `program_output` returned, or the image of an `image_generation_call`, in base64. The gateway sends an image to OpenAI with only its `type` and `id`. OpenAI reads the image from the stored response, so that response needs `store: true` and your own credential."
 					},
 					"revised_prompt": {
 						"type": "string",
@@ -5958,7 +5964,7 @@
 					},
 					"tools": {
 						"type": "array",
-						"description": "The tools of an `additional_tools` item, which count as tools of the request, the tools that an `mcp_list_tools` item lists, or the function, custom and namespace tools that a `tool_search_output` loads. Codex declares tools in `additional_tools` for some models.",
+						"description": "The tools of the item. Those of an `additional_tools` item count as tools of the request, and Codex declares tools there for some models. An `mcp_list_tools` item lists the tools of a server. A `tool_search_output` loads function, custom and namespace tools.",
 						"items": {
 							"type": "object"
 						}
@@ -6034,7 +6040,7 @@
 			},
 			"ResponsesTextFormat": {
 				"type": "object",
-				"description": "Plain text, JSON, or JSON that matches a schema. Not every provider accepts it; see [Providers](/docs/providers).",
+				"description": "Plain text, JSON, or JSON that matches a schema. Not every provider accepts it. See [Providers](/docs/providers).",
 				"properties": {
 					"type": {
 						"type": "string",
@@ -6175,7 +6181,7 @@
 			},
 			"AnthropicTaskBudget": {
 				"type": "object",
-				"description": "Guides the model and does not lower the hold. See [Anthropic request fields](/docs/providers/anthropic#anthropic-request-fields). A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks).",
+				"description": "Guides the model and does not lower the hold. See [Anthropic request fields](/docs/providers/anthropic#anthropic-request-fields). A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks).",
 				"properties": {
 					"type": {
 						"type": "string",
@@ -6580,7 +6586,7 @@
 								"type": "integer",
 								"minimum": 0,
 								"maximum": 4294967295,
-								"description": "The gateway's own processing time, in microseconds: the time before the first provider call and after the last one until the response was ready, without `rate_limit_wait_ms` and the time of [content processing](/docs/request-records#content-processing) there."
+								"description": "The gateway's own processing time, in microseconds. This is the time before the first provider call, and after the last one until the response was ready. `rate_limit_wait_ms` and the time of [content processing](/docs/request-records#content-processing) do not count."
 							},
 							"rate_limit_wait_ms": {
 								"description": "How long the request waited before its first provider call, or in all without one, because the organization was over its [platform rate](/docs/policies/limits#requests).",
@@ -6599,7 +6605,7 @@
 										"type": "null"
 									}
 								],
-								"description": "Time to first chunk: when the provider's first output of a stream reached the gateway, including output that the model did not write for the client, such as a citation or encrypted reasoning. `null` for requests that are not streamed."
+								"description": "Time to first chunk: when the provider's first output of a stream reached the gateway. Output that the model did not write for the client counts too, such as a citation or encrypted reasoning. `null` for requests that are not streamed."
 							},
 							"ttft_ms": {
 								"anyOf": [
@@ -6612,7 +6618,7 @@
 										"type": "null"
 									}
 								],
-								"description": "Time to first token: when the gateway passed the first thing that the model wrote in a stream on to the client: reasoning, a call of a hosted tool or the answer. `null` for requests that are not streamed, and for a stream without any of them."
+								"description": "Time to first token: when the gateway passed on the first thing that the model wrote in a stream. That is reasoning, a call of a hosted tool or the answer. `null` for requests that are not streamed, and for a stream without any of them."
 							},
 							"ttfat_ms": {
 								"anyOf": [
@@ -6625,7 +6631,7 @@
 										"type": "null"
 									}
 								],
-								"description": "Time to first answer token: when the gateway passed the first answer of a stream on to the client, after any reasoning and hosted tools: text, a refusal, an image or the start of a tool call for your app. `null` for requests that are not streamed, and for a stream without an answer."
+								"description": "Time to first answer token: when the gateway passed on the first answer of a stream, after any reasoning and hosted tools. An answer is text, a refusal, an image or the start of a tool call for your app. `null` for requests that are not streamed, and for a stream without an answer."
 							}
 						},
 						"required": [
@@ -6876,7 +6882,7 @@
 										"type": "string",
 										"pattern": "^[a-z_]{1,64}$"
 									},
-									"description": "The [parameters](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks) that the provider got the request without, such as `seed`. `tools` stands for a tool that the deployment [lacks](/docs/model-tools#tools-that-a-deployment-lacks), `tool_settings` for a setting that only tunes a tool, and `unknown_fields` for the fields that the gateway [doesn't know](/docs/reference/provider-behavior#unknown-fields). Empty when it got everything."
+									"description": "The [parameters](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks) that the provider got the request without, such as `seed`. Empty when it got everything. `tools` stands for a tool that the deployment [lacks](/docs/model-tools#tools-that-a-deployment-lacks). `tool_settings` stands for a setting that only tunes a tool, and `unknown_fields` for fields that the gateway [doesn't know](/docs/reference/provider-behavior#unknown-fields)."
 								},
 								"capped_params": {
 									"type": "array",
@@ -6887,7 +6893,7 @@
 									"description": "The parameters that an [output cap](/docs/policies/output) of your policies lowered for the call: `max_output_tokens`, `reasoning_effort` or `reasoning_max_tokens`. Empty when none did."
 								},
 								"data_handling": {
-									"description": "Where the call sent and kept content, as the catalog states [data handling](/docs/policies/routing-fields#data-handling): the deployment's facts with the credential's account options, what the provider stored and the [hosted tools](/docs/model-tools#hosted-tools) that the request's content reached. For a whole reply to a Responses request, only the hosted tools that the reply called count. `null` for a call without a deployment.",
+									"description": "Where the call sent and kept content, as the catalog states [data handling](/docs/policies/routing-fields#data-handling). It joins the deployment's facts with the credential's account options, what the provider stored and the [hosted tools](/docs/model-tools#hosted-tools) that the request's content reached. For a whole reply to a Responses request, only the hosted tools that the reply called count. `null` for a call without a deployment.",
 									"anyOf": [
 										{
 											"type": "object",
@@ -7191,7 +7197,7 @@
 							"file_url": {
 								"type": "string",
 								"minLength": 1,
-								"description": "An HTTPS URL that the provider downloads. Not every provider accepts it; see [Providers](/docs/providers)."
+								"description": "An HTTPS URL that the provider downloads. Not every provider accepts it. See [Providers](/docs/providers)."
 							},
 							"file_id": {
 								"type": "string",
@@ -7610,7 +7616,7 @@
 					"file_url": {
 						"type": "string",
 						"minLength": 1,
-						"description": "An HTTPS URL that the provider downloads. Not every provider accepts it; see [Providers](/docs/providers)."
+						"description": "An HTTPS URL that the provider downloads. Not every provider accepts it. See [Providers](/docs/providers)."
 					},
 					"file_id": {
 						"type": "string",
@@ -13497,7 +13503,7 @@
 						"items": {
 							"type": "object"
 						},
-						"description": "The conversation. A message has the `user`, `assistant` or `system` role, and its content blocks can be `text`, `image`, `document`, `thinking`, `redacted_thinking`, `compaction`, `tool_use`, `tool_result`, `server_tool_use`, `web_search_tool_result`, `web_fetch_tool_result`, `code_execution_tool_result`, `mcp_tool_use`, `mcp_tool_result` and `mcp_tool_listing`. MCP blocks go only in assistant messages. A `system` message inside the conversation can also hold `tool_addition` and `tool_removal` blocks, `clear_at` and `output_config.effort`. See [Anthropic](/docs/providers/anthropic#change-a-conversation-as-it-runs)."
+						"description": "The conversation. A message has the `user`, `assistant` or `system` role. Its content blocks can be `text`, `image`, `document`, `thinking`, `redacted_thinking`, `compaction`, `tool_use`, `tool_result`, `server_tool_use`, `web_search_tool_result`, `web_fetch_tool_result`, `code_execution_tool_result`, `mcp_tool_use`, `mcp_tool_result` and `mcp_tool_listing`. MCP blocks go only in assistant messages. A `system` message inside the conversation can also hold `tool_addition` and `tool_removal` blocks, `clear_at` and `output_config.effort`. See [Anthropic](/docs/providers/anthropic#change-a-conversation-as-it-runs)."
 					},
 					"max_tokens": {
 						"type": "integer",
@@ -13550,15 +13556,15 @@
 					},
 					"temperature": {
 						"type": "number",
-						"description": "The provider decides which values its model accepts. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "The provider decides which values its model accepts. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"top_p": {
 						"type": "number",
-						"description": "The provider decides which values its model accepts. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "The provider decides which values its model accepts. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"top_k": {
 						"type": "integer",
-						"description": "Sample from the K most likely tokens. A deployment without it runs the request without it; see [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
+						"description": "Sample from the K most likely tokens. A deployment without it runs the request without it. See [Compatibility notes](/docs/reference/provider-behavior#parameters-that-a-deployment-lacks)."
 					},
 					"thinking": {
 						"type": "object",
@@ -13639,7 +13645,7 @@
 						"items": {
 							"type": "object"
 						},
-						"description": "The tools that the model can call: tools that you define, which can set `defer_loading`, `strict`, `input_examples` and `eager_input_streaming`, Anthropic's dated `web_search`, `web_fetch` and [`code_execution`](/docs/providers/anthropic#code-execution) versions, Claude's [client tools](/docs/providers/anthropic#client-tools) and [tool search](/docs/providers/anthropic#tool-search), and one `mcp_toolset` for each server in `mcp_servers`. See [Tools](/docs/model-tools)."
+						"description": "The [tools](/docs/model-tools) that the model can call:\n\n- tools that you define, which can set `defer_loading`, `strict`, `input_examples` and `eager_input_streaming`\n- Anthropic's dated versions of `web_search`, `web_fetch` and [`code_execution`](/docs/providers/anthropic#code-execution)\n- Claude's [client tools](/docs/providers/anthropic#client-tools) and [tool search](/docs/providers/anthropic#tool-search)\n- one `mcp_toolset` for each server in `mcp_servers`"
 					},
 					"mcp_servers": {
 						"type": "array",
