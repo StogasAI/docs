@@ -1,19 +1,21 @@
 ---
 title: Julia
-description: Use Julia's OpenAI and HTTP clients with the native Stogas verifier.
+description: Use Julia's OpenAI and HTTP clients through verified transport.
 icon: logo:julia
 ---
 
 Use [OpenAI.jl](https://github.com/JuliaML/OpenAI.jl) for ordinary requests and
-[HTTP.jl](https://github.com/JuliaWeb/HTTP.jl) for streaming. Both use the local URL
-provided by the same native Stogas transport. This example uses Julia 1.13 on Linux.
+[HTTP.jl](https://github.com/JuliaWeb/HTTP.jl) for streaming. Both use the local URL of one native transport.
+This example uses Julia 1.13 on Linux.
 
 ## Install
 
-Download the native verifier archive for your processor from
-[Releases](https://github.com/StogasAI/stogas/releases). Set
-`STOGAS_LIBRARY` to the full path of its shared library, and set
-`STOGAS_API_KEY` and `STOGAS_MODEL` in your environment.
+Download `stogas-v<version>-linux-amd64.tar.gz`, or the `arm64` one, from the
+[SDK release](https://github.com/StogasAI/stogas/releases) and extract it. Then set these environment variables:
+
+- `STOGAS_LIBRARY` to the full path of `libstogas_ffi.so`
+- `STOGAS_API_KEY` to your API key
+- `STOGAS_MODEL` to the ID of a model
 
 Save this as `Project.toml` in an empty directory:
 
@@ -38,9 +40,8 @@ julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
 ## Start the transport
 
-Save this as `transport.jl`. Julia's `ccall` uses our native C ABI directly. The
-helper owns the returned handle and releases it when closed. Keep the library
-loaded for the lifetime of the process.
+Save this as `transport.jl`. It calls the native library with Julia's `ccall`, and releases the transport when
+you close it. Keep the library loaded until the process ends.
 
 ```julia
 module StogasNative
@@ -83,14 +84,12 @@ end
 end
 ```
 
-The default uses native attested TLS. Pass
-`configuration=Dict("security"=>"e2ee")` to the constructor for E2EE.
+The default is attested TLS. For E2EE, pass `configuration=Dict("security"=>"e2ee")` to the constructor.
 
 ## Read a stream
 
-Save this as `stream.jl`. This reader handles SSE comments and line endings,
-checks errors, and requires the completion marker. It reports an incomplete
-stream if the connection closes early. Automatic retries and redirects are off.
+Save this as `stream.jl`. It skips comment lines, stops at an error event and requires the `[DONE]` event, so
+it reports a stream that was cut off. Retries and redirects are off.
 
 ```julia
 using HTTP, JSON
@@ -168,9 +167,8 @@ end
 
 ## Send a request
 
-Save this as `main.jl` beside the other files. It streams by default, and `--no-stream`
-uses the OpenAI client's ordinary request method. Ctrl+C cancels the request and
-closes the transport.
+Save this as `main.jl` beside the other files. It streams by default, and `--no-stream` uses the OpenAI
+client's ordinary request. Ctrl+C cancels the request and closes the transport.
 
 ```julia
 using OpenAI
@@ -217,18 +215,15 @@ julia --project=. main.jl
 julia --project=. main.jl --no-stream
 ```
 
-Reuse the transport in a long-running application and close it after its active
-requests finish. A failure can follow partial output, so do not replay inference
-automatically. The verifier checks encrypted stream completion before releasing
-the final application event.
+- Reuse the transport in a long-running application, and close it after its requests finish.
+- A stream that fails after some output is incomplete. Do not send the request again by itself, because the
+  model may already have run.
 
-For signed response metadata and automatic receipt verification, add
-`"Stogas-Metadata"=>"v1"` to the streaming request headers. For OpenAI.jl, add
-`additional_headers=["Stogas-Metadata"=>"v1"]` to `create_chat`.
+For a [receipt](/docs/receipts) that the transport checks, add `"Stogas-Metadata"=>"v1"` to the headers of the
+streaming request. For OpenAI.jl, add `additional_headers=["Stogas-Metadata"=>"v1"]` to `create_chat`.
 
-`STOGAS_BASE_URL` optionally selects a separately running [verifier CLI](/docs/cli).
-Keep its complete URL, including the path. When set, the example uses that
-transport instead of loading the native library.
+To use a separately running [CLI](/docs/cli), set `STOGAS_BASE_URL` to its complete printed URL. The example
+then loads no native library.
 
 ## Options
 

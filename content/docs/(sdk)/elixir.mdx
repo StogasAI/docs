@@ -1,17 +1,17 @@
 ---
 title: Elixir
-description: Use the OpenAI Elixir client with a supervised verifier transport.
+description: Use the OpenAI Elixir client through a supervised verified transport.
 icon: logo:elixir
 ---
 
-Use [OpenaiEx](https://hexdocs.pm/openai_ex/) for ordinary requests and streaming.
-The verifier runs as a child process and supplies the client's local base URL.
-This example uses Elixir 1.20 and Erlang/OTP 29 on Linux.
+Use [OpenaiEx](https://hexdocs.pm/openai_ex/) for ordinary requests and streaming. Our
+[CLI](/docs/cli) runs as a child process and gives the client a local base URL. This example uses
+Elixir 1.20 and Erlang/OTP 29 on Linux.
 
 ## Install
 
-Install the [verifier CLI](/docs/cli) and put `stogas` on your `PATH`.
-Set `STOGAS_API_KEY` and `STOGAS_MODEL` in your environment.
+[Install the CLI](/docs/cli#install), so that `stogas` is on your `PATH`. Set `STOGAS_API_KEY` and
+`STOGAS_MODEL` in your environment.
 
 Save this as `mix.exs` in an empty directory, then run `mix deps.get`:
 
@@ -29,9 +29,8 @@ end
 
 ## Supervise the transport
 
-Save this as `transport.exs`. The helper starts the CLI on an available local
-port, reads its URL and owns its lifetime. The CLI's `--exit-on-stdin-close`
-option closes it when the owning process exits, including after a crash.
+Save this as `transport.exs`. The helper starts the CLI on a free local port and reads its URL. The CLI's
+`--exit-on-stdin-close` option ends it when the owning process exits, also after a crash.
 
 ```elixir
 defmodule StogasTransport do
@@ -115,11 +114,11 @@ defmodule StogasTransport do
 end
 ```
 
-The default uses native attested TLS. Start with
-`StogasTransport.start_link(args: ["--security", "e2ee"])` for E2EE.
-In an OTP application, place this module in `lib/` and add it to your supervision
-tree. Reuse its transport across requests. Restart the transport after an exit,
-but do not automatically replay an interrupted inference.
+- The default is attested TLS. For E2EE, start it with
+  `StogasTransport.start_link(args: ["--security", "e2ee"])`.
+- In an OTP application, put this module in `lib/` and add it to your supervision tree.
+- Reuse the transport for all requests. Restart it after an exit, but do not send an interrupted request
+  again by itself, because the model may already have run.
 
 ## Send a request
 
@@ -199,25 +198,19 @@ mix run main.exs
 mix run main.exs --no-stream
 ```
 
-`STOGAS_BASE_URL` optionally selects an already running verifier CLI. Keep the
-complete printed URL, including its path. When set, the example uses that
-transport instead of starting a child.
+To use a CLI that already runs, set `STOGAS_BASE_URL` to its complete printed URL. The example then starts
+no child.
 
-For signed response metadata and automatic receipt verification, add
-`OpenaiEx.with_additional_headers([{"Stogas-Metadata", "v1"}])` to the client
-pipeline. The verifier checks authenticated completion before releasing the final
-application event.
+For a [receipt](/docs/receipts) that the CLI checks, add
+`OpenaiEx.with_additional_headers([{"Stogas-Metadata", "v1"}])` to the client pipeline.
 
 ## Cancel and close
 
-Run a request in a supervised task when the application needs to cancel it.
-Shut down that task with `Task.shutdown/2`. Partial output is incomplete delivery,
-not a successful result. Never retry it automatically. Keep the shared transport
-alive for other requests and close it after those requests finish.
-
-`StogasTransport.close(pid)` closes the parent pipe. The CLI then allows up to
-five seconds for native cleanup. Removing the child from your supervision tree
-has the same effect.
+- To be able to cancel a request, run it in a supervised task and end that task with `Task.shutdown/2`. The
+  output is then incomplete.
+- Keep the shared transport for other requests, and close it once they finished.
+- `StogasTransport.close(pid)` closes the parent pipe, and so does removing the child from your supervision
+  tree. The CLI then takes up to five seconds to end.
 
 ## Options
 

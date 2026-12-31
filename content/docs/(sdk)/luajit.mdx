@@ -1,12 +1,12 @@
 ---
 title: LuaJIT
-description: Stream requests through the Stogas verifier using LuaJIT FFI.
+description: Stream responses from LuaJIT through our native library and libcurl.
 icon: logo:lua
 ---
 
-Use LuaJIT's FFI to run the native verifier in your process, then send requests with
-[Lua-cURL](https://lua-curl.github.io/lcurl/). This example uses LuaJIT 2.1,
-Lua-cURL 0.3.13 and lua-cjson on Linux.
+Load our native library through LuaJIT's FFI, and send requests with
+[Lua-cURL](https://lua-curl.github.io/lcurl/). This example uses LuaJIT 2.1, Lua-cURL 0.3.13 and
+lua-cjson on Linux.
 
 ## Install
 
@@ -18,16 +18,18 @@ sudo luarocks --lua-version=5.1 install Lua-cURL 0.3.13-1 LUA_INCDIR=/usr/includ
   CURL_INCDIR="$(pkg-config --variable=includedir libcurl)" CURL_LIBDIR="$(pkg-config --variable=libdir libcurl)"
 ```
 
-Download the Linux native verifier archive for your processor from
-[Releases](https://github.com/StogasAI/stogas/releases). Set
-`STOGAS_LIBRARY` to the full path of its `.so` file. Set `STOGAS_API_KEY`
-and `STOGAS_MODEL` in your environment.
+Download `stogas-v<version>-linux-amd64.tar.gz`, or the `arm64` one, from the
+[SDK release](https://github.com/StogasAI/stogas/releases) and extract it. Then set these environment variables:
+
+- `STOGAS_LIBRARY` to the full path of `libstogas_ffi.so`
+- `STOGAS_API_KEY` to your API key
+- `STOGAS_MODEL` to the ID of a model
 
 ## Start the transport
 
-Save this as `transport.lua`. It starts the verifier and owns its native handle.
-Call `close()` after your requests finish. The default uses native attested TLS.
-Pass `{ security = "e2ee" }` as the second argument to select E2EE.
+Save this as `transport.lua`. It starts the transport and owns its native handle, so call `close()` after
+your requests finish. The default is attested TLS. For E2EE, pass `{ security = "e2ee" }` as the second
+argument.
 
 ```lua
 local ffi = require "ffi"
@@ -72,9 +74,9 @@ end
 
 ## Stream a response
 
-Save this as `main.lua` beside `transport.lua`. It sends one Chat Completions request,
-ignores SSE comments, and reads through the end of the response. A stream error or
-missing completion marker produces a failure even if some text has arrived.
+Save this as `main.lua` beside `transport.lua`. It sends one Chat Completions request, skips comment lines and
+reads the response to its end. A stream with an error, or without its `[DONE]` event, fails even when some
+text arrived.
 
 ```lua
 package.path = (arg[0]:match("^(.*[/\\])") or "./") .. "?.lua;" .. package.path
@@ -170,23 +172,20 @@ end
 luajit main.lua
 ```
 
-Reuse the transport in a long-running application. Close its active HTTP streams
-before closing the transport. Stopping early is cancellation, not successful
-completion. Do not replay a request whose delivery is uncertain.
+- Reuse the transport in a long-running application, and close its HTTP streams before the transport.
+- A stream that you stop reading early is incomplete. Do not send the request again by itself, because the
+  model may already have run.
+- For one buffered response, run `luajit main.lua --no-stream`.
+- Ctrl+C cancels the request and closes the transport.
 
-To request metadata and automatic receipt verification, add the following string
-to the `httpheader` list:
+For a [receipt](/docs/receipts) that the transport checks, add this string to the `httpheader` list:
 
 ```lua
 "Stogas-Metadata: v1"
 ```
 
-`STOGAS_BASE_URL` is optional and points to a separately managed verifier proxy.
-When set, this example does not start an embedded transport. Use the URL returned
-by the [verifier CLI](/docs/sdk-overview), including its path.
-
-Run `luajit main.lua --no-stream` for one completed response. Ctrl+C cancels a
-quiet stream and releases its HTTP connection and native transport.
+To use a separately running [CLI](/docs/cli), set `STOGAS_BASE_URL` to its complete printed URL. The example
+then starts no transport of its own.
 
 ## Options
 

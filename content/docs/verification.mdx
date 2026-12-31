@@ -5,9 +5,10 @@ icon: FingerprintPattern
 ---
 
 Before the SDK sends your API key or prompt, it checks on your device that the gateway runs an
-approved release on genuine AMD SEV-SNP hardware. Native packages and browser WebAssembly use the
-same Rust verifier. If a check fails, the SDK sends nothing. Verification checks dates against your
-device clock, which must be right to within an hour.
+approved release on genuine AMD SEV-SNP hardware. If a check fails, the SDK sends nothing.
+
+Native packages and browsers use the same verifier, which is written in Rust. It checks dates against
+your device's clock, which must be right to within an hour.
 
 ## What the SDK checks
 
@@ -27,30 +28,38 @@ The SDK has our root key, Sigstore's root keys and AMD's root certificates built
 evidence cannot replace them.
 
 Only the root key can authorize or retire an online signing key. It does so in the key manifest,
-which expires 24 hours after signing and which we renew several times a day. The evidence expires
-with the key manifest that it holds. The evidence document names the exact Sigstore keys, so the
-SDK keeps working when Sigstore changes its keys.
+which expires 24 hours after signing and which we renew several times a day. The evidence expires with
+the key manifest that it holds.
 
-The gateway's TLS, E2EE and receipt-signing keys are generated inside the VM and never leave it.
+The evidence document names Sigstore's current keys, so the SDK keeps working when Sigstore changes
+them.
+
+Each gateway makes its keys for TLS, E2EE and receipts inside the VM, and they never leave it.
 
 ## Batched attestation
 
-The gateway puts the challenges of connections that arrive together into a Merkle tree, and the
-chip signs one report over the tree's root. Your client gets that report and a proof, at most 644
-bytes, that its challenge is in the tree. Every connection still gets a report made after its
-challenge, and one report serves up to 1,024 new connections. Other clients' challenges appear in
-the proof only as hashes.
+A chip signs only a few hundred reports a second, so one report serves up to 1,024 new connections.
+The gateway puts the challenges of connections that arrive together into a Merkle tree, and the chip
+signs a report over the tree's root.
+
+Your client gets that report and a proof, at most 644 bytes, that its own challenge is in the tree. The
+report is therefore made after your client's challenge, as it would be for a single connection. The
+proof shows the challenges of other clients only as hashes.
 
 The gateway also signs the root with its boot record's keys for ML-DSA-87 and ECDSA P-384. The SDK
 requires these signatures as well as the chip's.
 
 ## Hardware policy
 
-The hardware policy lists each approved chip by its ID, with the minimum firmware and microcode
-versions for its model, the provider that runs it and its region: the ISO 3166 code of a country,
-such as `FR`, or of a subdivision, such as `US-VA`. The provider and region are
-[our statement](/docs/security-model#what-the-hardware-does-not-protect). Each release also fixes
-its own VM settings, such as debugging off. A gateway must meet both.
+The hardware policy lists each approved chip by its ID, with:
+
+- the minimum versions of firmware and microcode for its model
+- the provider that runs it
+- its region, as the ISO 3166 code of a country or a subdivision, such as `FR` or `US-VA`
+
+The provider and region are [our statement](/docs/security-model#what-the-hardware-does-not-protect).
+Each release also fixes its own VM settings, such as debugging off. A gateway must meet the policy and
+the settings of its release.
 
 During a firmware update, the policy can allow more than one configuration for the same chip. A
 gateway must meet every requirement of one of them. When the update is done, we remove the old
@@ -60,34 +69,37 @@ configuration, and gateways that still use it lose their approval.
 
 The SDK loads evidence when it starts, and once more if a connection needs newer evidence. While you
 send requests, it checks for newer evidence every few minutes, so no request relies on a copy that it
-last checked over five minutes ago. The check doesn't depend on the gateway, so your client stops
-using a release that we withdrew even if someone keeps it running. When the evidence hosts don't
-answer, the SDK goes on with its copy, which expires within 24 hours. The
-[SDK](/docs/sdk-overview#options) and the [CLI](/docs/cli#serve) can also load new evidence on request.
+last checked over five minutes ago.
+
+The check does not depend on the gateway. Your client therefore stops using a release that we withdrew,
+even if someone keeps it running. When the evidence hosts do not answer, the SDK goes on with its copy,
+which expires within 24 hours.
+
+The [SDK](/docs/sdk-overview#options) and the [CLI](/docs/cli#serve) can also load new evidence on
+request.
 
 Evidence comes from `evidence.stogas.ai`, with an independent copy at another cloud provider as a
-fallback. Each change to the evidence gets the next revision number, and under one key manifest the SDK
-rejects evidence older than the newest revision it has seen.
+fallback. Each change to the evidence gets the next revision number. Under one key manifest, the SDK
+rejects evidence that is older than the newest revision that it has seen.
 
-Gateways check the evidence about every two minutes. When we withdraw a release, or required
-evidence expires, the gateway stops accepting new requests. Requests that are running finish.
+Gateways check the evidence about every two minutes. A gateway whose release we withdraw, or whose
+evidence expires, accepts no new requests and finishes those that are running.
 
 ### Revocation
 
-A publisher that holds back a newer AMD revocation list can delay a revocation only until the older
-list expires, and once the SDK has seen a revocation, older evidence cannot undo it.
+Someone who holds back a newer AMD revocation list can delay a revocation only until the older list
+expires. Once the SDK has seen a revocation, older evidence cannot undo it.
 
 ## Trust
 
-The [Trust page](https://stogas.ai/trust) shows the current evidence and its history, checked in your browser
-with the same verifier.
+The [Trust page](https://stogas.ai/trust) shows the current evidence and its history, checked in your
+browser with the same verifier.
 
-- History lists each release, catalog and key manifest at the evidence revision that first listed
-  it, and the hardware policy at each revision that changed it, including a change back to an
-  earlier policy.
-- Past boots stay checkable after keys rotate or AMD lists expire, because we keep the original
+- **History** lists each release, catalog and key manifest at the evidence revision that first listed
+  it. It lists the hardware policy at each revision that changed it.
+- **Past boots** stay checkable after keys rotate or AMD's lists expire, because we keep the original
   evidence. New connections always need current evidence.
-- A saved receipt or a request record's proof is checked against the boot that signed it. See
+- **A saved receipt or a request record's proof** is checked against the boot that signed it. See
   [Check on the Trust page](/docs/receipts#check-on-the-trust-page).
 
 ## Check one signature yourself
@@ -113,8 +125,8 @@ check evidence.json online.json # The key that it authorizes signed the evidence
 ```
 
 Each check prints `Signature Verified Successfully`. To check another algorithm, replace `mldsa87` with
-its name in the evidence, and add `-digest sha384` for `ecdsa_p384`. The SDK checks all three, the
-public log, the build proofs and the dates as well.
+its name in the evidence, and add `-digest sha384` for `ecdsa_p384`. The SDK checks all three, and also
+the public log, the build proofs and the dates.
 
 ## Rekor entries
 
@@ -127,10 +139,11 @@ Every key manifest, evidence revision and boot record is a `hashedrekord` entry 
 v2 log, signed by one of these keys. The SDK rejects an entry that any other key submitted. The
 first line of the checkpoint in any of our entries names the log.
 
-An entry logs the hash of a whole signed document, so the entry of an evidence revision covers
-every catalog, gateway release, hardware policy and Sigstore key in it. GitHub and GitLab log
-their build proofs themselves, and the SDK accepts GitLab's proof only from a Rekor v2 log. AMD
-signs its own certificates and revocation lists, so they need no entry.
+An entry logs the hash of a whole signed document. The entry of an evidence revision therefore covers
+every catalog, gateway release, hardware policy and Sigstore key in it.
+
+GitHub and GitLab log their build proofs themselves, and the SDK accepts GitLab's proof only from a
+Rekor v2 log. AMD signs its own certificates and revocation lists, so they need no entry.
 
 ### Monitor our entries
 
@@ -140,11 +153,12 @@ describes. An entry is ours when the public key in its body is one of these keys
 proof of a release names the release's repository in its certificate, such as
 `https://gitlab.com/stogasai/gateway//.gitlab-ci.yml@refs/tags/v<version>`.
 
-- A monitor result does not prove that we signed the document, because a submission key cannot
-  approve anything on its own. Check the document's signature and its digest against the log entry.
+- An entry does not prove that we signed the document, because a submission key cannot approve anything
+  on its own. Check the document's signature and its digest against the entry.
 - One document can have more than one entry. A retry can log the same entry again, and anyone can
   log the second form of an ECDSA signature, which the SDK rejects.
-- An entry can have no published document when we gave up its publication after a lost reply.
-  `https://evidence.stogas.ai/ledger/rekor/<leaf>.json` says what each entry that we made is, and
-  which release a GitLab build proof in the evidence belongs to, where `<leaf>` is the entry's
-  RFC 6962 leaf hash in hex.
+- An entry can have no published document, when we gave up its publication after a lost reply.
+
+`https://evidence.stogas.ai/ledger/rekor/<leaf>.json` says what each entry that we made is, where
+`<leaf>` is the entry's RFC 6962 leaf hash in hex. It also names the release of each GitLab build proof
+in the evidence.

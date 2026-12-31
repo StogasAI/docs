@@ -42,20 +42,24 @@ Do not put a key with wide permissions in public browser code. Give browsers a k
 | E2EE response body                             | 64 MiB    |
 | Time to send the request body                  | 5 minutes |
 
-Objects, arrays and scalar values each count as one JSON value. Property names and text inside
-strings do not. A request over a size limit returns `413` with the limit in its message, and a body
-that takes longer than five minutes returns `408`. Base64 attachments count toward the body size.
-When a gateway runs short of memory, it ends the slowest uploads first with
-`503 gateway_capacity_exceeded`.
+- Objects, arrays and scalar values each count as one JSON value. Property names and text inside strings
+  do not.
+- Base64 attachments count toward the body size.
+- A request over a size limit returns `413` with the limit in its message.
+- A body that takes longer than five minutes returns `408`.
+- A gateway that runs short of memory ends the slowest uploads first, with
+  `503 gateway_capacity_exceeded`.
 
-There is no limit per IP address. A new TLS connection or E2EE session that waits for 5 seconds is
-refused: the TLS handshake fails, or the setup returns `503`. Reuse connections and E2EE sessions,
-because opening one costs a gateway far more than a request on it. An unused connection stays open for
-at least 5 minutes, unless too many clients leave theirs unused.
+There is no limit per IP address. Reuse connections and E2EE sessions, because opening one costs a gateway
+far more than a request on it. A new TLS connection or E2EE session that waits for 5 seconds is refused:
+the TLS handshake fails, or the setup returns `503`. An unused connection stays open for at least 5
+minutes, unless too many clients leave theirs unused.
 
-A busy gateway shares its processors and memory between organizations, so the large requests of one
-do not delay the others. A request that cannot start within 5 seconds, and a request of an
-organization that uses more than its share, get `429 rate_limit_exceeded` with `Retry-After`.
+A busy gateway shares its processors and memory between organizations, so the large requests of one do not
+delay the others. Two kinds of requests get `429 rate_limit_exceeded` with `Retry-After`:
+
+- a request that cannot start within 5 seconds
+- a request of an organization that uses more than its share
 
 Providers apply their own limits on files, context and output. Your organization's
 [limits](/docs/policies/limits) also apply.
@@ -66,19 +70,22 @@ Providers apply their own limits on files, context and output. Your organization
   client sets it.
 - Ordinary HTTPS, and the outer HTTPS of E2EE, accept TLS 1.2 and TLS 1.3. E2EE provides its own
   post-quantum protection inside outer HTTPS.
-- E2EE records are ordered and authenticated, and every exchange ends with an authenticated
-  terminal record. A cut or changed exchange cannot report success, and trailing bytes are
-  rejected.
+- E2EE records are ordered and authenticated, and every exchange ends with an authenticated terminal
+  record. A cut or changed exchange therefore cannot report success. Trailing bytes are rejected.
 - The SDK never repeats an inference after an ambiguous disconnect.
 
 See [Connection modes](/docs/connection-modes).
 
 ## Receipt format
 
-Send `Stogas-Metadata: v1` to get a final `stogas` object with usage, routing and provider details,
-a receipt and its salts. A buffered response adds the object to the JSON. A Chat Completions stream
-sends it in one more chunk, with empty `choices`, before `data: [DONE]`. A Responses or Messages
-stream adds it as a `stogas` field of its terminal event.
+Send `Stogas-Metadata: v1` to get a final `stogas` object with usage, routing and provider details, a
+receipt and its salts:
+
+| Response                       | Where the object is                                        |
+| ------------------------------ | ---------------------------------------------------------- |
+| A buffered response            | A field of its JSON                                        |
+| A Chat Completions stream      | One more chunk with empty `choices`, before `data: [DONE]` |
+| A Responses or Messages stream | A field of its terminal event                              |
 
 The `receipt` field has the schema `stogas.receipt.v1`:
 
@@ -90,88 +97,142 @@ The `receipt` field has the schema `stogas.receipt.v1`:
 | `events_commitment`   | The commitment to the events, as lowercase hex. Only Responses streams have it |
 | `signature`           | The gateway's `mldsa87`, `ecdsa_p384` and `hss_lms` [signatures](#signatures)  |
 
-`salts.request` and `salts.response` are 32 bytes each, as lowercase hex. Only the client
-receives them. They are random, unless the request sends a
-[proof key](/docs/receipts#prove-a-request-without-its-receipt) as `Stogas-Proof-Key`: 32 bytes as
-unpadded base64url. Each side's salt is then HKDF-SHA512 (RFC 5869) of the key, without a salt, with
-`stogas.receipt.v1.salt`, a zero byte, the request ID as 36 lowercase characters, a zero byte and
-`request` or `response` as its info. The request record keeps the commitments under these salts,
-with or without a receipt.
+### What the signatures cover
 
-Each side's commitment is the SHA-512 of `stogas.receipt.v1.commitment`, a zero byte, `request` or
-`response`, a zero byte, the side's salt and the SHA-512 of the side's content as RFC 8785 JSON. The
-commitment to a stream's events has `events` in that place, and the response's salt. Content is JSON
-objects without duplicate keys or invalid Unicode, at most 128 levels deep, whose integers are from
--9007199254740991 to 9007199254740991:
+`‖` joins bytes, and `00` is a zero byte. Commitments and hashes are their 64 bytes here, not hex:
 
-- A request is its body without the top-level `encryption_keys`.
-- A buffered response is its body without the top-level `stogas`.
-- A stream is read without the `stogas` object and without the Chat Completions chunk that carries
-  it.
-- A Responses stream is the `response` of its `response.completed` or `response.incomplete` event. Its
-  events are the array of each event's `data` object, in order, up to and with that event. An event
-  whose name is not the object's `type` cannot be read.
-- A Chat Completions stream is the `chat.completion` that its chunks assemble to. `id`, `created`,
-  `model` and `system_fingerprint` come from the first chunk that sets them, where `""` and `0` set
-  nothing. `service_tier`, `speed`, `inference_geo`, `diagnostics`, `usage` and
-  `prompt_filter_results` come from the last chunk that has them. Choices are matched by `index`:
-  each keeps its last `finish_reason`, `stop_sequence` and `stop_details`, appends the `content` and
-  `refusal` of its `logprobs`, and lists each chunk's `content_filter_results`. Its deltas build its
-  `message`: `role` must not change, `content`, `refusal`, `reasoning` and `reasoning_content` are
-  joined, and `annotations` and `images` are appended. `tool_calls` and `reasoning_details` are
-  matched by `index`: their `id`, `type`, `cache_control` and the `name` of a `function` or `custom`
-  call must not change, and their text is joined, which is a function's `arguments` and a custom
-  call's `input`. A field that is null or missing in every chunk is left out, and a chunk with any
-  other field cannot be assembled.
-- A Messages stream is the message that its events assemble to. `message_start` gives the message,
-  and each `content_block_start` adds its block to `content`, with an `index` equal to the number
-  of blocks before it. Each `content_block_delta` changes the unfinished block at its `index`:
-  `text_delta`, `thinking_delta` and `input_json_delta` join their text, `citations_delta` adds its
-  citation to `citations`, and `signature_delta` and `compaction_delta` replace the fields that they
-  hold. When a block stops, or the message stops before it, input text that is a JSON object
-  becomes its `input`, and any other input text becomes `input` as a string. `message_delta` sets
-  each field of its `delta` that is not null on the message, and each field of its `usage` that is
-  not null on the message's `usage`. Its other fields that are not null, and those of
-  `message_stop`, are set on the message. `ping` carries nothing, and any other event, delta type
-  or delta field cannot be assembled.
+```text
+commitment = SHA-512("stogas.receipt.v1.commitment" ‖ 00 ‖ side ‖ 00 ‖ salt ‖ SHA-512(content))
 
-Comment lines, such as keepalives, are not part of a stream's content.
+signed     = "stogas.receipt.v1" ‖ 00 ‖ request commitment ‖ response commitment
+             ‖ events commitment ‖ SHA-512(object)
+```
 
-Each signature covers `stogas.receipt.v1`, a zero byte, the request commitment, the response
-commitment, the events commitment of a Responses stream, and the SHA-512 of the RFC 8785 `stogas`
-object without its `receipt` and `salts`. Commitments and hashes are their 64 bytes here, not hex.
-That object's `policy_versions_sha512` is the SHA-512 of the RFC 8785 canonical JSON of a list
-with the `scope`, `id` and `sha512` of each of the request record's `policy_versions`, in order. See
-[Check which policies applied](/docs/receipts#check-which-policies-applied).
+- `side` is `request`, `response` or `events`, and `content` is that side's
+  [content](#content-of-a-receipt) as RFC 8785 JSON.
+- `salt` is `salts.request` for the request, and `salts.response` for the response and its events. Each has
+  32 bytes, as lowercase hex in the object. Only the client receives them.
+- A response that is not a Responses stream has no events commitment, and `signed` leaves it out.
+- `object` is the `stogas` object without its `receipt` and `salts`, as RFC 8785 JSON.
+- Its `policy_versions_sha512` is the SHA-512 of the RFC 8785 JSON of a list. The list has the
+  `scope`, `id` and `sha512` of each of the request record's `policy_versions`, in order. See
+  [Check which policies applied](/docs/receipts#check-which-policies-applied).
+
+The salts are random, unless the request sends a
+[proof key](/docs/receipts#prove-a-request-without-its-receipt) as `Stogas-Proof-Key`, which is 32 bytes
+as unpadded base64url. HKDF ([RFC 5869](https://www.rfc-editor.org/rfc/rfc5869)) then makes them from the
+key, with no salt of its own and the request ID as 36 lowercase characters:
+
+```text
+salt = HKDF-SHA512(proof key, info = "stogas.receipt.v1.salt" ‖ 00 ‖ request ID ‖ 00 ‖ side)
+```
+
+The request record keeps the commitments under these salts, with or without a receipt.
+
+### Content of a receipt
+
+| Side                             | Content                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------- |
+| A request                        | Its body without the top-level `encryption_keys`                                |
+| A buffered response              | Its body without the top-level `stogas`                                         |
+| A Responses stream               | The `response` of its `response.completed` or `response.incomplete` event       |
+| The events of a Responses stream | The array of each event's `data` object, in order, up to and with that event    |
+| A Chat Completions stream        | The `chat.completion` that its [chunks assemble to](#a-chat-completions-stream) |
+| A Messages stream                | The message that its [events assemble to](#a-messages-stream)                   |
+
+- Content is JSON objects without duplicate keys or invalid Unicode, at most 128 levels deep. Their integers
+  are from -9007199254740991 to 9007199254740991.
+- A stream is read without the `stogas` object, without the Chat Completions chunk that carries it and
+  without comment lines, such as keepalives.
+- A Responses event whose name is not its object's `type` cannot be read.
+
+### A Chat Completions stream
+
+| Field                                                                                     | What it takes from the chunks                     |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `id`, `created`, `model`, `system_fingerprint`                                            | The first value, where `""` and `0` count as none |
+| `service_tier`, `speed`, `inference_geo`, `diagnostics`, `usage`, `prompt_filter_results` | The last value                                    |
+| `choices`                                                                                 | One entry for each `index`                        |
+| `finish_reason`, `stop_sequence`, `stop_details` of a choice                              | The last value                                    |
+| `logprobs` of a choice                                                                    | All `content` and `refusal` entries, appended     |
+| `content_filter_results` of a choice                                                      | A list with each chunk's value                    |
+| `message.role`                                                                            | The value, which must not change                  |
+| `message.content`, `message.refusal`, `message.reasoning`, `message.reasoning_content`    | All text, joined                                  |
+| `message.annotations`, `message.images`                                                   | All entries, appended                             |
+| `message.tool_calls`, `message.reasoning_details`                                         | One entry for each `index`, with its text joined  |
+
+- The text of a tool call is a function's `arguments` or a custom call's `input`. The text of a reasoning
+  detail is its `summary`, `text`, `signature` and `data`.
+- Their `id`, `type` and `cache_control` must not change, and neither must the `name` of a `function` or
+  `custom` call.
+- A field that is null or missing in every chunk is left out.
+- A chunk with any other field cannot be assembled.
+
+### A Messages stream
+
+| Event                 | Effect                                                                                                           |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `message_start`       | Gives the message                                                                                                |
+| `content_block_start` | Adds its block to `content`. Its `index` is the number of blocks before it.                                      |
+| `content_block_delta` | Changes the unfinished block at its `index`, by the type of its delta                                            |
+| `content_block_stop`  | Ends the block. Input text that is a JSON object becomes its `input`, and any other becomes `input` as a string. |
+| `message_delta`       | Sets the fields of its `delta` on the message, those of its `usage` on the message's `usage`, and its others     |
+| `message_stop`        | Sets its fields on the message, and ends a block that has not stopped                                            |
+| `ping`                | None                                                                                                             |
+
+| Delta                                              | Effect                            |
+| -------------------------------------------------- | --------------------------------- |
+| `text_delta`, `thinking_delta`, `input_json_delta` | Joins its text                    |
+| `citations_delta`                                  | Adds its citation to `citations`  |
+| `signature_delta`, `compaction_delta`              | Replaces the fields that it holds |
+
+`message_delta` and `message_stop` set only fields that are not null. Any other event, delta type or delta
+field cannot be assembled.
 
 ## Signed documents
 
 Key manifests, evidence documents and boot records share one format:
 
-- A `{document, signature, inclusion}` JSON envelope with snake_case fields, where `inclusion` is
-  the Rekor proof.
-- The evidence document contains the key manifest, Sigstore's keys, the hardware policies, AMD's
-  certificates and revocation lists, and each approved gateway release and catalog as
-  `{document, provenance, gitlab_provenance}`, where `provenance` is GitHub's build proof and
-  `gitlab_provenance` is GitLab's. Its `revision` increases by one with each change.
-- Each document names its schema. A release manifest lists the SHA-512 and the size in bytes of each
-  file, and both build proofs name the manifest.
-- `signature` holds the `key_id` of the signer and its three [signatures](#signatures). Each covers
-  `stogas signed document v1`, a newline and the RFC 8785 canonical JSON of `document`.
-- Rekor logs the SHA-256 of the RFC 8785 canonical JSON of `{document, signature}`, without
-  `slhdsa_sha2_256s` and with a final newline, in a `hashedrekord` entry, signed with an ECDSA P-256
-  submission key. The root's submission key logs key manifests, and the signing key's submission key
-  logs every other document. Entries from any other key are rejected, and so are signatures whose `s`
-  is not in the lower half of the curve order, because anyone can log that second form of a signature.
-- A release's identity is the SHA-512 of its manifest, so a new signing key does not change the
-  identity of an existing release.
+```json
+{ "document": {}, "signature": {}, "inclusion": {} }
+```
 
-GitHub, Rekor and AMD evidence keep their own standard formats.
+| Field       | Value                                                              |
+| ----------- | ------------------------------------------------------------------ |
+| `document`  | The document, which names its schema                               |
+| `signature` | The `key_id` of the signer and its three [signatures](#signatures) |
+| `inclusion` | The proof that the document is in the Rekor log                    |
+
+Each signature covers `stogas signed document v1`, a newline and the RFC 8785 JSON of `document`.
+
+The evidence document contains:
+
+- the key manifest and Sigstore's keys
+- the hardware policies, and AMD's certificates and revocation lists
+- each approved gateway release and catalog, as `{document, provenance, gitlab_provenance}` with the build
+  proofs of GitHub and GitLab
+
+Its `revision` increases by one with each change. A release manifest lists the SHA-512 and the size in
+bytes of each file, and both build proofs name the manifest. A release's identity is the SHA-512 of its
+manifest, so a new signing key does not change the identity of an existing release.
+
+### Entries in the Rekor log
+
+Each document has a `hashedrekord` entry with the SHA-256 of the RFC 8785 JSON of `{document, signature}`.
+That JSON has no `slhdsa_sha2_256s` and ends with a newline.
+
+An ECDSA P-256 submission key signs the entry. The root's submission key logs key manifests, and the
+signing key's submission key logs every other document. The SDK rejects entries from any other key. It also
+rejects a signature whose `s` is not in the lower half of the curve order, because anyone can log that
+second form of a signature.
+
+GitHub's, Rekor's and AMD's own evidence keeps its standard formats.
 
 ## Signatures
 
 A public key and a signature are each an object with one member for each algorithm, in standard base64
-with padding:
+with padding. Each algorithm signs the same bytes, with an empty context. A signature is valid only when
+every member is:
 
 | Member             | Algorithm                                                                                 | Signature                                          |
 | ------------------ | ----------------------------------------------------------------------------------------- | -------------------------------------------------- |
@@ -180,12 +241,14 @@ with padding:
 | `slhdsa_sha2_256s` | SLH-DSA-SHA2-256s of [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)                | 29,792 bytes                                       |
 | `hss_lms`          | HSS/LMS with SHA-256 of [RFC 8554](https://www.rfc-editor.org/rfc/rfc8554.html)           | 5,688 bytes                                        |
 
-- Each algorithm signs the same bytes, with an empty context. A signature is valid only when every
-  member is.
-- Our root and signing keys have `slhdsa_sha2_256s`, and the keys of a gateway's boot have `hss_lms` in
-  its place. Key manifests, evidence documents, archived boot records, receipts and batches of request
-  records have all three members of their signer. A session's attestation, and the copy of a boot record
-  that a session carries, have only the first two.
+| Signed by                    | Signs                                                       | Members                                     |
+| ---------------------------- | ----------------------------------------------------------- | ------------------------------------------- |
+| Our root and signing keys    | Key manifests, evidence documents and archived boot records | `mldsa87`, `ecdsa_p384`, `slhdsa_sha2_256s` |
+| The keys of a gateway's boot | Receipts and batches of request records                     | `mldsa87`, `ecdsa_p384`, `hss_lms`          |
+| The keys of a gateway's boot | A session's attestation                                     | `mldsa87`, `ecdsa_p384`                     |
+
+The copy of a boot record that a session carries also has only the first two.
+
 - `hss_lms` has three levels. The first two are `LMS_SHA256_M32_H10` with `LMOTS_SHA256_N32_W8`, and
   the last is `LMS_SHA256_M32_H15` with `LMOTS_SHA256_N32_W4`.
 - Each member of a public key is a DER `SubjectPublicKeyInfo`, which other software reads as it is, so

@@ -5,9 +5,9 @@ icon: Cable
 ---
 
 The [SDK](/docs/sdk-overview) and [CLI](/docs/cli) protect each request in one of two ways.
-Both check fresh hardware evidence from the gateway before they send your API key or prompt. If
-the protected connection is not available, the request fails and does not fall back to ordinary
-HTTPS.
+With both, your API key and prompt leave your device only after a check of fresh hardware evidence from
+the gateway. If the protected connection is not available, the request fails and never falls back to
+ordinary HTTPS.
 
 | Runtime                                    | Default mode                        | Other choice                  |
 | ------------------------------------------ | ----------------------------------- | ----------------------------- |
@@ -35,8 +35,8 @@ Browsers cannot check the certificate that `fetch` uses, so they use E2EE.
 ## E2EE over HTTPS
 
 The SDK encrypts the request inside an ordinary HTTPS body. The outer HTTPS connection can end at a
-CDN or proxy, but the inner encryption ends inside the verified gateway. So it protects your request
-whichever key exchange such a proxy offers us.
+CDN or proxy, but the inner encryption ends inside the verified gateway. A weak key exchange of such a
+proxy therefore does not expose your request.
 
 - The API key is an inner `Authorization: Bearer` header, encrypted with the rest of the request
   metadata.
@@ -44,9 +44,9 @@ whichever key exchange such a proxy offers us.
   because of Fetch limits.
 - Session setup is bound to the gateway's evidence. By default it combines three
   [key exchange](#key-exchanges) algorithms.
-- The first request after a reply, and the first reply to it, each bring fresh public keys and new
-  secrets, as in the Double Ratchet of messaging apps.
-- Any number of requests can share a session at the same time, and they can arrive in any order.
+- The first request after a reply brings fresh public keys and new secrets, and so does the first reply
+  to it. The Double Ratchet of messaging apps works the same way.
+- Any number of requests can share a session at the same time and arrive in any order.
 - Every record uses its own AES-256-GCM key, which is deleted after use.
 - The first record in each direction has a fixed-size encrypted header that hides the public keys and
   when they change.
@@ -88,9 +88,9 @@ already do:
 | Node.js and Bun         | Your device's with `NODE_USE_SYSTEM_CA=1`, and those in the file that `NODE_EXTRA_CA_CERTS` names   |
 | Deno                    | Your device's with `DENO_TLS_CA_STORE=system,mozilla`, and those in the file that `DENO_CERT` names |
 
-CLI commands that use the dashboard, such as `stogas login`, and the exchange of a
-[workload's token](/docs/workload-identity) use ordinary HTTPS, so such a proxy can read the tokens
-that they send.
+Two things use ordinary HTTPS, so such a proxy can read the tokens that they send: CLI commands that use
+the dashboard, such as `stogas login`, and the exchange of a
+[workload's token](/docs/workload-identity).
 
 ## Your own reverse proxy
 
@@ -128,42 +128,51 @@ never weakens it. Keep the default unless your rules limit the algorithms that y
 | Only algorithms that FIPS 140-3 approves, or the hybrids that BSI and ANSSI recommend | `secp384r1mlkem1024` or `mlkem1024-p384` |
 
 The default of E2EE sends 6 KB more for each session setup than `mlkem1024-p384`, and 4 KB more for
-each request and each reply. Two of its algorithms are not NIST standards, so a weakness in those
-standards alone does not open a session. [Algorithm choices](/docs/algorithm-choices) gives the
-reason for each one.
+each request and each reply. Two of its algorithms do not come from NIST, so a weakness in NIST's
+standards alone does not open a session. [Algorithm choices](/docs/algorithm-choices) gives the reason
+for each one.
 
 After setup, the first request after a reply and the first reply to it run every algorithm of the
 session's key exchange again with fresh keys.
 
-Each connection or session uses the key exchange that its transport names and never falls back to
-another. If the gateway does not accept the one you chose, the request fails. An organization policy
-can [require a key exchange](/docs/policies/access#key-exchanges) for every request.
+A connection or session never falls back to another key exchange. If the gateway does not accept the one
+that you chose, the request fails. A policy can
+[require a key exchange](/docs/policies/access#key-exchanges) for every request of an organization.
 
-A later SDK release can change a mode's default. Set `key_exchange` to keep a transport on one
-key exchange across releases.
+A later SDK release can change a mode's default. Set `key_exchange` to keep one key exchange across
+releases.
 
 ## Sessions
 
 Setup costs more than ordinary HTTPS because it checks fresh evidence, so reuse one transport for
 the life of your application.
 
-The SDK opens a new session when a gateway shuts down for an update, when it has started no request
-for 5 minutes, or after about a billion requests on one session. The gateway enforces the 5 minutes
-and no setting extends them. A session in use has no time limit, because its keys keep changing.
-Requests that are already running finish on the old session. Error responses, including rate limits
-and provider errors, do not end a session.
+The SDK opens a new session when:
 
-The SDK sends a request once more, on a new connection or session, only when the gateway refused it
-before starting it, for example while it shuts down for an update or when it closed the connection
-as the request arrived. With E2EE, the refusal arrives inside the encrypted session, so no proxy
-can fake it. If no new connection or session can start, you get the gateway's `503` response.
+- the gateway shuts down for an update
+- it has started no request for 5 minutes
+- the connection of the session has stopped answering for several seconds
+- the session has carried about a billion requests
+
+The gateway enforces the 5 minutes, and no setting extends them. A session in use has no time limit,
+because its keys keep changing. Requests that are already running finish on the old session, and an
+error response, such as a rate limit or a provider's error, does not end it.
 
 If a connection or session ends during a request, that request fails, and your OpenAI client
 [decides whether to retry](/docs/sdk-overview#retries).
 
+### When the SDK sends a request again
+
+The SDK repeats a request only when the gateway refused it before starting it. This happens while a
+gateway shuts down for an update, or when it closed the connection as the request arrived. The request
+then goes out once more on a new connection or session. If none can start, you get the gateway's `503`
+response.
+
+With E2EE, the refusal arrives inside the encrypted session, so no proxy can fake it.
+
 ## Limits
 
-Both modes end inside the verified gateway, so the provider still receives the request. Neither
-hides when you send one, or about how much text it holds. The
+Both modes end inside the verified gateway, so the provider still receives the request. Neither mode
+hides when you send a request, or about how much text it holds. The
 [security model](/docs/security-model) lists every limit, and
 [SDK limits](/docs/sdk-overview#limits) gives the request sizes and deadlines.

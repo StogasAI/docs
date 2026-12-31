@@ -1,18 +1,23 @@
 ---
 title: OCaml
-description: Send HTTP requests through the verifier's native C interface.
+description: Send requests from OCaml through our native library and OCurl.
 icon: logo:ocaml
 ---
 
-Use OCurl for OpenAI-compatible HTTP requests and `ctypes` for the native verifier.
-This example uses OCaml 5.5 and Dune on Linux. Keep one transport alive for your
-application so that it reuses protected gateway connections.
+Use OCurl for OpenAI-compatible HTTP requests and `ctypes` for our native library. This example uses OCaml 5.5
+and Dune on Linux. Keep one transport for your whole application, so that it reuses its protected
+connections.
 
 ## Install
 
-Download the native verifier library from our
-[releases](https://github.com/StogasAI/stogas/releases). Set `STOGAS_API_KEY`,
-`STOGAS_MODEL` and the absolute `STOGAS_LIBRARY` path in your environment.
+Download `stogas-v<version>-linux-amd64.tar.gz`, or the `arm64` one, from the
+[SDK release](https://github.com/StogasAI/stogas/releases) and extract it. Then set these environment variables:
+
+- `STOGAS_LIBRARY` to the full path of `libstogas_ffi.so`
+- `STOGAS_API_KEY` to your API key
+- `STOGAS_MODEL` to the ID of a model
+
+Install the other libraries:
 
 ```sh
 opam install dune ctypes.0.24.0 ctypes-foreign.0.24.0 curl.0.10.1 yojson uri
@@ -40,9 +45,8 @@ Create `dune`:
 
 ## Start the transport
 
-Save this as `transport.ml`. The callback receives a private local URL containing
-an access token. Do not print it. `Fun.protect` closes and frees the transport
-when the callback returns or raises an exception.
+Save this as `transport.ml`. The callback gets a private local URL, which contains an access token, so do not
+print it. `Fun.protect` closes the transport when the callback returns or raises an exception.
 
 ```ocaml
 open Ctypes
@@ -73,10 +77,9 @@ let with_transport library configuration action =
 
 ## Send a request
 
-Save this as `main.ml`. The example supports streaming and ordinary responses,
-disables redirects and ambient proxies, and makes no automatic inference retry.
-It checks both the SSE completion event and the HTTP transfer result. Ctrl+C
-cancels the request and releases its connection.
+Save this as `main.ml`. It streams or takes one buffered response, without retries, redirects and the proxies
+of the environment. A stream counts as complete only with its `[DONE]` event and a complete HTTP body. Ctrl+C
+cancels the request.
 
 ```ocaml
 open Yojson.Safe.Util
@@ -208,11 +211,9 @@ Or return one completed response:
 opam exec -- dune exec ./main.exe -- --no-stream
 ```
 
-The empty transport configuration selects native attested TLS. Replace
-``(`Assoc [])`` with ``(`Assoc ["security", `String "e2ee"])`` to use encrypted sessions
-over HTTPS. `STOGAS_BASE_URL` is only for an already running local verifier, not
-a gateway URL. See [verification and receipts](/docs/verification) for checking
-saved responses.
+The empty configuration selects attested TLS. For E2EE, replace ``(`Assoc [])`` with
+``(`Assoc ["security", `String "e2ee"])``. To use a separately running [CLI](/docs/cli), set `STOGAS_BASE_URL`
+to its complete printed URL. [Receipts](/docs/receipts) says how to check a saved response.
 
 ## Options
 

@@ -1,31 +1,32 @@
 ---
 title: PHP
-description: Use the OpenAI PHP client with the Stogas verifier.
+description: Use the OpenAI PHP client through verified transport.
 icon: logo:php
 ---
 
-Use the community-maintained [OpenAI PHP client](https://github.com/openai-php/client)
-with the verifier's native library. The example below uses PHP 8.3 or later, the FFI
-extension, and Symfony's streaming HTTP client.
+Use the community's [OpenAI PHP client](https://github.com/openai-php/client) with our native library. This
+example uses PHP 8.3 or later, the FFI extension and Symfony's streaming HTTP client.
 
 ## Install
 
-Download the native verifier archive for your operating system and processor from
-[Releases](https://github.com/StogasAI/stogas/releases). Set `STOGAS_LIBRARY`
-to the full path of its shared library: `.so` on Linux, `.dylib` on macOS, or `.dll`
-on Windows. Enable PHP's FFI extension for this application.
+Download the native library for your computer, such as `stogas-v<version>-linux-amd64.tar.gz`, from the
+[SDK release](https://github.com/StogasAI/stogas/releases) and extract it. Then set these environment variables:
+
+- `STOGAS_LIBRARY` to the full path of `libstogas_ffi.so` on Linux, `libstogas_ffi.dylib` on macOS or
+  `stogas_ffi.dll` on Windows
+- `STOGAS_API_KEY` to your API key
+- `STOGAS_MODEL` to the ID of a model
+
+Enable PHP's FFI extension for this application, and install the clients:
 
 ```sh
 composer require openai-php/client:^0.22 symfony/http-client:^7.4 nyholm/psr7:^1.8
 ```
 
-Set `STOGAS_API_KEY` and `STOGAS_MODEL` in your environment.
-
 ## Start the transport
 
-Save this as `Transport.php`. It owns the native handle and provides the local base URL
-for your HTTP client. The default configuration selects native attested TLS. Pass
-`['security' => 'e2ee']` to select E2EE.
+Save this as `Transport.php`. It starts the transport and gives your HTTP client the local base URL. The
+default is attested TLS. For E2EE, pass `['security' => 'e2ee']`.
 
 ```php
 <?php
@@ -88,9 +89,8 @@ final class Transport
 
 ## Stream a response
 
-Save this as `main.php`, alongside `Transport.php` and Composer's `vendor` directory.
-The OpenAI client formats requests and parses responses. Symfony checks HTTP stream
-completion. Redirects and automatic retries are disabled.
+Save this as `main.php`, beside `Transport.php` and Composer's `vendor` directory. Symfony's client reports a
+stream that was cut off. Redirects and retries are off.
 
 ```php
 <?php
@@ -146,19 +146,16 @@ exit($failed ? 1 : 0);
 php -d ffi.enable=true main.php
 ```
 
-Reuse the transport and client in a long-running application, then close them when
-its work finishes. If you stop reading a stream early, treat it as cancelled. Partial
-text does not establish successful completion. Do not automatically retry a request
-whose delivery is uncertain.
+- Reuse the transport and the client in a long-running application.
+- For a buffered response, use `$client->chat()->create(...)` and read
+  `$response->choices[0]->message->content`.
+- A stream that you stop reading early is incomplete. Do not send the request again by itself, because the
+  model may already have run.
+- For a [receipt](/docs/receipts) that the transport checks, add
+  `->withHttpHeader('Stogas-Metadata', 'v1')` to the client factory.
 
-`STOGAS_BASE_URL` is optional and points to a separately managed verifier proxy. When
-set, this example does not start an embedded transport. Use the URL returned by the
-[verifier CLI](/docs/sdk-overview), including its path.
-
-For a non-streaming request, use `$client->chat()->create(...)` and read
-`$response->choices[0]->message->content`. Add
-`->withHttpHeader('Stogas-Metadata', 'v1')` to the client factory to request metadata
-and automatic receipt verification.
+To use a separately running [CLI](/docs/cli), set `STOGAS_BASE_URL` to its complete printed URL. The example
+then starts no transport of its own.
 
 ## Options
 

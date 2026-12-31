@@ -507,8 +507,11 @@ its `name`, or the label of an MCP server. A tool in a
   [Stored responses](/docs/providers/openai#stored-responses).
 
 The record never keeps prompts, instructions, stop sequences, tool descriptions, schemas or
-identifiers such as `user`. It also leaves out a text value that is longer than 64 characters or
-not printable ASCII, a list with more than 16 entries and an integer that JSON cannot hold exactly.
+identifiers such as `user`. It also leaves out:
+
+- text that is longer than 64 characters or not printable ASCII
+- a list with more than 16 entries
+- an integer that JSON cannot hold exactly
 
 ## Labels
 
@@ -734,11 +737,19 @@ A model that doesn't show its reasoning sends its first token with its answer, s
 ### Tool calls
 
 `performance.tool_calls` lists the tool calls in the response, in output order.
-`performance.answered_calls` lists the IDs of the calls whose results the request sent. A function,
-custom tool or MCP call has the tool's `name`, and a call that your app answers has its `call_id`. A
-call to a tool in a [namespace](/docs/model-tools#group-tools-in-namespaces) has the namespace in
-`namespace`, and an MCP item has its server's label in `server`. Records keep no tool arguments or
-results.
+`performance.answered_calls` lists the IDs of the calls whose results the request sent. Records keep no
+tool arguments or results.
+
+Each call has its `type`, and these fields where they apply:
+
+| Field       | Value                                                                                   |
+| ----------- | --------------------------------------------------------------------------------------- |
+| `name`      | The name of the function, the custom tool or the MCP tool                               |
+| `call_id`   | The ID of a call that your app answers                                                  |
+| `namespace` | The [namespace](/docs/model-tools#group-tools-in-namespaces) that holds the called tool |
+| `server`    | The label of the MCP server                                                             |
+
+The type says who runs the call:
 
 | `type`                                                                           | Who runs it                                                                                                                |
 | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -754,10 +765,9 @@ results.
 | `tool_search_call`                                                               | Your app when the [`tool_search`](/docs/model-tools#tool-search) tool sets `execution` to `client`, otherwise the provider |
 | `video_metadata_call`, `video_read_call`                                         | Your app when the [`video_read`](/docs/providers/openai#video) tool sets `execution` to `client`, otherwise OpenAI         |
 
-For a call that your app runs, `latency_ms` is the time the model took to write the call. Your
-app's time with it runs from the end of the request until a later request sends its result, and
-that request lists the same ID in `answered_calls`. The analytics filter `tool_call:` takes a call ID and
-finds both requests.
+For a call that your app runs, `latency_ms` is the time that the model took to write the call. Your app
+then works on it until a later request sends the result. That request lists the same ID in
+`answered_calls`. The analytics filter `tool_call:` takes a call ID and finds both requests.
 
 A record keeps the first 32 calls of a response and the last 32 results of a request. It keeps the
 first 128 characters of a name, namespace or label and the first 40 of a call ID.
@@ -800,5 +810,5 @@ For example, 99 rejections for missing credit in one minute produce five single 
   unrecorded.
 
 Grouped history is not a complete audit of every request. A crash or a storage failure can lose
-rejection records, and requests that fail before the gateway can identify the key, such as with an
-invalid key, have none.
+rejection records. A request that fails before the gateway can identify its key, such as one with an
+invalid key, has no record.

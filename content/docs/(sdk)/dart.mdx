@@ -1,19 +1,21 @@
 ---
 title: Dart
-description: Use the OpenAI Dart client with the native Stogas verifier.
+description: Use the OpenAI Dart client through verified transport.
 icon: logo:dart
 ---
 
-Use the [OpenAI Dart client](https://pub.dev/packages/openai_dart) for typed
-requests and streaming. The Stogas native library verifies the connection and
-exposes a local URL for the client. This example uses Dart 3.14 and runs on Linux.
+Use the [OpenAI Dart client](https://pub.dev/packages/openai_dart) for typed requests and streaming. Our
+native library verifies the connection and gives the client a local URL. This example uses Dart 3.14 on
+Linux.
 
 ## Install
 
-Download the native verifier archive for your processor from
-[Releases](https://github.com/StogasAI/stogas/releases). Set
-`STOGAS_LIBRARY` to the full path of its shared library. Set
-`STOGAS_API_KEY` and `STOGAS_MODEL` in your environment.
+Download `stogas-v<version>-linux-amd64.tar.gz`, or the `arm64` one, from the
+[SDK release](https://github.com/StogasAI/stogas/releases) and extract it. Then set these environment variables:
+
+- `STOGAS_LIBRARY` to the full path of `libstogas_ffi.so`
+- `STOGAS_API_KEY` to your API key
+- `STOGAS_MODEL` to the ID of a model
 
 Save this as `pubspec.yaml` in an empty directory, then run `dart pub get`:
 
@@ -30,10 +32,9 @@ dependencies:
 
 ## Start the transport
 
-Save this as `transport.dart`. It calls the existing native library through
-[Dart FFI](https://dart.dev/interop/c-interop) and releases each native allocation.
-The default uses native attested TLS. Pass `{'security': 'e2ee'}` as the second
-constructor argument to use E2EE.
+Save this as `transport.dart`. It calls the native library through
+[Dart FFI](https://dart.dev/interop/c-interop). The default is attested TLS. For E2EE, pass
+`{'security': 'e2ee'}` as the second argument of the constructor.
 
 ```dart
 import 'dart:convert';
@@ -118,9 +119,8 @@ final class StogasTransport {
 
 ## Send a request
 
-Save this as `main.dart` beside `transport.dart`. It uses the normal typed OpenAI
-request object, disables automatic inference retries and closes the transport
-when the client finishes. Press Ctrl+C to cancel.
+Save this as `main.dart` beside `transport.dart`. It turns off the client's retries and closes the transport
+when the client finishes. Ctrl+C cancels the request.
 
 ```dart
 import 'dart:async';
@@ -235,28 +235,24 @@ Or receive the complete response:
 dart run main.dart --no-stream
 ```
 
-Reuse the transport and client in a long-running application. An error or
-cancellation can happen after some output arrives, so do not replay that request
-automatically. The verifier checks encrypted stream completion before releasing
-the final application event.
+- Reuse the transport and the client in a long-running application.
+- A stream that fails, or that you cancel, is incomplete. Do not send the request again by itself, because
+  the model may already have run.
 
-For response metadata and automatic receipt verification, add this to `OpenAIConfig`:
+For a [receipt](/docs/receipts) that the transport checks, add this to `OpenAIConfig`:
 
 ```dart
 defaultHeaders: const {'Stogas-Metadata': 'v1'},
 ```
 
-`STOGAS_BASE_URL` optionally selects a separately running [verifier CLI](/docs/sdk-overview).
-Keep its complete URL, including the path. When this variable is set, the example
-does not start an embedded transport.
+To use a separately running [CLI](/docs/cli), set `STOGAS_BASE_URL` to its complete printed URL. The example
+then starts no transport of its own.
 
 ## Flutter
 
-The native bridge can be embedded in a Flutter desktop application on a supported
-native platform. Package the verifier library with the application and close the
-transport after its requests finish. This example does not provide Android or iOS
-binaries. Flutter Web cannot use `dart:ffi`, so use the
-[browser transport](/docs/browser-workers) through JavaScript interoperability.
+A Flutter desktop application can use the same code. Package the native library with the application, and close
+the transport after its requests finish. This example has no Android or iOS libraries. Flutter Web cannot use
+`dart:ffi`, so call the [browser transport](/docs/browser-workers) through JavaScript interoperability.
 
 ## Options
 

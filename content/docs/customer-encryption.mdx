@@ -5,14 +5,17 @@ icon: LockKeyhole
 ---
 
 Customer encryption keeps saved secrets private from everyone who lacks your key, including us. You
-hold the organization key. We store only ciphertext, and the gateway decrypts it inside the verified
-confidential VM for the request that sends the key.
+hold the organization key, and we store only ciphertext. A request that sends the key lets the gateway
+decrypt the secrets for it, inside the verified confidential VM.
 
 Use it for:
 
 - **Provider credentials** used by [BYOK](/docs/byok#customer-encryption). An organization can
   [require it](/docs/byok#require-customer-encryption) for every provider credential.
-- **Policy settings** that hold your own text, addresses or secrets: [export](/docs/export) destinations, [screening](/docs/screening) services, [instructions](/docs/instructions) and what [PII redaction](/docs/pii-redaction) finds. You can encrypt one of these sections as a whole or any value inside it.
+- **Policy settings** that hold your own text, addresses or secrets. These are
+  [export](/docs/export) destinations, [screening](/docs/screening) services,
+  [instructions](/docs/instructions) and what [PII redaction](/docs/pii-redaction) finds. You can encrypt
+  one of these sections as a whole or any value inside it.
 
 The rest of a policy stays readable.
 
@@ -48,7 +51,8 @@ Registering and removing keys needs organization management. The key works in re
 [within five seconds](/docs/policies/scopes#when-changes-take-effect).
 
 A label is a lowercase letter followed by up to 47 lowercase letters, digits, underscores or
-hyphens. Each ID has one label, and an organization can register up to 32 keys by default. Use separate keys when credentials and policies need different access.
+hyphens. Each ID has one label, and an organization can register up to 32 keys by default. Use separate
+keys when credentials and policies need different access.
 
 </Step>
 </Steps>
@@ -112,12 +116,13 @@ Each listed value becomes an envelope in its place, and the rest stays as you wr
 The next `policy edit` with the key shows the values in plain text again, so you need no readable
 copy of the policy. [Edit a policy](/docs/cli#edit-a-policy) gives the scopes and the editor.
 
-- You can mark `export`, `instructions`, `redaction` or `screening`, or any value inside one, in the policy or in a rule.
-- Encrypt the `headers` of a destination or a service together with its `url`, by marking the
-  destination, the service or more. Someone who can edit the policy could otherwise move the headers
-  beside another URL.
-- Before it encrypts the values, the CLI has a gateway check the sections that hold them, over a
-  verified connection, so a mistake shows now instead of in the requests that need them.
+- You can mark `export`, `instructions`, `redaction` and `screening`, and any value inside one, in the
+  policy or in a rule.
+- Encrypt the `headers` of a destination or a service together with its `url`, by marking the whole
+  destination or service. Someone who can edit the policy could otherwise move the headers beside another
+  URL.
+- Before the CLI encrypts the values, a gateway checks the sections that hold them, over a verified
+  connection. A mistake then shows now instead of in the requests that need them.
 - Each section can use its own registered key. A request needs the key of each encrypted part that
   applies to it, as [Send the key with a request](#send-the-key-with-a-request) shows.
 - Saving checks the readable settings, each envelope's format and that the organization registers
@@ -135,8 +140,8 @@ stogas encrypt --key-file providers.key --organization YOUR_ORGANIZATION_ID --po
 ```
 
 Each `--path` names a part to encrypt, and a gateway checks the sections first, as
-[`stogas encrypt`](/docs/cli#encrypt-secrets) describes. Keep the file without encryption, and
-encrypt from it whenever you change it, because the command refuses a section that already holds encrypted values.
+[`stogas encrypt`](/docs/cli#encrypt-secrets) describes. The command refuses a section that already
+holds encrypted values. Keep the file without encryption, and encrypt from it whenever you change it.
 
 [Policy size limits](/docs/policies/editing#document-rules) count encrypted parts at their
 decrypted size. Anyone who can read the policy still sees:
@@ -160,11 +165,13 @@ your API key in the `Authorization` header:
 }
 ```
 
-- A request uses only the [candidates](/docs/policies/routing#missing-encryption-keys) whose keys
-  it sends: the key of an encrypted credential, and the keys of the encrypted settings that apply to the candidate. When no candidate is left, or a policy sets
-  `routing.missingEncryptionKeys` to `refuse`, the request fails with `encryption_key_required`,
-  which names the labels of the keys, before any provider call.
-- A request can need at most 32 keys, counted over every candidate it could try, and fails with
+- A [candidate](/docs/policies/routing#missing-encryption-keys) needs the key of its encrypted credential
+  and the keys of the encrypted settings that apply to it. The request leaves out each candidate whose
+  keys it does not send.
+- When no candidate is left, the request fails with `encryption_key_required` before any provider call.
+  The error names the labels of the missing keys. A policy that sets `routing.missingEncryptionKeys` to
+  `refuse` gives this error as soon as one key is missing.
+- A request can need at most 32 keys, counted over every candidate that it could try. It fails with
   `key_configuration_too_large` when it could need more.
 - To leave your application's requests unchanged, give the keys to the connection instead.
   [`stogas serve`](/docs/cli#send-your-encryption-keys) reads them from key files or your
@@ -178,10 +185,11 @@ your API key in the `Authorization` header:
 
 ## Key sharing and rotation
 
-Use separate keys for separate access, not separate labels, and rotate a key when someone who held
-it leaves. Each caller must hold every key that the encrypted settings of their requests need.
+Separate access needs separate keys, because a second label for one key separates nothing. Each caller
+must hold every key that the encrypted settings of their requests need.
 
-Keep the original provider credentials so you can encrypt them again. To rotate a key:
+Rotate a key when someone who held it leaves. Keep the original provider credentials, so that you can
+encrypt them again:
 
 1. Generate a new key and register it under a new label.
 2. Update your clients to send both keys.
@@ -192,10 +200,9 @@ Keep the original provider credentials so you can encrypt them again. To rotate 
    stogas policy edit key YOUR_KEY_ID --key-file new.key --key-file providers.key
    ```
 
-   Encrypt each provider credential again with the new key, and save it.
-   [List the uses of an encryption key](/docs/reference/dashboard/encryption-keys/listEncryptionKeyUses)
-   names each policy and credential that you can view and that still uses the old key, and where
-   each policy holds it, such as `/redaction` or
+   Encrypt each provider credential again with the new key, and save it. To find what still uses the old
+   key, [list its uses](/docs/reference/dashboard/encryption-keys/listEncryptionKeyUses). The list names
+   each policy and credential that you can view, and where a policy holds the key, such as
    `/rules/night/export/destinations/0/url`.
 
 4. Filter analytics with [`encryption_key:`](/docs/analytics#filters) and the old key's label to
@@ -207,9 +214,9 @@ can't view.
 
 ## Encryption details
 
-Each encryption uses a fresh salt and nonce to derive an AES-256-GCM key with HKDF-SHA-512. Your key
-has 256 random bits, and no public-key algorithm takes part, so a quantum computer does not break the
-encryption. The CLI pads each policy part with spaces to a multiple of 256 bytes before it encrypts
+Each encryption derives an AES-256-GCM key of its own from your key, with HKDF-SHA-512 and a fresh salt.
+Your key has 256 random bits, and no public-key algorithm takes part, so a quantum computer does not break
+the encryption. The CLI pads each policy part with spaces to a multiple of 256 bytes before it encrypts
 it.
 
 Requests carry your key to the gateway, protected by the

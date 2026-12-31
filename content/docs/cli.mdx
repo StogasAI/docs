@@ -6,9 +6,11 @@ icon: Terminal
 
 The `stogas` CLI runs a local endpoint that verifies the gateway and protects each request. Point
 any OpenAI-compatible client at it by changing only the base URL. Use it from languages without an
-[SDK](/docs/sdk-overview), or from tools you cannot change. It also checks evidence and receipts
-offline, encrypts secrets for [customer encryption](/docs/customer-encryption), edits policies in
-your own editor, and manages your account.
+[SDK](/docs/sdk-overview), or from tools that you cannot change.
+
+It also checks evidence and receipts offline, encrypts secrets for
+[customer encryption](/docs/customer-encryption), edits policies in your own editor and manages your
+account.
 
 ## Install
 
@@ -227,9 +229,9 @@ These options work with every command, and their environment variables set them 
 | `--onion`       | `STOGAS_ONION`       | Reach the gateway and the dashboard at their onion addresses through the proxy                    |
 
 Without `--tor` or `--proxy`, the CLI uses the proxy that `https_proxy`, `HTTPS_PROXY`, `all_proxy`
-or `ALL_PROXY` names, as curl does, except for the hosts that `no_proxy` or `NO_PROXY` names. If the
-proxy [inspects TLS](/docs/connection-modes#networks-that-inspect-tls), also set
-`STOGAS_SECURITY=e2ee`.
+or `ALL_PROXY` names. It connects directly to the hosts that `no_proxy` or `NO_PROXY` names. curl reads
+the same variables. If the proxy [inspects TLS](/docs/connection-modes#networks-that-inspect-tls), also
+set `STOGAS_SECURITY=e2ee`.
 
 ### Gateway options
 
@@ -278,9 +280,9 @@ health of a provider.
 | `--timeout`  | `8s`, or `32s` with a proxy | The deadline for evidence, setup and the response, such as `500ms`, `8s` or `1m` |
 | `--upstream` |                             | As for `serve`                                                                   |
 
-It prints a `stogas.probe.v1` JSON report with `security`, `ready`, the verified `node_id` when
-available, `http_status` and a fixed [`error_code`](/docs/sdk-overview#errors), and exits with
-status 0 only when `ready` is `true`.
+It prints a `stogas.probe.v1` JSON report with `security`, `ready`, `http_status`, the verified `node_id`
+and, after a failure, an [`error_code`](/docs/sdk-overview#errors). It exits with status 0 only when
+`ready` is `true`.
 
 ## Check evidence and receipts
 
@@ -333,14 +335,14 @@ stogas encrypt --key-file prod.key --organization <id> --credential openai
 | `encryption-key id`                                         | Print the ID of a saved key, or of the key file that `--key-file` names.                                                                                          |
 | `encryption-key delete`                                     | Remove a saved key. `logout` keeps them all.                                                                                                                      |
 
-`encrypt` uses the key file that `--key-file` names, or the key saved under `--key`, and prints the
-result, or writes it to the new file that `--output` names.
+`encrypt` uses the key file that `--key-file` names, or the key saved under `--key`. It prints the result
+or writes it to the new file that `--output` names.
 
 - With `--policy`, it encrypts `export`, `instructions`, `redaction` and `screening` in the policy in that
   file. To encrypt only a part, give it as a [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) in
-  `--path`, such as `/rules/night/export`, and repeat the option for more parts. A gateway first checks
-  these sections, which needs you signed in, and refuses one that already holds encrypted values. For a
-  policy that the dashboard stores, [`policy edit --key-file`](#edit-a-policy) encrypts as it saves.
+  `--path`, such as `/rules/night/export`. Repeat the option for more parts. A gateway checks these
+  sections first, which needs you signed in, and refuses one that already holds encrypted values.
+- For a policy that the dashboard stores, [`policy edit --key-file`](#edit-a-policy) encrypts as it saves.
 - With `--credential`, it encrypts a [provider credential](/docs/byok#customer-encryption) of
   `openai`, `anthropic`, `chutes`, `aws`, `azure`, `google-cloud` or `google-ai-studio`, without
   connecting anywhere.
@@ -389,9 +391,9 @@ Organization: Acme (019a0000-0000-7000-8000-000000000001)
 With `--json` it prints them as JSON, with the token's permissions. It exits with status 1 when you
 are not signed in, so a script can check that first.
 
-`--web` prints a code too where no browser opens, such as over SSH, through Tor, without a display,
-or in GitHub Codespaces, Google Cloud Shell, Gitpod or a VS Code dev container. Approve only a code
-that your own `stogas login` printed, because approving a code signs in the CLI that printed it.
+`--web` also prints a code where no browser opens. Examples are SSH, Tor, a machine without a display,
+GitHub Codespaces, Google Cloud Shell, Gitpod and a VS Code dev container. Approve only a code that your
+own `stogas login` printed, because approving a code signs in the CLI that printed it.
 
 ### Sign in to an organization
 
@@ -448,11 +450,12 @@ stogas topup 25 BTC --json
 {"payment":{"id":"…","state":"credited",…}}
 ```
 
-`instructions` is the answer of the [Dashboard API](/docs/reference/dashboard) operation that
-makes the deposit address or the payment page, and each `payment` is the payment as the payments
-list returns it, printed when its state changes. With `--json` the CLI asks no questions, so the
-organization's billing details must already hold the country and ZIP code. `--json` does not combine
-with `--saved`.
+- `instructions` is the answer of the [Dashboard API](/docs/reference/dashboard) operation that makes the
+  deposit address or the payment page.
+- `payment` is the payment as the payments list returns it. The CLI prints a line when its state changes.
+
+With `--json` the CLI asks no questions, so the organization's billing details must already hold the
+country and ZIP code. `--json` does not combine with `--saved`.
 
 ### Saved cards and automatic reload
 
@@ -480,23 +483,23 @@ stogas policy edit organization --organization <organization-id>
 stogas policy edit key <key-id> --key-file prod.key
 ```
 
-`policy edit` opens a [policy](/docs/policies) as JSON in your `$VISUAL` or `$EDITOR`, or in `vi`
-(`notepad` on Windows) without either, and saves it when you close the file. The scope is
-`organization`, `folder`, `role`, `member`, `credential` or `key`, and the ID is the
-resource's `id` in its [Dashboard API](/docs/reference/dashboard) list, such as
-`stogas api {org}/keys` for keys.
+`policy edit` opens a [policy](/docs/policies) as JSON in your `$VISUAL` or `$EDITOR`, and saves it when you
+close the file. Without either variable it opens `vi`, or `notepad` on Windows.
+
+The scope is `organization`, `folder`, `role`, `member`, `credential` or `key`. The ID is the resource's
+`id` in its [Dashboard API](/docs/reference/dashboard) list, such as `stogas api {org}/keys` for keys.
 
 - The file starts with the [schema link](/docs/policies/editing#use-an-external-editor), so
   editors such as VS Code complete and check settings. Close the file unchanged to keep the policy,
   empty it to cancel, or replace it with `null` to clear the policy.
 - If the dashboard refuses the policy, the CLI shows why and offers to open your text again. When an
   edit is not saved, it prints the path of the file with your text.
-- If someone saved the policy while you edited it, your changes apply to their version, as in the
-  [dashboard's editor](/docs/policies/editing#save-a-policy), and the CLI opens the result for you to
-  review before it saves.
+- If someone saved the policy while you edited it, your changes apply to their version. The CLI opens the
+  result for you to review before it saves, as the
+  [dashboard's editor](/docs/policies/editing#save-a-policy) does.
 - An editor that opens a window must wait until you close the file, as `code --wait` does.
 - With `--key-file`, or `--key` for a key saved under that label, the file shows each encrypted value
-  in plain text as `{ "encrypt": value }`, and saving encrypts
+  in plain text as `{ "encrypt": value }`. Saving encrypts
   [every value that is written so](/docs/customer-encryption#encrypt-policy-settings), after you confirm
   the list. To move the values to a new key, name the new key first and the old one after it.
 
@@ -564,10 +567,9 @@ stogas api GET {org}/analytics -f filter='outcome:failed' -F limit=20
 
 These print your balance, every API key, a new API key, and your last failed requests.
 
-The path is under `/api/`, which you can leave out. `{org}` in the path or in a `-F` value becomes
-the ID of the organization that `--organization` or `STOGAS_ORG` names, or of the first
-organization that you joined without either. The [Dashboard API](/docs/reference/dashboard) lists
-every operation.
+The path is under `/api/`, which you can leave out. `{org}` in the path or in a `-F` value becomes the ID
+of the [organization](#choose-the-organization) that the command uses. The
+[Dashboard API](/docs/reference/dashboard) lists every operation.
 
 The CLI sends the request with your token and the API version that it was built for. It prints
 formatted JSON or text on a terminal, and the exact bytes otherwise, ready for `jq` or a file. A

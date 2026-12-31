@@ -55,9 +55,9 @@ because they have no token file. These options replace `proxy` and `onion`:
 | `fetch`   | The `fetch` function that sends every request, evidence included                                                                                              |
 | `proxied` | `true` when `fetch` uses a proxy, such as Tor, so that every time limit is four times as long. It is `true` by default on a page served from an onion address |
 
-A JavaScript request can also name its own `keyExchange` in the options of the transport's `fetch`,
-so that one transport, which checks evidence once, sends requests with any of them. `connections`
-then applies to each key exchange.
+A JavaScript request can also name its own `keyExchange` in the options of the transport's `fetch`. One
+transport, which checks evidence once, then sends requests with any of them. `connections` applies to each
+key exchange.
 
 To load new [evidence](/docs/verification#evidence-updates) at once, call the transport's refresh
 method, such as `refresh_evidence()` in Python.
@@ -70,6 +70,9 @@ them side by side, and the transport opens another by itself when a connection c
 Each connection stays on the gateway that it reached. Set `connections` to let more of them share the
 requests, so that a heavy load spreads over more gateways. The transport opens each one in the
 background, once every connection before it is busy.
+
+A gateway that fails can leave a connection that no longer answers. The transport notices this after a
+few seconds, and new requests then go out on another one.
 
 ### Limits
 
@@ -98,10 +101,10 @@ background, once every connection before it is busy.
 }
 ```
 
-The `requirements` option names what you require of a gateway's hardware report. A gateway must
-meet your requirements and those of the signed evidence, so yours can refuse a gateway that the
-evidence approves and never approve one that it refuses. A request to a gateway that fails them
-fails with `invalid_attestation` before your API key leaves your process.
+The `requirements` option names what you require of a gateway's hardware report. A gateway must meet your
+requirements and those of the signed evidence. Yours can therefore refuse a gateway that the evidence
+approves, and never approve one that the evidence refuses. A request to a gateway that fails them fails
+with `invalid_attestation` before your API key leaves your process.
 
 | Field                                                                     | Requires                                                                      |
 | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -165,8 +168,8 @@ client = OpenAI(api_key="unused", base_url=transport.base_url)
 ```
 
 A workload that an API key [trusts](/docs/workload-identity) needs no stored secret. The transport
-exchanges the platform's token for an access token, sends it with every request in place of the API
-key that your client sends, and renews it before it expires.
+exchanges the platform's token for an access token and renews it before it expires. It sends the access
+token with every request, in place of the API key that your client sends.
 
 | Field                 | Default  | Value                                                                   |
 | --------------------- | -------- | ----------------------------------------------------------------------- |
@@ -189,7 +192,7 @@ Actions job with the `id-token: write` permission, it requests the job's token i
 
 ## Retries
 
-The OpenAI client decides whether to retry. The SDK keeps the HTTP status, the body, and the
+The OpenAI client decides whether to retry. The SDK passes on the HTTP status, the body and the
 `Retry-After` and `X-Should-Retry` headers.
 
 If a connection drops after a request was sent, the model may already have run, and a retry runs it
@@ -212,15 +215,23 @@ from the local URL, usually `502`, in the OpenAI error format:
 }
 ```
 
-`submission` is `not_sent` when the gateway never received the request, so sending it again is
-safe, or `execution_unknown` when the model may already have run. JavaScript throws a
-`StogasTransportError` with the same `submission`, and with the failure that caused it as its
-`cause`. Errors from the gateway itself have their own [codes](/docs/reference/errors).
+| `submission`        | Meaning                                                             |
+| ------------------- | ------------------------------------------------------------------- |
+| `not_sent`          | The gateway never received the request, so you can send it again.   |
+| `execution_unknown` | The model may already have run, and may run again if you repeat it. |
+
+JavaScript throws a `StogasTransportError` with the same `submission`. Its `cause` is the failure behind
+it. Errors from the gateway itself have their own [codes](/docs/reference/errors).
 
 The SDK's own calls, such as starting the transport or checking evidence offline, fail with the same
-codes: `code()` in Rust and Java, `code` in Python, Ruby, JavaScript and C, `Code` in Go and .NET,
-and `VerificationError.native(code:message:)` in Swift. Handle errors by code, because messages can
-change.
+codes. Handle errors by code, because messages can change:
+
+| Language                    | Where the code is                         |
+| --------------------------- | ----------------------------------------- |
+| Rust, Java                  | `code()`                                  |
+| Python, Ruby, JavaScript, C | `code`                                    |
+| Go, .NET                    | `Code`                                    |
+| Swift                       | `VerificationError.native(code:message:)` |
 
 | Code                        | Meaning                                                                                                                                            |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |

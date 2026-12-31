@@ -1,18 +1,17 @@
 ---
 title: Erlang
-description: Use Erlang HTTP requests with a supervised verifier transport.
+description: Send requests from Erlang through a supervised verified transport.
 icon: logo:erlang
 ---
 
-Use [Gun](https://hex.pm/packages/gun) for HTTP and the verifier CLI for attestation.
-The verifier supplies a private local URL and reuses its verified gateway connections.
-This example uses Erlang/OTP 29 and Rebar3 on Linux.
+Use [Gun](https://hex.pm/packages/gun) for HTTP and our [CLI](/docs/cli) for attestation. The CLI gives you a
+private local URL and reuses its verified connections. This example uses Erlang/OTP 29 and Rebar3 on
+Linux.
 
 ## Install
 
-Install the [verifier CLI](/docs/cli) and put `stogas` on your `PATH`.
-Set `STOGAS_API_KEY` and `STOGAS_MODEL` in your environment.
-Create an empty directory with a `src` subdirectory and these files.
+[Install the CLI](/docs/cli#install), so that `stogas` is on your `PATH`. Set `STOGAS_API_KEY` and
+`STOGAS_MODEL` in your environment. Then create a directory with a `src` subdirectory and these files.
 
 `rebar.config`:
 
@@ -37,9 +36,8 @@ Create an empty directory with a `src` subdirectory and these files.
 
 ## Supervise the transport
 
-Save this as `src/stogas_transport.erl`. It owns the verifier child process.
-Closing the owner also closes the verifier's input pipe, which starts graceful
-cleanup. Keep the returned URL private: it contains a local access token.
+Save this as `src/stogas_transport.erl`. It starts the CLI as a child process, which ends with its owner. Keep
+the returned URL private, because it contains a local access token.
 
 ```erlang
 -module(stogas_transport).
@@ -104,16 +102,17 @@ format_status(Status) ->
     end, Status).
 ```
 
-In an OTP application, add `stogas_transport` to your supervision tree and reuse
-it across requests. Native attested TLS is the default. To use E2EE, start it with
+In an OTP application, add `stogas_transport` to your supervision tree and reuse it for all requests. The
+default is attested TLS. For E2EE, start it with
 `stogas_transport:start_link(#{args => ["--security", "e2ee"]})`.
 
 ## Send requests and streams
 
-Save this as `src/stogas_example.erl`. The request is ordinary OpenAI-compatible
-JSON. Gun does not follow redirects, and `retry => 0` disables reconnection.
-The example reads streamed events with Cowlib, Gun's HTTP support library.
-It requires both the application completion marker and complete HTTP delivery.
+Save this as `src/stogas_example.erl`. The request is ordinary OpenAI-compatible JSON:
+
+- Gun does not follow redirects, and `retry => 0` turns off reconnection.
+- Cowlib, Gun's HTTP library, reads the events of a stream.
+- A stream counts as complete only with its `[DONE]` event and a complete HTTP body.
 
 ```erlang
 -module(stogas_example).
@@ -261,9 +260,8 @@ For an ordinary response:
 _build/default/bin/stogas-example --no-stream
 ```
 
-Add `{<<"stogas-metadata">>, <<"v1">>}` to the request headers to request signed
-[response metadata](/docs/verification). The verifier checks the receipt before releasing
-completion. Read the returned `stogas` object when your application needs the metadata.
+For a [receipt](/docs/receipts) that the CLI checks, add `{<<"stogas-metadata">>, <<"v1">>}` to the request
+headers. The response's `stogas` object then holds the metadata.
 
 ## Cancel and close
 
@@ -282,9 +280,8 @@ receive
 end.
 ```
 
-Cancellation does not mean the provider did no work. Treat partial output as
-incomplete and do not replay automatically. At application shutdown, call
-`stogas_transport:close(Transport)` or stop its supervisor.
+A cancelled response is incomplete. Do not send the request again by itself, because the model may already
+have run. When your application ends, call `stogas_transport:close(Transport)` or stop its supervisor.
 
 ## Options
 

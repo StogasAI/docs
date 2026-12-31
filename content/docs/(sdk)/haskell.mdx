@@ -1,17 +1,16 @@
 ---
 title: Haskell
-description: Send HTTP requests through the verifier's native C interface.
+description: Send requests from Haskell through our native library and http-client.
 icon: logo:haskell
 ---
 
-Use `http-client` for OpenAI-compatible JSON requests and the native verifier for
-attestation. This example uses GHC 9.14.2 and Cabal on Linux. The verifier manages
-and reuses its protected gateway connections.
+Use `http-client` for OpenAI-compatible JSON requests and our native library for attestation. The library
+reuses its protected connections. This example uses GHC 9.14.2 and Cabal on Linux.
 
 ## Install
 
-Download the native verifier library for your platform from our
-[releases](https://github.com/StogasAI/stogas/releases). Set `STOGAS_API_KEY` and
+Download `stogas-v<version>-linux-amd64.tar.gz`, or the `arm64` one, from the
+[SDK release](https://github.com/StogasAI/stogas/releases) and extract it. Set `STOGAS_API_KEY` and
 `STOGAS_MODEL` in your environment.
 
 Save this as `stogas-example.cabal`:
@@ -43,9 +42,8 @@ export LD_LIBRARY_PATH="$STOGAS_LIBRARY_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 
 ## Start the transport
 
-Save this as `Transport.hs`. `withTransport` starts the verifier and closes it on
-return, exception or cancellation. Keep the callback's local URL private: it
-contains an access token.
+Save this as `Transport.hs`. `withTransport` starts the transport and closes it on return, exception or
+cancellation. Keep the local URL private, because it contains an access token.
 
 ```haskell
 {-# LANGUAGE ForeignFunctionInterface, OverloadedStrings #-}
@@ -95,15 +93,13 @@ withTransport configuration action = bracket acquire release (action . snd)
       result .: "base_url"
 ```
 
-The default uses native attested TLS. Use
-`object ["security" .= ("e2ee" :: String)]` to select E2EE. Keep one transport
-around your application's requests.
+The default is attested TLS. For E2EE, use `object ["security" .= ("e2ee" :: String)]`. Keep one transport
+around all requests of your application.
 
 ## Send requests and streams
 
-Save this as `Main.hs`. It disables HTTP retries, redirects and ambient proxies.
-Streaming requires the completion marker and complete HTTP delivery. Malformed
-events and error events fail the request.
+Save this as `Main.hs`. It turns off HTTP retries, redirects and the proxies of the environment. A stream
+counts as complete only with its `[DONE]` event and a complete HTTP body. An error event fails the request.
 
 ```haskell
 {-# LANGUAGE OverloadedStrings #-}
@@ -253,21 +249,20 @@ For an ordinary response:
 cabal run --extra-lib-dirs="$STOGAS_LIBRARY_DIR" stogas-example -- --no-stream
 ```
 
-Add `("Stogas-Metadata", "v1")` to `requestHeaders` to request signed response
-metadata. The verifier checks the receipt before releasing completion. Your
-application can read the returned `stogas` object for those details.
+For a [receipt](/docs/receipts) that the transport checks, add `("Stogas-Metadata", "v1")` to
+`requestHeaders`. The response's `stogas` object then holds the metadata.
 
 ## Cancel and close
 
-Ctrl+C unwinds `withResponse` and `withTransport`, closing both resources. In a
-concurrent application, cancelling the Haskell request thread follows the same
-cleanup path. Treat cancellation or partial output as incomplete, and do not replay
-a request automatically.
+- Ctrl+C ends `withResponse` and `withTransport`, which close the connection and the transport. Cancelling the
+  thread of a request does the same.
+- A cancelled response is incomplete. Do not send the request again by itself, because the model may already
+  have run.
+- The example limits a buffered response to 32 MiB and one stream event to 8 MiB. Raise these limits when your
+  responses are larger.
 
-The example limits buffered responses to 32 MiB and individual stream events to
-8 MiB. Adjust these application limits if your workload needs larger responses.
-The [complete example](https://github.com/StogasAI/stogas/tree/main/examples/haskell-http)
-includes locked dependencies and native ownership checks.
+The [complete example](https://github.com/StogasAI/stogas/tree/main/examples/haskell-http) also locks its
+dependencies.
 
 ## Options
 

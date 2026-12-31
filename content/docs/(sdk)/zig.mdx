@@ -1,19 +1,18 @@
 ---
 title: Zig
-description: Send HTTP requests through the verifier's native C interface.
+description: Send requests from Zig through our native library and libcurl.
 icon: logo:zig
 ---
 
-Use Zig's C interoperability with the native verifier and libcurl. This example
-uses Zig 0.17.1 on Linux. It keeps request formatting separate from verification
-and requires no OpenAI-specific dependency.
+Use our native library and libcurl through Zig's C interoperability. This example uses Zig 0.17.1 on Linux and
+needs no OpenAI client.
 
 ## Install
 
-Download the native library and `stogas.h` from our
-[releases](https://github.com/StogasAI/stogas/releases). Install your system's
-libcurl development package. Set `STOGAS_API_KEY` and `STOGAS_MODEL` in your
-environment, then select the library directory:
+Download `stogas-v<version>-linux-amd64.tar.gz`, or the `arm64` one, from the
+[SDK release](https://github.com/StogasAI/stogas/releases) and extract it. It holds the native library
+and `stogas.h`. Install your system's libcurl development package. Set `STOGAS_API_KEY` and
+`STOGAS_MODEL` in your environment, then name the library's directory:
 
 ```sh
 export STOGAS_LIBRARY_DIR=/absolute/path/to/native-library
@@ -38,9 +37,8 @@ Translate it on the system that you build for:
 zig translate-c c.h -I. -lc > c.zig
 ```
 
-Save this as `transport.zig`. Keep the local URL private because it contains an access
-token. `defer transport.deinit()` releases the native handle and URL on both success and
-error.
+Save this as `transport.zig`. Keep the local URL private, because it contains an access token.
+`defer transport.deinit()` releases the transport on success and after an error.
 
 ```zig
 const std = @import("std");
@@ -81,10 +79,9 @@ pub const Transport = struct {
 
 ## Send a request
 
-Save this as `main.zig`. It supports streams and ordinary responses, disables
-redirects and ambient proxies, and makes no automatic inference retry. The
-stream reader requires both `[DONE]` and a complete HTTP transfer. Ctrl+C
-cancels the request and releases its resources.
+Save this as `main.zig`. It streams or takes one buffered response, without retries, redirects and the proxies
+of the environment. A stream counts as complete only with its `[DONE]` event and a complete HTTP body. Ctrl+C
+cancels the request.
 
 ```zig
 const std = @import("std");
@@ -274,17 +271,16 @@ zig build-exe main.zig -L"$STOGAS_LIBRARY_DIR" \
 ./stogas-example
 ```
 
-For a completed response, run `./stogas-example --no-stream`. The empty
-configuration selects native attested TLS. For E2EE over HTTPS, initialize it with:
+For one buffered response, run `./stogas-example --no-stream`. The empty configuration selects attested TLS. For
+E2EE, initialize it with:
 
 ```zig
 var transport = try native.Transport.init(allocator, "{\"security\":\"e2ee\"}");
 defer transport.deinit();
 ```
 
-Keep one transport alive while making multiple requests.
-`STOGAS_BASE_URL` is only for an already running local verifier, not a gateway
-URL. See [verification and receipts](/docs/verification) for checking saved responses.
+Keep one transport for all requests. To use a separately running [CLI](/docs/cli), set `STOGAS_BASE_URL` to its
+complete printed URL. [Receipts](/docs/receipts) says how to check a saved response.
 
 ## Options
 

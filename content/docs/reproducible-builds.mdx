@@ -6,7 +6,7 @@ icon: Hammer
 
 Every gateway image, catalog and SDK package builds from a public tag to the same bytes on any
 machine. GitHub Actions and GitLab.com's hosted runners each build every release and sign a build
-proof, and you can check both proofs or build the release yourself.
+proof. You can check both proofs or build the release yourself.
 
 ## Check the build proofs
 
@@ -56,8 +56,8 @@ An SDK preview, such as an alpha version, has GitHub's proof only, unless its re
 `oci://ghcr.io/stogasai/stogas:<version>` in place of a file.
 
 The SDK checks both proofs of a gateway release and a catalog before it
-[trusts a gateway](/docs/verification). In GitLab's proof it also requires a runner that GitLab
-hosts, the commit of the tag and an entry in a Rekor v2 log, which cosign does not check.
+[trusts a gateway](/docs/verification). In GitLab's proof it requires three more things, which cosign does
+not check: a runner that GitLab hosts, the commit of the tag and an entry in a Rekor v2 log.
 
 ## Verify an SDK download
 
@@ -67,8 +67,9 @@ stogas verify release <directory>
 
 Put the files that you want to check in a directory with `release-manifest.json`,
 `qualification.json`, `github-attestation.jsonl`, `gitlab-attestation.jsonl` and
-`stogas-signature.json` from the [release](https://github.com/StogasAI/stogas/releases). The
-command checks both build proofs and our signature, lists each file that it checked and rejects
+`stogas-signature.json` from the [release](https://github.com/StogasAI/stogas/releases).
+
+The command checks both build proofs and our signature, lists each file that it checked and rejects
 any other file in the directory. Only a full release has a signature, so check a preview with the
 commands above.
 
@@ -217,11 +218,13 @@ osv-scanner when it scans the CLI's container image. The static libraries for C,
 list, so check them against `Cargo.lock` at the release tag.
 
 Each release also holds the container image's list as a CycloneDX document,
-`stogas-container-v<version>.cdx.json`, which adds each crate's hash, license, producer and
-repository, and the Rust standard library. GitHub signs it for the image as well, for tools and
-cluster policies that take a dependency list from an attestation. To check and print the signed
-list, add `--predicate-type https://cyclonedx.org/bom --format json` to the `gh attestation verify`
-command for the image.
+`stogas-container-v<version>.cdx.json`. It adds the Rust standard library, and the hash, license, producer
+and repository of each crate.
+
+GitHub signs this list for the image as well, for tools and cluster policies that take a dependency list
+from an attestation. To check and print it, add
+`--predicate-type https://cyclonedx.org/bom --format json` to the `gh attestation verify` command for the
+image.
 
 ## What the gateway image contains
 
@@ -253,18 +256,18 @@ proofs name the manifest, so its digest alone identifies the whole release:
 
 ## How the build stays reproducible
 
-- **Every input is pinned.** The release tag fixes the source tree, `pins.lock.json` fixes each
-  upstream source by commit and content hash, the Go and Cargo lock files fix every dependency,
-  and each GitHub Action is pinned by commit.
+- **Every input is pinned.** The release tag fixes the source tree. `pins.lock.json` fixes each upstream
+  source by commit and content hash, and the Go and Cargo lock files fix every dependency. Each GitHub
+  Action is pinned by commit.
 - **Dependencies come from upstream.** The repository holds no copies of them. The build downloads
   each one from its project or registry and requires its pinned hash.
 - **Patches are small and separate.** Each patched project has one patch file in
   `stogas/release/patches/`. One makes Linux start the VM's other CPUs without firmware. One makes
   the `igvmmeasure` tool of [COCONUT-SVSM](https://github.com/coconut-svsm/svsm) measure a VM with
   several CPUs. One gives ntpd-rs newer versions of its crates.
-- **Compilers trace back to source.** [GNU Guix](https://guix.gnu.org) supplies every compiler and
-  tool from a revision that `guix/channels.scm` pins by commit, and builds them from a small binary
-  seed through its
+- **Compilers trace back to source.** [GNU Guix](https://guix.gnu.org) supplies every compiler and tool,
+  from a revision that `guix/channels.scm` pins by commit. It builds them from a small binary seed
+  through its
   [full-source bootstrap](https://guix.gnu.org/manual/en/html_node/Full_002dSource-Bootstrap.html).
 - **Builds run offline.** Only the source downloads use the network. The build fixes timestamps,
   locale, time zone and file permissions, and removes build paths from the binaries.
@@ -272,14 +275,18 @@ proofs name the manifest, so its digest alone identifies the whole release:
 ## Two independent builds
 
 We approve a gateway release or a catalog, and sign an SDK release, only when GitHub's and GitLab's
-proofs name the same files. GitHub's build takes Guix's prebuilt packages from `ci.guix.gnu.org`
-first and GitLab's from `bordeaux.guix.gnu.org` first, so a package that the two farms built
-differently makes the builds differ.
+proofs name the same files.
 
-No release file contains closed-source code, and the Windows files link the open-source mingw-w64
-runtime in place of Microsoft's. Apple's closed-source Xcode compiles and links the macOS and iOS
-files, and it runs only on Apple hardware, so only GitHub's macOS runners build them. GitLab
-packages them again and lists them as inputs in its proof.
+GitHub's build takes Guix's prebuilt packages from `ci.guix.gnu.org` first, and GitLab's from
+`bordeaux.guix.gnu.org`. A package that the two farms built differently therefore makes the builds
+differ.
+
+No release file contains closed-source code. The Windows files link the open-source mingw-w64 runtime in
+place of Microsoft's.
+
+The files for macOS and iOS are built only once. Apple's closed-source Xcode compiles and links them, and
+it runs only on Apple hardware, so GitHub's macOS runners build them. GitLab packages them again and lists
+them as inputs in its proof.
 
 GitHub signs its proof of an SDK release only after its tests pass on every platform, including
 real iPhones and Android phones. The proof covers the test report, `qualification.json`.
