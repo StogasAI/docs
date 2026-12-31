@@ -6,11 +6,11 @@ icon: Wrench
 
 A request can give the model three kinds of tools:
 
-- **Your tools** run in your application. `function` tools work on both endpoints and every
-  provider. [`custom` tools](#take-free-form-input) take text that a grammar can limit. Some models
-  also know a shell, a file editing, a memory, a computer or a video tool of
+- **Your tools** run in your application, and you pay only for tokens. `function` tools work on both
+  endpoints and every provider. [`custom` tools](#take-free-form-input) take text that a grammar can
+  limit. Some models also know a shell, a file editing, a memory, a computer or a video tool of
   [OpenAI](/docs/providers/openai#shell-and-apply_patch) or
-  [Anthropic](/docs/providers/anthropic#client-tools). You pay only for tokens.
+  [Anthropic](/docs/providers/anthropic#client-tools).
 - **Hosted tools**, such as web search, run at the provider during the request. They can have a
   price per call.
 - **Remote MCP servers** give the model the tools of a server that you choose. The provider calls
@@ -526,11 +526,11 @@ A hosted tool can send request content to services other than the model, and a f
 keep the URLs that the tool fetches. The [catalog](https://stogas.ai/catalog) shows each tool's data
 handling with its route.
 
-Your [routing policies](/docs/policies/routing) read a deployment's
-[data handling](/docs/policies/routing-fields#data-handling) joined with that of each hosted tool
-that the request lets the model call. This filter keeps only deployments that process content in the
-US, so a request with a `web_search` whose processing location is unknown goes to none of that route's
-deployments:
+Your [routing policies](/docs/policies/routing) read a deployment's [data
+handling](/docs/policies/routing-fields#data-handling) joined with that of each hosted tool that the
+request lets the model call. This filter keeps only deployments that process content in the US. A
+request with a `web_search` whose processing location is unknown therefore goes to none of that
+route's deployments:
 
 ```json title="policy.json"
 {
@@ -542,9 +542,9 @@ deployments:
 
 - `tool_choice: "none"` and an `allowed_tools` choice leave out the tools that the model cannot call. A
   forced hosted tool leaves none out, because the model can call the others after it.
-- A tool also counts when the input approves its call or sends back a call that has not run, and a
-  [container](/docs/providers/openai#code-interpreter-and-hosted-shells) when the request mounts files
-  or skills in it.
+- A tool also counts when the input approves its call or sends back a call that has not run. A
+  [container](/docs/providers/openai#code-interpreter-and-hosted-shells) counts when the request
+  mounts files or skills in it.
 - To accept a tool whose data handling a filter would refuse, compare
   [`deployment.inferenceDataHandling`](/docs/policies/routing-fields#data-handling), the model call's
   own data handling, with [`request.hostedTools`](#restrict-tools-with-a-policy).
@@ -561,8 +561,8 @@ reserves for them:
 - The hold also covers 8,000 tokens of content for each call, or a fetch's `max_content_tokens`, and
   one more pass of the model over the request's input. A search model on Chat Completions reserves
   50,000 tokens for the pages that it reads.
-- Claude reads every earlier result again in each step of its tool loop, so its hold covers each step
-  with the content of all calls before it.
+- Claude reads every earlier result again in each step of its tool loop. Its hold therefore covers
+  each step with the content of all calls before it.
 - `tool_choice: "none"` turns hosted tools off, so the hold covers no calls.
 
 The provider does not stop at the hold. You pay for the calls and tokens that it reports, even when
@@ -660,9 +660,9 @@ price per call.
 - The server receives the arguments that the model writes, and what it returns goes to the model.
   [Redaction](/docs/pii-redaction) and [policies](/docs/policies) cover what you send, not what
   the server returns.
-- The catalog states the data handling of the `mcp` tool as unknown, so a
-  [routing filter](/docs/policies/routing) on data handling refuses a request that lets the model call
-  one.
+- The catalog states the data handling of the `mcp` tool as unknown. A [routing
+  filter](/docs/policies/routing) on data handling therefore refuses a request that lets the model
+  call one.
 - To use a server under such a policy, connect to it in your application and pass its tools as
   [functions](#call-a-function). Redaction, [exports](/docs/export) and policies then cover its
   tools and results.
@@ -715,8 +715,8 @@ and one connector:
 - `request.mcpTools` names a tool by its server, `#` and the tool's name. A server whose
   `allowed_tools` names no tools reads as `mcp.example.com/mcp#*`, because the model can call any of
   them.
-- List the MCP servers and tools to allow rather than those to refuse, because one server can have
-  many addresses and a list of refused tools must also refuse `#*`.
+- List the MCP servers and tools to allow rather than those to refuse. One server can have many
+  addresses, and a list of refused tools must also refuse `#*`.
 - A `server_url` that URL parsers could read as different servers returns `400`, such as one with a user
   name or a backslash.
 - A function name, an MCP server name or an MCP tool name longer than 1,024 bytes returns `400`.
@@ -726,9 +726,9 @@ What counts as a tool of the request:
 - `tool_choice: "none"` leaves out the tools that the model cannot call. An `mcp` tool,
   `code_interpreter` and a hosted `shell` still count, because the provider can connect to the server or
   start the container before the model chooses a tool.
-- `request.clientTools` lists the tools of a namespace by their own names, the tools that a
-  [tool search](#tool-search) in `input` loaded, and a provider's tools that your application runs,
-  such as `shell`, `bash` or `computer`.
+- `request.clientTools` lists the tools of a namespace by their own names and the tools that a [tool
+  search](#tool-search) in `input` loaded. It also lists a provider's tools that your application
+  runs, such as `shell`, `bash` or `computer`.
 - An MCP server that your application connects to itself gives the model ordinary tools. Many MCP
   clients put the server's name in each tool's name, such as `mcp__github__create_issue`.
 - A web tool that [Claude's code can call](/docs/providers/anthropic#web-tools-that-claudes-code-calls)
@@ -767,11 +767,11 @@ those that lack the fewest, and sends the request without the tools that they la
   `tools.web_search`.
 - A `tool_choice` that asks for a missing tool returns `400` with `unsupported_tool`, because no reply
   could hold the call.
-- A deployment that cannot keep a tool to its limits, such as a search to its `filters` or an MCP
-  server to its `allowed_tools`, gets the request without the tool.
+- Some deployments cannot keep a tool to its limits, such as a search to its `filters` or an MCP
+  server to its `allowed_tools`. They get the request without the tool.
 - A setting that only tunes a tool or caps its calls, such as `search_context_size` or `max_uses`,
-  stays out alone, and `dropped_params` lists `tool_settings`, or `max_tool_calls` for the cap on all
-  calls.
+  stays out alone. `dropped_params` then lists `tool_settings`, or `max_tool_calls` for the cap on
+  all calls.
 
 To get an error in place of a missing tool, let a
 [policy](/docs/policies/routing#dropped-parameters) keep every tool, or send

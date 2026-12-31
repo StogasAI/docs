@@ -7,13 +7,16 @@ The gateway accepts three formats for every model: OpenAI's Chat Completions and
 Anthropic's [Messages](#messages). What you write reaches the provider as you wrote it, translated
 into the provider's own format, and the provider's error reaches you in its own words.
 
-A field that decides what the reply holds, what the request costs or where its data is kept returns
-`400` when no deployment for the request has a place for it, and costs nothing. A request runs without
-three other things: a [parameter that the deployment lacks](#parameters-that-a-deployment-lacks), a
-[tool that it lacks](/docs/model-tools#tools-that-a-deployment-lacks) and a
-[field that the gateway doesn't know](#unknown-fields). A policy can
-[return an error instead](/docs/policies/routing#dropped-parameters). Each
-[provider page](/docs/providers) lists the fields and tools that only that provider accepts.
+A field can decide what the reply holds, what the request costs or where its data is kept. When no
+deployment for the request has a place for such a field, the request returns `400` and costs
+nothing.
+
+A request runs without three other things: a [parameter that the deployment
+lacks](#parameters-that-a-deployment-lacks), a [tool that it
+lacks](/docs/model-tools#tools-that-a-deployment-lacks) and a [field that the gateway doesn't
+know](#unknown-fields). A policy can [return an error
+instead](/docs/policies/routing#dropped-parameters). Each [provider page](/docs/providers) lists the
+fields and tools that only that provider accepts.
 
 ## Rejected fields
 
@@ -50,9 +53,9 @@ returns `400`:
 | Messages                    | `billing_policy`                      | Not available. The credential that sends a request pays for it                                              |
 | Messages                    | A document with a `content` source    | A document with a `text` source                                                                             |
 
-A field of one API that holds a prompt, tools, a format or a limit also returns `400` on an API that does
-not have it, such as `previous_response_id` and `conversation` outside Responses, or `mcp_servers` and
-`output_config` outside Messages.
+A field of one API that holds a prompt, tools, a format or a limit also returns `400` on an API that
+does not have it. Examples are `previous_response_id` and `conversation` outside Responses, and
+`mcp_servers` and `output_config` outside Messages.
 
 ## Parameters that a deployment lacks
 
@@ -67,12 +70,16 @@ not have it, such as `previous_response_id` and `conversation` outside Responses
 ```
 
 Some parameters only tune the model: how it samples, how much it writes or reasons, or how the
-provider caches the prompt. A deployment that has no control for one of them runs the request without
-it, so one request works for every model and a fallback never fails over such a parameter.
+provider caches the prompt. A deployment that has no control for one of them runs the request
+without it. So one request works for every model, and a fallback never fails over such a parameter.
 
-A parameter is never left out when the reply could then have another form, the model would miss
-content or write more than you allowed, or your data could go or stay somewhere else. Only
-deployments that have it serve the request, which returns `400` when there is none.
+A parameter is never left out when one of these would follow:
+
+- The reply could have another form.
+- The model would miss content or write more than you allowed.
+- Your data could go or stay somewhere else.
+
+Only deployments that have it serve the request, which returns `400` when there is none.
 
 | Left out where a deployment lacks it                                                                             | Needs a deployment that has it           |
 | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
@@ -131,9 +138,9 @@ what it holds.
 
 ## Unknown tools
 
-With your [own credential](/docs/byok) at a provider that takes the API that you call, such as OpenAI
-for Responses or Anthropic for Messages, you can use every tool that the provider has, on the day of
-its release. The gateway sends a tool that it doesn't know as you write it:
+Some providers take the API that you call, such as OpenAI for Responses and Anthropic for Messages.
+With your [own credential](/docs/byok) there, you can use every tool that the provider has, on the
+day of its release. The gateway sends a tool that it doesn't know as you write it:
 
 ```json title="Responses request"
 {
@@ -143,9 +150,9 @@ its release. The gateway sends a tool that it doesn't know as you write it:
 }
 ```
 
-- The same holds for the calls and the results of such a tool, for an unknown field of a tool that the
-  gateway knows, for an unknown value of `include`, and on Messages for an unknown type of content
-  block.
+- The same holds for the calls and the results of such a tool, an unknown field of a tool that the
+  gateway knows and an unknown value of `include`. On Messages, it also holds for an unknown type of
+  content block.
 - A model of any other provider gets the request
   [without the tool](/docs/model-tools#tools-that-a-deployment-lacks). A conversation that holds calls
   of the tool returns `400` there.
@@ -171,9 +178,9 @@ states. Chat Completions takes only `function` and `custom` tools.
   continues a [stored response](/docs/providers/openai#stored-responses), and only with your own
   credential.
 - `safety_identifier`, `user` and the `metadata.user_id` of Messages tell the provider which of your
-  users sent a request, so that it can act on that user instead of your whole account. Send an opaque
-  value, such as a hash of your user ID, because redaction doesn't change these fields. With a
-  Stogas-managed credential, the gateway removes them.
+  users sent a request. The provider can then act on that user instead of your whole account. Send
+  an opaque value, such as a hash of your user ID, because redaction doesn't change these fields.
+  With a Stogas-managed credential, the gateway removes them.
 - Models with OpenAI's API take a `metadata.user_id` as `safety_identifier`. A value of more than 64
   characters, such as Claude Code's, goes as the first 63 characters of its SHA-512 hash, which
   [one command](/docs/providers/google-ai-studio#end-users) prints.
@@ -266,9 +273,9 @@ conversation, except what only the model or the account that wrote it can read:
 
 ## Output
 
-Models return text, tool calls and citations. The gateway delivers a reply as the provider sent it,
-also when the model calls a tool that the request doesn't declare or writes JSON that breaks your
-schema, so check both in your application.
+Models return text, tool calls and citations. The gateway delivers a reply as the provider sent it.
+A model can call a tool that the request doesn't declare or write JSON that breaks your schema, so
+check both in your application.
 
 Image and audio output are not available, except the images of the `image_generation` tool on
 [OpenAI](/docs/providers/openai#image-generation) and

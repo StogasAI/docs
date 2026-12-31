@@ -42,10 +42,10 @@ Or name the tier's deployment, such as `deployment:openai-gpt-5.6-sol-flex`.
 | `fast`, `priority`      | Fast where it is offered, and Standard elsewhere                    |
 | `ultrafast`             | Ultrafast where it is offered, then Fast, then Standard             |
 
-Fast and Ultrafast never remove a candidate, because each lower tier costs less. Each candidate runs at
-the best of those tiers that it offers for the model, and candidates at the tier that you asked for come
-first in the [routing order](/docs/policies/routing#ordering), after the order that policies require and
-your `provider.order`.
+Fast and Ultrafast never remove a candidate, because each lower tier costs less. Each candidate runs
+at the best of those tiers that it offers for the model. Candidates at the tier that you asked for
+come first in the [routing order](/docs/policies/routing#ordering). Only the order that policies
+require and your `provider.order` come before that.
 
 Standard and Flex are exact, because any other tier costs more or can run slower. If your key can use the
 model only at other tiers, the request returns `service_tier_unavailable`, and the message names them. A
@@ -56,7 +56,7 @@ request that names a deployment runs at that deployment's tier.
 
 On the [Messages API](/docs/reference/provider-behavior#messages), `speed` selects the tier instead,
 `standard` or `fast`, with the rules above. Its `service_tier` takes Anthropic's values, `auto` and
-`standard_only`, which both leave the tier to `model` and `speed` and differ only in whether
+`standard_only`. Both leave the tier to `model` and `speed`, and they differ only in whether
 [reserved capacity](/docs/providers/anthropic#priority-tier) can run a Standard request.
 
 ## When the provider cannot run the tier
@@ -64,7 +64,7 @@ On the [Messages API](/docs/reference/provider-behavior#messages), `speed` selec
 - **Flex**: the request can take longer than at Standard. When the provider has no Flex capacity,
   the request fails with `429` or `503`.
 - **Fast and Ultrafast**: the provider can run the request at Standard, for example when your Fast
-  traffic grows too quickly, and you then pay the Standard price. Claude returns an error instead.
+  traffic grows too quickly. You then pay the Standard price. Claude returns an error instead.
 - **Ultrafast**: the request fails with `429` when you reach your Ultrafast rate limit.
 
 ## Check which tier ran
@@ -77,13 +77,17 @@ The response's `service_tier` is the tier that the provider reports, in its own 
 | Gemini | `default` | `flex` | `priority`                            |             |
 | Claude | `default` |        | `default`, with `"speed": "fast"`     |             |
 
-A Fast or Ultrafast request that ran at Standard reports `default`. In the
-[request record](/docs/request-records#request-parameters), `request_params.service_tier` is the
-tier that you asked for, and each attempt's `deployment` is the deployment that ran and that you paid
-for, such as `openai-gpt-5.6-sol-fast`. When the provider ran another tier,
-[`resolved_catalog_chain_hash`](/docs/request-records#catalog-history) identifies the deployment
-that your request resolved to. When capacity that your provider account reserved ahead ran the call,
-the attempt's [`reserved_capacity`](/docs/request-records#reserved-capacity) is `true`.
+A Fast or Ultrafast request that ran at Standard reports `default`. The [request
+record](/docs/request-records#request-parameters) says more:
+
+- `request_params.service_tier` is the tier that you asked for.
+- Each attempt's `deployment` is the deployment that ran and that you paid for, such as
+  `openai-gpt-5.6-sol-fast`.
+- When the provider ran another tier,
+  [`resolved_catalog_chain_hash`](/docs/request-records#catalog-history) identifies the deployment
+  that your request resolved to.
+- When capacity that your provider account reserved ahead ran the call, the attempt's
+  [`reserved_capacity`](/docs/request-records#reserved-capacity) is `true`.
 
 ## Block a tier
 
