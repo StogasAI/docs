@@ -31,7 +31,7 @@ candidate, a **fallback**:
 | The call can pass on a second try | A `408`, `409`, `429` or `5xx` response, a lost connection, or a call on your own credential that sent [no output in time](/docs/policies/timeouts#when-a-timeout-expires) | A retry. With no retries left, a fallback.                                |
 | The provider refuses the request  | Any other `4xx` response, such as for a refused credential, a retired model, a content filter or a prompt that is too long                                                 | A fallback.                                                               |
 | The model declines the request    | A reply in which [Claude refuses](/docs/providers/anthropic#refusals) before any output, at no charge                                                                      | A fallback to another model. With none left, the refusal is the response. |
-| The gateway refuses the candidate | A [limit](/docs/policies/limits), your balance, or a credential that is disabled or expired                                                                                | A fallback, which can cost less.                                          |
+| The gateway refuses the candidate | A [limit](/docs/policies/limits), your balance, a credential that is disabled or expired, or a policy that refuses what the request says                                   | A fallback.                                                               |
 | The provider ran the request      | A response that started or reports usage, or one that the gateway cannot read                                                                                              | The request ends with the error.                                          |
 | The request ended on your side    | You disconnected, or the request ran out of [time](/docs/policies/timeouts)                                                                                                | The request ends.                                                         |
 
@@ -67,50 +67,52 @@ can take to start before the next candidate gets the request:
 
 ## Which candidate comes next
 
-What failed decides. With two fallbacks, and two credentials on each of deployments A and B:
+The next candidate in [order](/docs/policies/routing#ordering) follows, but those that would most
+likely fail the same way wait until no other is left:
 
-| Failures                                   | Calls                                                              |
-| ------------------------------------------ | ------------------------------------------------------------------ |
-| An account failure first                   | A with credential 1, A with credential 2, then B with credential 1 |
-| Any other failure, then an account failure | A with credential 1, B with credential 1, then B with credential 2 |
-| Any other failure twice                    | A with credential 1, B with credential 1, then A with credential 2 |
+| What failed                                                                                                                                         | What waits                                                                         |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| A rate limit, or a model that your provider account cannot use                                                                                      | The credential's other deployments of that model                                   |
+| A refused or expired credential, or a provider account without credit                                                                               | Everything else that the credential calls                                          |
+| A [limit](/docs/policies/limits#blocked-requests)                                                                                                   | Every candidate that the limit counts, and longest those that cost the same        |
+| A policy that refuses what the request says, such as a [redaction](/docs/pii-redaction#parts-and-actions) or a [screening service](/docs/screening) | Every candidate under the same policy or rule, and longest those of the same model |
+| Your balance, for a call on a Stogas-managed credential                                                                                             | The other candidates on Stogas-managed credentials                                 |
+| Anything else, such as a server error or a prompt that is too long                                                                                  | The deployment's other credentials                                                 |
 
-- An account failure is a rate limit, a refused credential, an account without credit, or a
-  candidate that the gateway refuses. The next candidate in [order](/docs/policies/routing#ordering)
-  follows.
-- After any other failure, such as a server error or a prompt that is too long, the deployment's
-  other credentials wait until no other deployment is left.
+Suppose that the order is Claude at Anthropic, its US deployment there, then Claude on AWS. After a
+rate limit at Anthropic, AWS follows, because the US deployment most likely shares that limit. After
+a server error, the US deployment follows.
+
 - After Claude declines the request, no other candidate of that model follows.
-- A request that lists several models goes through them in its own order.
+- A request that [lists several models](/docs/models#try-other-models-after-a-failure) gives each of
+  its first three a call.
 
 A [routing simulation](/docs/policies/editing#simulate-routing) lists every candidate that a request
 can reach.
 
-### Fix the order
+### Change the order
 
-`fallbackOrder` replaces the rule above with one order for every failure:
+`fallbackOrder` makes more candidates wait, or fewer:
 
-```json title="Always try a deployment's other credentials first"
+```json title="Go to another provider after every failure"
 {
-	"routing": { "fallbacks": 2, "fallbackOrder": "credentials" }
+	"routing": { "fallbacks": 2, "fallbackOrder": "providers" }
 }
 ```
 
-| Value                                        | What comes next                                                                             |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `failure`, the default                       | What failed decides                                                                         |
-| `credentials`                                | The next candidate in order, so a deployment's other credentials come first                 |
-| `deployments`                                | Another deployment, for accounts that share one rate limit                                  |
-| `routes`, `providers`, `models` or `authors` | Another route, provider, model or author, for an outage that reaches all deployments of one |
-
-The other candidates of the failed deployment, route, provider, model or author wait until no
-candidate of another one is left.
+| Value                                        | What it changes                                                                                                                                    |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `failure`, the default                       | Nothing                                                                                                                                            |
+| `credentials`                                | After a server error, the deployment's other credentials do not wait. Use it for accounts with capacity of their own, such as two Azure resources. |
+| `deployments`                                | After every failure, the deployment's other credentials wait. Use it for accounts that share one rate limit.                                       |
+| `routes`, `providers`, `models` or `authors` | After every failure, the other candidates of the same route, provider, model or author wait.                                                       |
 
 ## Requests that must not run twice
 
 A provider that fails a call may still have run it, in part or in full. A failed call that reports
-no usage costs you nothing here, but the provider can bill your own credential for it. A request whose work must not run twice, such as one with a remote MCP server
-that changes data, keeps both numbers at 0:
+no usage costs you nothing here, but the provider can bill your own credential for it. A request
+whose work must not run twice, such as one with a remote MCP server that changes data, keeps both
+numbers at 0:
 
 ```json title="Call once when the request has a remote MCP server"
 {
