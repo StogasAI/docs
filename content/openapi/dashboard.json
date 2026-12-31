@@ -5376,6 +5376,39 @@
 														"type": "string",
 														"minLength": 1
 													},
+													"previousSecret": {
+														"anyOf": [
+															{
+																"type": "object",
+																"properties": {
+																	"expiresAt": {
+																		"type": "string",
+																		"format": "date-time"
+																	},
+																	"lastUsedAt": {
+																		"anyOf": [
+																			{
+																				"type": "string",
+																				"format": "date-time"
+																			},
+																			{
+																				"type": "null"
+																			}
+																		]
+																	}
+																},
+																"required": [
+																	"expiresAt",
+																	"lastUsedAt"
+																],
+																"additionalProperties": false
+															},
+															{
+																"type": "null"
+															}
+														],
+														"description": "The secret that the last rotation replaced, while it still works. Null when only the current secret works."
+													},
 													"policyEditable": {
 														"type": "boolean"
 													},
@@ -5792,6 +5825,7 @@
 													"name",
 													"organizationId",
 													"preview",
+													"previousSecret",
 													"policyEditable",
 													"canManage",
 													"canUse",
@@ -6539,6 +6573,10 @@
 										"type": "string",
 										"minLength": 1,
 										"maxLength": 100
+									},
+									"previousSecret": {
+										"description": "Null stops the previous secret at once, if one still works.",
+										"type": "null"
 									}
 								},
 								"additionalProperties": false
@@ -7075,6 +7113,39 @@
 											"type": "string",
 											"minLength": 1
 										},
+										"previousSecret": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"expiresAt": {
+															"type": "string",
+															"format": "date-time"
+														},
+														"lastUsedAt": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"format": "date-time"
+																},
+																{
+																	"type": "null"
+																}
+															]
+														}
+													},
+													"required": [
+														"expiresAt",
+														"lastUsedAt"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "null"
+												}
+											],
+											"description": "The secret that the last rotation replaced, while it still works. Null when only the current secret works."
+										},
 										"policyEditable": {
 											"type": "boolean"
 										},
@@ -7543,6 +7614,7 @@
 										"name",
 										"organizationId",
 										"preview",
+										"previousSecret",
 										"policyEditable",
 										"canManage",
 										"canUse",
@@ -7858,7 +7930,7 @@
 					"API keys"
 				],
 				"summary": "Replace an API key secret",
-				"description": "The old secret stops working at once. The response contains the new secret if you may use the key. Without expiresAt, the key keeps its expiry. Under the organization's keyLifetimeDays, a new expiry may be at most that many days away, and a later one or none gets 400 KEY_LIFETIME_EXCEEDED.",
+				"description": "The response contains the new secret if you may use the key. The old one stops working at once, or after previousSecretMinutes. Only one previous secret can work, so while one does, previousSecretMinutes above 0 gets 409 PREVIOUS_SECRET_ACTIVE, and a rotation without it stops both. Without expiresAt, the key keeps its expiry. Under the organization's keyLifetimeDays, a new expiry may be at most that many days away, and a later one or none gets 400 KEY_LIFETIME_EXCEEDED.",
 				"security": [
 					{
 						"accessToken": [
@@ -7900,6 +7972,13 @@
 												"type": "null"
 											}
 										]
+									},
+									"previousSecretMinutes": {
+										"default": 0,
+										"description": "How many minutes the replaced secret keeps working, up to 7 days and never past the expiry that the key had.",
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 10080
 									}
 								},
 								"additionalProperties": false
@@ -9667,7 +9746,7 @@
 															},
 															"sections": {
 																"minItems": 1,
-																"maxItems": 43,
+																"maxItems": 44,
 																"type": "array",
 																"items": {
 																	"type": "string",
@@ -9711,6 +9790,7 @@
 																		"screening",
 																		"instructions",
 																		"promptCaching",
+																		"padding",
 																		"pacing",
 																		"export",
 																		"encrypted",
@@ -9776,7 +9856,7 @@
 																		},
 																		"sections": {
 																			"minItems": 1,
-																			"maxItems": 43,
+																			"maxItems": 44,
 																			"type": "array",
 																			"items": {
 																				"type": "string",
@@ -9820,6 +9900,7 @@
 																					"screening",
 																					"instructions",
 																					"promptCaching",
+																					"padding",
 																					"pacing",
 																					"export",
 																					"encrypted",
@@ -9873,7 +9954,7 @@
 															},
 															"sections": {
 																"minItems": 1,
-																"maxItems": 43,
+																"maxItems": 44,
 																"type": "array",
 																"items": {
 																	"type": "string",
@@ -9917,6 +9998,7 @@
 																		"screening",
 																		"instructions",
 																		"promptCaching",
+																		"padding",
 																		"pacing",
 																		"export",
 																		"encrypted",
@@ -9974,7 +10056,7 @@
 															},
 															"sections": {
 																"minItems": 1,
-																"maxItems": 43,
+																"maxItems": 44,
 																"type": "array",
 																"items": {
 																	"type": "string",
@@ -10018,6 +10100,7 @@
 																		"screening",
 																		"instructions",
 																		"promptCaching",
+																		"padding",
 																		"pacing",
 																		"export",
 																		"encrypted",
@@ -41452,6 +41535,39 @@
 						"type": "string",
 						"minLength": 1
 					},
+					"previousSecret": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"expiresAt": {
+										"type": "string",
+										"format": "date-time"
+									},
+									"lastUsedAt": {
+										"anyOf": [
+											{
+												"type": "string",
+												"format": "date-time"
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								},
+								"required": [
+									"expiresAt",
+									"lastUsedAt"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "The secret that the last rotation replaced, while it still works. Null when only the current secret works."
+					},
 					"policyEditable": {
 						"type": "boolean"
 					},
@@ -41871,6 +41987,7 @@
 					"name",
 					"organizationId",
 					"preview",
+					"previousSecret",
 					"policyEditable",
 					"canManage",
 					"canUse",
@@ -44554,6 +44671,19 @@
 											},
 											"description": "Asks the provider to cache the prompt of a request that marks nothing to cache."
 										},
+										"padding": {
+											"type": "string",
+											"enum": [
+												"off",
+												"on"
+											],
+											"x-enumDescriptions": {
+												"off": "Sends replies and requests to providers at their exact size.",
+												"on": "Pads both, and keeps other policies and requests from turning that off."
+											},
+											"description": "Whether padding hides the exact size of replies and of requests to providers.",
+											"default": "on"
+										},
 										"pacing": {
 											"type": "object",
 											"properties": {
@@ -45183,7 +45313,7 @@
 								},
 								"replaced": {
 									"minItems": 1,
-									"maxItems": 43,
+									"maxItems": 44,
 									"type": "array",
 									"items": {
 										"type": "object",
@@ -45230,6 +45360,7 @@
 													"screening",
 													"instructions",
 													"promptCaching",
+													"padding",
 													"pacing",
 													"export",
 													"encrypted",
@@ -46508,7 +46639,7 @@
 					},
 					"setBy": {
 						"minItems": 1,
-						"maxItems": 1634,
+						"maxItems": 1672,
 						"type": "array",
 						"items": {
 							"type": "object",
@@ -46555,6 +46686,7 @@
 										"screening",
 										"instructions",
 										"promptCaching",
+										"padding",
 										"pacing",
 										"export",
 										"encrypted",
@@ -46608,7 +46740,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -46652,6 +46784,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -46662,7 +46795,7 @@
 												"description": "The only sections that are allowed."
 											},
 											"deny": {
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -46706,6 +46839,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -46732,7 +46866,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -46776,6 +46910,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -46786,7 +46921,7 @@
 												"description": "The only sections that are allowed."
 											},
 											"deny": {
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -46830,6 +46965,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -46856,7 +46992,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -46900,6 +47036,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -46910,7 +47047,7 @@
 												"description": "The only sections that are allowed."
 											},
 											"deny": {
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -46954,6 +47091,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -46980,7 +47118,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -47024,6 +47162,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -47034,7 +47173,7 @@
 												"description": "The only sections that are allowed."
 											},
 											"deny": {
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -47078,6 +47217,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -47104,7 +47244,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -47148,6 +47288,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -47158,7 +47299,7 @@
 												"description": "The only sections that are allowed."
 											},
 											"deny": {
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -47202,6 +47343,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -47228,7 +47370,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -47272,6 +47414,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -47282,7 +47425,7 @@
 												"description": "The only sections that are allowed."
 											},
 											"deny": {
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -47326,6 +47469,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -47352,7 +47496,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -47395,6 +47539,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted"
@@ -47404,7 +47549,7 @@
 												"description": "The only sections that are allowed."
 											},
 											"deny": {
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -47448,6 +47593,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -48035,6 +48181,19 @@
 							"12h": "Cache entries last up to 12 hours."
 						},
 						"description": "Asks the provider to cache the prompt of a request that marks nothing to cache."
+					},
+					"padding": {
+						"type": "string",
+						"enum": [
+							"off",
+							"on"
+						],
+						"x-enumDescriptions": {
+							"off": "Sends replies and requests to providers at their exact size.",
+							"on": "Pads both, and keeps other policies and requests from turning that off."
+						},
+						"description": "Whether padding hides the exact size of replies and of requests to providers.",
+						"default": "on"
 					},
 					"pacing": {
 						"type": "object",
@@ -52592,6 +52751,19 @@
 						},
 						"description": "Asks the provider to cache the prompt of a request that marks nothing to cache."
 					},
+					"padding": {
+						"type": "string",
+						"enum": [
+							"off",
+							"on"
+						],
+						"x-enumDescriptions": {
+							"off": "Sends replies and requests to providers at their exact size.",
+							"on": "Pads both, and keeps other policies and requests from turning that off."
+						},
+						"description": "Whether padding hides the exact size of replies and of requests to providers.",
+						"default": "on"
+					},
 					"pacing": {
 						"type": "object",
 						"properties": {
@@ -55369,6 +55541,19 @@
 									},
 									"description": "Asks the provider to cache the prompt of a request that marks nothing to cache."
 								},
+								"padding": {
+									"type": "string",
+									"enum": [
+										"off",
+										"on"
+									],
+									"x-enumDescriptions": {
+										"off": "Sends replies and requests to providers at their exact size.",
+										"on": "Pads both, and keeps other policies and requests from turning that off."
+									},
+									"description": "Whether padding hides the exact size of replies and of requests to providers.",
+									"default": "on"
+								},
 								"pacing": {
 									"type": "object",
 									"properties": {
@@ -56010,7 +56195,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -56054,6 +56239,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -56064,7 +56250,7 @@
 												"description": "The only sections that are allowed."
 											},
 											"deny": {
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -56108,6 +56294,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -56134,7 +56321,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -56178,6 +56365,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -56188,7 +56376,7 @@
 												"description": "The only sections that are allowed."
 											},
 											"deny": {
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -56232,6 +56420,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -56258,7 +56447,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -56302,6 +56491,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -56312,7 +56502,7 @@
 												"description": "The only sections that are allowed."
 											},
 											"deny": {
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -56356,6 +56546,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -56382,7 +56573,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -56426,6 +56617,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -56436,7 +56628,7 @@
 												"description": "The only sections that are allowed."
 											},
 											"deny": {
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -56480,6 +56672,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -56506,7 +56699,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -56550,6 +56743,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -56560,7 +56754,7 @@
 												"description": "The only sections that are allowed."
 											},
 											"deny": {
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -56604,6 +56798,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -56630,7 +56825,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -56674,6 +56869,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -56684,7 +56880,7 @@
 												"description": "The only sections that are allowed."
 											},
 											"deny": {
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -56728,6 +56924,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -56754,7 +56951,7 @@
 										"properties": {
 											"allow": {
 												"minItems": 1,
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -56797,6 +56994,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted"
@@ -56806,7 +57004,7 @@
 												"description": "The only sections that are allowed."
 											},
 											"deny": {
-												"maxItems": 43,
+												"maxItems": 44,
 												"type": "array",
 												"items": {
 													"type": "string",
@@ -56850,6 +57048,7 @@
 														"screening",
 														"instructions",
 														"promptCaching",
+														"padding",
 														"pacing",
 														"export",
 														"encrypted",
@@ -56877,7 +57076,7 @@
 									"properties": {
 										"allow": {
 											"minItems": 1,
-											"maxItems": 43,
+											"maxItems": 44,
 											"type": "array",
 											"items": {
 												"type": "string",
@@ -56921,6 +57120,7 @@
 													"screening",
 													"instructions",
 													"promptCaching",
+													"padding",
 													"pacing",
 													"export",
 													"encrypted",
@@ -56931,7 +57131,7 @@
 											"description": "The only sections that are allowed."
 										},
 										"deny": {
-											"maxItems": 43,
+											"maxItems": 44,
 											"type": "array",
 											"items": {
 												"type": "string",
@@ -56975,6 +57175,7 @@
 													"screening",
 													"instructions",
 													"promptCaching",
+													"padding",
 													"pacing",
 													"export",
 													"encrypted",
