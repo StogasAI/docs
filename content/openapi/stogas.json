@@ -65,7 +65,7 @@
 					"Catalog"
 				],
 				"summary": "Catalog",
-				"description": "Returns the root of the active public catalog. It holds the places and companies that records name, authors, groups and providers in full, a summary of each model, route and deployment, the times at which records change, and the parts that hold models, routes and deployments in full. Retired records stay in it with their retirement date.",
+				"description": "Returns the root of the active public catalog. It holds the places and companies that records name, authors, groups and providers in full, a summary of each model and route, the times at which records change, and the parts that hold models, routes and deployments in full, each with a list of its deployments. Retired records stay in it with their retirement date.",
 				"security": [],
 				"parameters": [
 					{
@@ -223,6 +223,19 @@
 											},
 											"parts": [
 												{
+													"deployments": [
+														{
+															"models": {
+																"gpt-5.6-sol": [
+																	"openai-gpt-5.6-sol"
+																]
+															},
+															"routeIds": [
+																"openai-chat-completions",
+																"openai-responses"
+															]
+														}
+													],
 													"sha512": "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567",
 													"size": 236710,
 													"through": null,
@@ -230,6 +243,20 @@
 													"stogasManaged": false
 												},
 												{
+													"deployments": [
+														{
+															"models": {
+																"gpt-4o": [
+																	"openai-gpt-4o"
+																]
+															},
+															"retirementDate": "2027-03-31",
+															"routeIds": [
+																"openai-chat-completions",
+																"openai-responses"
+															]
+														}
+													],
 													"sha512": "76543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba98",
 													"size": 182340,
 													"through": "2027-03-31",
@@ -259,25 +286,6 @@
 											"schema": "stogas.catalog.v1",
 											"summaries": {
 												"authors": {},
-												"deployments": {
-													"openai-gpt-4o": {
-														"modelId": "gpt-4o",
-														"part": 1,
-														"retirementDate": "2027-03-31",
-														"routeIds": [
-															"openai-chat-completions",
-															"openai-responses"
-														]
-													},
-													"openai-gpt-5.6-sol": {
-														"modelId": "gpt-5.6-sol",
-														"part": 0,
-														"routeIds": [
-															"openai-chat-completions",
-															"openai-responses"
-														]
-													}
-												},
 												"groups": {
 													"gpt": {
 														"authorId": "openai",
@@ -1968,6 +1976,7 @@
 						"items": {
 							"type": "object",
 							"required": [
+								"deployments",
 								"sha512",
 								"size",
 								"through",
@@ -1976,6 +1985,41 @@
 							],
 							"additionalProperties": false,
 							"properties": {
+								"deployments": {
+									"type": "array",
+									"description": "Every deployment in the part, current or retired. Deployments with the same routes and the same retirement date stand together.",
+									"items": {
+										"type": "object",
+										"required": [
+											"models",
+											"routeIds"
+										],
+										"additionalProperties": false,
+										"properties": {
+											"models": {
+												"type": "object",
+												"description": "The IDs of the deployments, in order, by the ID of their model.",
+												"additionalProperties": {
+													"type": "array",
+													"minItems": 1,
+													"items": {
+														"type": "string"
+													}
+												}
+											},
+											"retirementDate": {
+												"$ref": "#/components/schemas/CatalogRetirementDate"
+											},
+											"routeIds": {
+												"type": "array",
+												"description": "The IDs of the deployments' routes, sorted.",
+												"items": {
+													"type": "string"
+												}
+											}
+										}
+									}
+								},
 								"sha512": {
 									"type": "string",
 									"pattern": "^[0-9a-f]{128}$"
@@ -2053,7 +2097,7 @@
 					},
 					"schedule": {
 						"type": "array",
-						"description": "Each time at which records change, oldest first. `summaries` lists in full each author, group and provider that changes then, and the summary of each model, route and deployment whose summary changes. A record stays as an entry states it until a later entry lists it again, so the catalog at a given time is the root with every entry that has started applied in order. A part lists its own records that change, under the same `start`.",
+						"description": "Each time at which records change, oldest first. `summaries` lists in full each author, group and provider that changes then, and the summary of each model and route whose summary changes. A record stays as an entry states it until a later entry lists it again, so the catalog at a given time is the root with every entry that has started applied in order. A part lists its own records that change, under the same `start`.",
 						"items": {
 							"type": "object",
 							"required": [
@@ -2079,10 +2123,9 @@
 					},
 					"summaries": {
 						"type": "object",
-						"description": "Every record of the catalog, current or retired, by kind and ID. Authors, groups and providers are whole. A model, route or deployment has the fields that find it, and names the `part` that holds it in full and says how Stogas serves it.",
+						"description": "Every author, group, model, provider and route, current or retired, by kind and ID. `parts` lists the deployments. Authors, groups and providers are whole. A model or route has the fields that find it, and names the `part` that holds it in full and says how Stogas serves it.",
 						"required": [
 							"authors",
-							"deployments",
 							"groups",
 							"models",
 							"providers",
@@ -2111,12 +2154,6 @@
 										}
 									},
 									"additionalProperties": true
-								}
-							},
-							"deployments": {
-								"type": "object",
-								"additionalProperties": {
-									"$ref": "#/components/schemas/CatalogDeploymentSummary"
 								}
 							},
 							"groups": {
@@ -2284,36 +2321,6 @@
 					},
 					"retirementDate": {
 						"$ref": "#/components/schemas/CatalogRetirementDate"
-					}
-				}
-			},
-			"CatalogDeploymentSummary": {
-				"type": "object",
-				"description": "The fields that find a deployment. Its part holds the rest.",
-				"required": [
-					"modelId",
-					"part",
-					"routeIds"
-				],
-				"additionalProperties": false,
-				"properties": {
-					"modelId": {
-						"type": "string"
-					},
-					"part": {
-						"type": "integer",
-						"minimum": 0,
-						"description": "Position in `parts` of the part that holds the record."
-					},
-					"retirementDate": {
-						"$ref": "#/components/schemas/CatalogRetirementDate"
-					},
-					"routeIds": {
-						"type": "array",
-						"description": "The IDs of the deployment's routes, sorted.",
-						"items": {
-							"type": "string"
-						}
 					}
 				}
 			},
