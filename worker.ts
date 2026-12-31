@@ -44,8 +44,8 @@ function isForeignPrefetch({ headers }: Request) {
 
 /**
  * A page that is loaded ahead of time, which counts once its reader opens it. A browser shows such a
- * page without another request, but asks for what `rel=prefetch` names once it shows the page and
- * never before.
+ * page without another request, but asks for the speculation rules that a page names, and says then
+ * whether the page is still hidden.
  */
 function withVisitWhenShown(request: Request, response: Response) {
 	const { pathname, search } = new URL(request.url);
@@ -54,7 +54,9 @@ function withVisitWhenShown(request: Request, response: Response) {
 		from: request.headers.get('referer') ?? ''
 	});
 	const ahead = new Response(response.body, response);
-	ahead.headers.append('link', `</_visit?${load}>; rel=prefetch`);
+	ahead.headers.append('speculation-rules', `"/_visit?${load}"`);
+	// A browser that keeps the page leaves the header out, which would count each reload.
+	ahead.headers.append('cache-control', 'no-cache="speculation-rules"');
 	return ahead;
 }
 

@@ -48,7 +48,10 @@ async function ask(
 			ASSETS: {
 				fetch: async () =>
 					new Response(status === 304 || method === 'HEAD' ? null : 'page', {
-						headers: { 'content-type': contentType },
+						headers: {
+							'cache-control': 'public, max-age=0, must-revalidate',
+							'content-type': contentType
+						},
 						status
 					})
 			},
@@ -118,20 +121,24 @@ test.describe('the Worker in front of the pages', () => {
 
 	test('a page that is loaded ahead of time is reported when its reader opens it', async () => {
 		const ahead = { ...FROM_A_LINK, 'sec-purpose': 'prefetch;anonymous-client-ip' };
-		const whenShown = `</_visit?${new URLSearchParams({
-			page: '/docs?ref=a%3Eb,c',
+		const whenShown = `"/_visit?${new URLSearchParams({
+			page: '/docs?ref=a%3Eb,c%22',
 			from: FROM_A_LINK.referer
-		})}>; rel=prefetch`;
+		})}"`;
 		for (const headers of [
 			ahead,
 			// The address bar, while its user types.
 			{ ...ahead, 'sec-purpose': 'prefetch;prerender', 'sec-fetch-site': 'none' },
 			{ ...FROM_A_LINK, purpose: 'prefetch' }
 		]) {
-			const { response, calls } = await ask('/docs?ref=a>b,c', { headers });
+			const { response, calls } = await ask('/docs?ref=a>b,c"', { headers });
 			expect(response.status).toBe(200);
 			expect(await response.text()).toBe('page');
-			expect(response.headers.get('link')).toBe(whenShown);
+			expect(response.headers.get('speculation-rules')).toBe(whenShown);
+			// The browser may keep the page, but not a header that would count each reload.
+			expect(response.headers.get('cache-control')).toBe(
+				'public, max-age=0, must-revalidate, no-cache="speculation-rules"'
+			);
 			expect(calls).toBe(0);
 		}
 		// Not a page that the site itself loads ahead, one that is opened now, or where nothing counts.
@@ -142,7 +149,8 @@ test.describe('the Worker in front of the pages', () => {
 		]) {
 			const { response } = await ask('/docs', options);
 			expect(response.status).toBe(200);
-			expect(response.headers.get('link')).toBeNull();
+			expect(response.headers.get('speculation-rules')).toBeNull();
+			expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
 		}
 	});
 });
