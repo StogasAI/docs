@@ -90,8 +90,8 @@ export default {
 ## Check responses
 
 With `"checks": ["response"]`, the gateway asks your service about each response before your client
-gets any of it. The question has the type `response.screening` and holds the request again, so your
-service does not have to remember it:
+gets it. The question has the type `response.screening` and holds the request again, so your service
+does not have to remember it:
 
 ```json title="Question"
 {
@@ -100,6 +100,7 @@ service does not have to remember it:
 	"request_id": "01a14a2c-7ee1-7ad7-bbf6-4d3c4c79bfad",
 	"organization_id": "019cadd2-42e0-7534-9c4f-8b78b86a3daf",
 	"model": "provider:anthropic",
+	"complete": true,
 	"request": {
 		"messages": [{ "role": "user", "content": "Who signs the contract?" }]
 	},
@@ -114,14 +115,49 @@ service does not have to remember it:
 }
 ```
 
-- A stream reaches your client only when it is complete and your services allow it, and then all at
-  once. Until then the client gets [keepalives](/docs/streaming#keepalives).
 - The provider has already run the request, so a refused response is billed. No retry or fallback
   follows it, and it has no [receipt](/docs/receipts).
 - The service gets the response after [redaction](/docs/pii-redaction), with the placeholders of the
   action `restore`.
 - An [export](/docs/export#record-format) keeps a refused response beside its error, so you can read
   what your service refused.
+
+### Check streams
+
+By default, your client gets a stream once it is complete and your service has allowed it. Until then
+it gets [keepalives](/docs/streaming#keepalives). With `"streams": "parts"`, your service checks the
+stream while it arrives, and your client gets each part that your service allows:
+
+```jsonc title="policy.json"
+{
+	"screening": {
+		"services": [
+			{
+				"url": "https://screening.contoso.com/check",
+				"checks": ["response"],
+				"streams": "parts" // Optional. "whole" by default.
+			}
+		]
+	}
+}
+```
+
+|                                  | `whole`                                             | `parts`                                                                |
+| -------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------- |
+| Your client gets the first token | When your service has allowed the complete response | When your service has allowed the first part                           |
+| After a refusal, your client has | Nothing of the response                             | The parts that your service allowed before                             |
+| Questions to your service        | One                                                 | One a second at first, then fewer: about 25 for a response of a minute |
+
+- Each question holds all of the response so far, so your service can judge a part by what stands
+  before it. The last question has `"complete": true` and holds the request. The others have
+  `"complete": false` and leave it out.
+- The gateway asks the next question once your service has answered, so a slow service gets fewer
+  questions about longer parts.
+- A part without an answer waits for the next question. With
+  [`"onFailure": "allow"`](#when-a-service-does-not-answer), your client gets it unchecked.
+- When several services check responses, your client gets parts only if all of them have
+  `"streams": "parts"`. A [redaction](/docs/pii-redaction#a-redaction-of-the-response-delays-the-stream)
+  that refuses responses also holds the whole stream.
 
 ## What the service gets
 
@@ -166,8 +202,8 @@ that the request goes to.
 `"onFailure": "refuse"`, the default, refuses each request or response that a service does not
 answer. With `"onFailure": "allow"`, it goes on unchecked.
 
-The gateway asks about a response a second time, within the same `timeoutSeconds`, because the
-response is already paid for. Both questions have the same `Idempotency-Key`.
+The gateway asks about a complete response a second time, within the same `timeoutSeconds`, because
+the response is already paid for. Both questions have the same `Idempotency-Key`.
 
 <Callout type="warn">
 	With `"onFailure": "allow"`, a caller who can make your service fail or time out, for example with
@@ -213,19 +249,16 @@ the question, because one request can ask twice.
 
 ## In the request record
 
-```json title="Request record"
+```jsonc title="Request record"
 {
 	"content_processing": {
 		"screening": {
-			"asked": 2,
-			"unanswered": 0,
-			"duration_us": 84210,
-			"response_duration_us": 61034
+			"asked": 5, // Questions about the request and its response.
+			"unanswered": 0, // Questions without a yes or a no.
+			"duration_us": 84210, // Microseconds that the request waited.
+			"response_duration_us": 61034, // Microseconds that the complete response waited.
+			"first_token_delay_us": 58120 // Microseconds that the first token of a stream waited.
 		}
 	}
 }
 ```
-
-`asked` counts the questions about the request and its response, and `unanswered` those without a yes
-or a no. `duration_us` is how long the request waited for the answers, in microseconds, and
-`response_duration_us` how long the response did.

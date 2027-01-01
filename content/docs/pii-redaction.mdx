@@ -334,6 +334,31 @@ differently:
 - To give the provider the original text and redact only the records that you export, set
   [`redaction` on the export destination](/docs/export#redact-the-records-of-one-destination).
 
+### What exports get
+
+An [export](/docs/export) gets the placeholders, also of a redaction that restores values in the
+response. To keep the original text in your exports, set `exports` to `keep`:
+
+```jsonc title="policy.json"
+{
+	"redaction": {
+		"presets": ["email_address"],
+		"action": "restore",
+		"exports": "keep" // The provider gets <EMAIL_ADDRESS_1>, and your exports get the address.
+	}
+}
+```
+
+The export then has the text that your application sent and the response that your application gets.
+With the action `replace` and the part `response`, it has the response that the model wrote.
+
+- `exports` works with the actions `replace` and `restore`, and for every destination. To keep the text
+  from one of them, give it a
+  [`redaction` of its own](/docs/export#redact-the-records-of-one-destination).
+- When several redactions find the same value, exports keep it only if each of them says `keep`. A
+  child scope therefore cannot export a value that another scope's redaction hides.
+- [Screening services](/docs/screening) get the placeholders in any case.
+
 ### Restore values in the response
 
 With `restore`, each value keeps one number through the request, so the model can tell two
@@ -359,8 +384,8 @@ Done. li@contoso.com has the note.
   memory until the response ends, and stores none.
 - A value keeps its number while a conversation grows, so the provider's prompt cache still matches.
 - Reasoning and the code of a [program](/docs/model-tools#programs) keep the placeholders, because
-  providers sign them. So do [exports](/docs/export) and the calls of tools that the provider runs, such
-  as web search.
+  providers sign them. So do the calls of tools that the provider runs, such as web search, and
+  [exports](#what-exports-get) by default.
 - A placeholder that the model changes, such as `<EMAIL ADDRESS 1>`, stays as it is. So does one that
   the model read in encrypted content, such as a [compaction](/docs/providers/openai#compaction).
 - The position of a citation can be off after a value that changed length. Use its URL and title.
@@ -493,7 +518,8 @@ positions:
 		"items_recorded": 4, // Matches that `record` counted in the request.
 		"response_items_recorded": 1, // Matches that `record` counted in the response.
 		"duration_us": 412, // Microseconds for the request.
-		"response_duration_us": 96 // Microseconds for the response.
+		"response_duration_us": 96, // Microseconds for the response.
+		"first_token_delay_us": 41200 // Microseconds that a stream's first token waited.
 	}
 }
 ```

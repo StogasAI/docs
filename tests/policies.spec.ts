@@ -44,7 +44,7 @@ for (const width of [390, 1440]) {
 		const literal = page.locator('[id="policy-settings.literalRule"]');
 		await expect(literal.getByText('wholeWord?', { exact: true })).toBeVisible();
 		await expect(literal).toContainText('true');
-		await expect(literal).toContainText('The exact texts to find.');
+		await expect(literal).toContainText('The words and phrases to find.');
 		await expect(
 			page.locator('[id="policy-settings.input"]').getByText('asciiOnly', { exact: true })
 		).toBeVisible();
