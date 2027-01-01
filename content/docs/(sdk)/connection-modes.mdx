@@ -20,10 +20,11 @@ To refuse requests that clients send without the SDK or CLI, deny `https` in a
 
 ## Attested TLS
 
-The TLS connection ends inside the verified gateway. The gateway's TLS certificate carries fresh
-hardware evidence, and the SDK checks it on your device before it sends anything.
+The TLS connection ends inside the verified gateway. Over each new connection, the SDK first asks for
+fresh hardware evidence of that connection's keys. It checks the evidence on your device before it sends
+anything else.
 
-Browsers cannot check the certificate that `fetch` uses, so they use E2EE.
+Browsers do not give a page the keys of its connections, so they use E2EE.
 
 ## E2EE over HTTPS
 
@@ -33,17 +34,16 @@ proxy therefore does not expose your request.
 
 ## Compare the modes
 
-| Property                     | Attested TLS                                                                         | E2EE over HTTPS                                                                    |
-| ---------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| Runtimes                     | Native SDKs and the CLI                                                              | Browsers, Fetch runtimes and native SDKs                                           |
-| Where encryption ends        | TLS ends at the verified gateway                                                     | E2EE ends at the verified gateway, inside ordinary HTTPS                           |
-| What a network observer sees | Addresses, timing and [rounded sizes](/docs/padding)                                 | The same. An HTTPS terminator also sees session IDs and request numbers            |
-| Credentials and content      | Encrypted by TLS                                                                     | Encrypted inside the HTTPS body, including the API key and inner HTTP headers      |
-| Key exchange                 | ML-KEM-1024 and P-384, or [ML-KEM-1024 alone](#key-exchanges)                        | ML-KEM-1024, X448 and sntrup1277, or [one of two smaller ones](#key-exchanges)     |
-| Encryption                   | AES-256-GCM, with keys from HKDF-SHA-384                                             | AES-256-GCM, with a key for each record from HKDF-SHA-512                          |
-| Gateway's signatures         | ML-DSA-87, ECDSA P-384 and HSS/LMS on the evidence, and ML-DSA-87 on the certificate | ML-DSA-87, ECDSA P-384 and HSS/LMS on the evidence                                 |
-| New key material             | Key updates derive from current secrets                                              | Fresh secrets with the first request after a reply, and with the first reply to it |
-| Setup cost                   | Fresh attestation per connection, then ordinary TLS records                          | Fresh attestation per session, plus record framing and encryption inside HTTPS     |
+| Property                     | Attested TLS                                                  | E2EE over HTTPS                                                                    |
+| ---------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Runtimes                     | Native SDKs and the CLI                                       | Browsers, Fetch runtimes and native SDKs                                           |
+| Where encryption ends        | TLS ends at the verified gateway                              | E2EE ends at the verified gateway, inside ordinary HTTPS                           |
+| What a network observer sees | Addresses, timing and [rounded sizes](/docs/padding)          | The same. An HTTPS terminator also sees session IDs and request numbers            |
+| Credentials and content      | Encrypted by TLS                                              | Encrypted inside the HTTPS body, including the API key and inner HTTP headers      |
+| Key exchange                 | ML-KEM-1024 and P-384, or [ML-KEM-1024 alone](#key-exchanges) | ML-KEM-1024, X448 and sntrup1277, or [one of two smaller ones](#key-exchanges)     |
+| Encryption                   | AES-256-GCM, with keys from HKDF-SHA-384                      | AES-256-GCM, with a key for each record from HKDF-SHA-512                          |
+| New key material             | Key updates derive from current secrets                       | Fresh secrets with the first request after a reply, and with the first reply to it |
+| Setup cost                   | Fresh attestation per connection, then ordinary TLS records   | Fresh attestation per session, plus record framing and encryption inside HTTPS     |
 
 After a key leaks, TLS recovers only on a new verified connection. E2EE recovers once the attacker
 loses access, because later exchanges add fresh secrets.
@@ -52,8 +52,8 @@ loses access, because later exchanges add fresh secrets.
 
 Some companies inspect TLS. A proxy on their network ends every TLS connection and reads the traffic.
 
-- Attested TLS fails on such a network with the code `tls_failed`, because the connection would end
-  at the proxy.
+- Attested TLS fails on such a network, most often with the code `tls_failed`, because the connection
+  would end at the proxy.
 - E2EE works. The proxy sees what any HTTPS terminator sees, and cannot read your API key, prompts or
   replies.
 
