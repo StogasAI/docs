@@ -23,13 +23,6 @@ To refuse requests that clients send without the SDK or CLI, deny `https` in a
 The TLS connection ends inside the verified gateway. The gateway's TLS certificate carries fresh
 hardware evidence, and the SDK checks it on your device before it sends anything.
 
-- The connection uses TLS 1.3 with SecP384r1MLKEM1024, a hybrid post-quantum
-  [key exchange](#key-exchanges).
-- The API key stays in the standard `Authorization: Bearer` header.
-- Traffic uses AES-256-GCM and no other cipher.
-- Long connections use TLS 1.3 key updates, at most once a minute while traffic flows in both
-  directions.
-
 Browsers cannot check the certificate that `fetch` uses, so they use E2EE.
 
 ## E2EE over HTTPS
@@ -38,41 +31,26 @@ The SDK encrypts the request inside an ordinary HTTPS body. The outer HTTPS conn
 CDN or proxy, but the inner encryption ends inside the verified gateway. A weak key exchange of such a
 proxy therefore does not expose your request.
 
-- The API key is an inner `Authorization: Bearer` header, encrypted with the rest of the request
-  metadata.
-- Responses stream as they arrive. Browser uploads are encrypted in full before they are sent,
-  because of Fetch limits.
-- Session setup is bound to the gateway's evidence. By default it combines three
-  [key exchange](#key-exchanges) algorithms.
-- The first request after a reply brings fresh public keys and new secrets, and so does the first reply
-  to it. The Double Ratchet of messaging apps works the same way.
-- Any number of requests can share a session at the same time and arrive in any order.
-- Every record uses its own AES-256-GCM key, which is deleted after use.
-- The first record in each direction has a fixed-size encrypted header that hides the public keys and
-  when they change.
-
 ## Compare the modes
 
-| Property                     | Attested TLS                                                                | E2EE over HTTPS                                                                    |
-| ---------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Runtimes                     | Native SDKs and the CLI                                                     | Browsers, Fetch runtimes and native SDKs                                           |
-| Where encryption ends        | TLS ends at the verified gateway                                            | E2EE ends at the verified gateway, inside ordinary HTTPS                           |
-| What a network observer sees | Addresses, timing and [rounded sizes](/docs/padding)                        | The same. An HTTPS terminator also sees session IDs and request numbers            |
-| Credentials and content      | Encrypted by TLS                                                            | Encrypted inside the HTTPS body, including the API key and inner HTTP headers      |
-| Key exchange                 | ML-KEM-1024 and P-384, or [ML-KEM-1024 alone](#key-exchanges)               | ML-KEM-1024, X448 and sntrup1277, or [one of two smaller ones](#key-exchanges)     |
-| Encryption                   | AES-256-GCM, with keys from HKDF-SHA-384                                    | AES-256-GCM, with keys from HKDF-SHA-512                                           |
-| Gateway's signatures         | ML-DSA-87 and ECDSA P-384 on the evidence, and ML-DSA-87 on the certificate | ML-DSA-87 and ECDSA P-384 on the evidence                                          |
-| New key material             | Key updates derive from current secrets                                     | Fresh secrets with the first request after a reply, and with the first reply to it |
-| Setup cost                   | Fresh attestation per connection, then ordinary TLS records                 | Fresh attestation per session, plus record framing and encryption inside HTTPS     |
+| Property                     | Attested TLS                                                                         | E2EE over HTTPS                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Runtimes                     | Native SDKs and the CLI                                                              | Browsers, Fetch runtimes and native SDKs                                           |
+| Where encryption ends        | TLS ends at the verified gateway                                                     | E2EE ends at the verified gateway, inside ordinary HTTPS                           |
+| What a network observer sees | Addresses, timing and [rounded sizes](/docs/padding)                                 | The same. An HTTPS terminator also sees session IDs and request numbers            |
+| Credentials and content      | Encrypted by TLS                                                                     | Encrypted inside the HTTPS body, including the API key and inner HTTP headers      |
+| Key exchange                 | ML-KEM-1024 and P-384, or [ML-KEM-1024 alone](#key-exchanges)                        | ML-KEM-1024, X448 and sntrup1277, or [one of two smaller ones](#key-exchanges)     |
+| Encryption                   | AES-256-GCM, with keys from HKDF-SHA-384                                             | AES-256-GCM, with a key for each record from HKDF-SHA-512                          |
+| Gateway's signatures         | ML-DSA-87, ECDSA P-384 and HSS/LMS on the evidence, and ML-DSA-87 on the certificate | ML-DSA-87, ECDSA P-384 and HSS/LMS on the evidence                                 |
+| New key material             | Key updates derive from current secrets                                              | Fresh secrets with the first request after a reply, and with the first reply to it |
+| Setup cost                   | Fresh attestation per connection, then ordinary TLS records                          | Fresh attestation per session, plus record framing and encryption inside HTTPS     |
 
 After a key leaks, TLS recovers only on a new verified connection. E2EE recovers once the attacker
-loses access, as later exchanges add fresh secrets, provided those exchanges arrive unaltered.
+loses access, because later exchanges add fresh secrets.
 
 ## Networks that inspect TLS
 
-Some companies inspect TLS. A proxy on their network ends every TLS connection, reads the traffic
-and opens its own connection to the server. Its certificates come from an authority that the company
-installs on its devices.
+Some companies inspect TLS. A proxy on their network ends every TLS connection and reads the traffic.
 
 - Attested TLS fails on such a network with the code `tls_failed`, because the connection would end
   at the proxy.
@@ -132,11 +110,7 @@ each request and each reply. Two of its algorithms do not come from NIST, so a w
 standards alone does not open a session. [Algorithm choices](/docs/algorithm-choices) gives the reason
 for each one.
 
-After setup, the first request after a reply and the first reply to it run every algorithm of the
-session's key exchange again with fresh keys.
-
-A connection or session never falls back to another key exchange. If the gateway does not accept the one
-that you chose, the request fails. A policy can
+A connection or session never falls back to another key exchange. A policy can
 [require a key exchange](/docs/policies/access#key-exchanges) for every request of an organization.
 
 A later SDK release can change a mode's default. Set `key_exchange` to keep one key exchange across
@@ -147,16 +121,7 @@ releases.
 Setup costs more than ordinary HTTPS because it checks fresh evidence, so reuse one transport for
 the life of your application.
 
-The SDK opens a new session when:
-
-- the gateway shuts down for an update
-- it has started no request for 5 minutes
-- the connection of the session has stopped answering for several seconds
-- the session has carried about a billion requests
-
-The gateway enforces the 5 minutes, and no setting extends them. A session in use has no time limit,
-because its keys keep changing. Requests that are already running finish on the old session, and an
-error response, such as a rate limit or a provider's error, does not end it.
+The gateway ends a session after 5 minutes without a request, and the SDK then opens a new one by itself.
 
 If a connection or session ends during a request, that request fails, and your OpenAI client
 [decides whether to retry](/docs/sdk-overview#retries).
@@ -167,8 +132,6 @@ The SDK repeats a request only when the gateway refused it before starting it. T
 gateway shuts down for an update, or when it closed the connection as the request arrived. The request
 then goes out once more on a new connection or session. If none can start, you get the gateway's `503`
 response.
-
-With E2EE, the refusal arrives inside the encrypted session, so no proxy can fake it.
 
 ## Limits
 

@@ -349,9 +349,6 @@ response. To keep the original text in your exports, set `exports` to `keep`:
 }
 ```
 
-The export then has the text that your application sent and the response that your application gets.
-With the action `replace` and the part `response`, it has the response that the model wrote.
-
 - `exports` works with the actions `replace` and `restore`, and for every destination. To keep the text
   from one of them, give it a
   [`redaction` of its own](/docs/export#redact-the-records-of-one-destination).
@@ -386,8 +383,7 @@ Done. li@contoso.com has the note.
 - Reasoning and the code of a [program](/docs/model-tools#programs) keep the placeholders, because
   providers sign them. So do the calls of tools that the provider runs, such as web search, and
   [exports](#what-exports-get) by default.
-- A placeholder that the model changes, such as `<EMAIL ADDRESS 1>`, stays as it is. So does one that
-  the model read in encrypted content, such as a [compaction](/docs/providers/openai#compaction).
+- A placeholder that the model changes, such as `<EMAIL ADDRESS 1>`, stays as it is.
 - The position of a citation can be off after a value that changed length. Use its URL and title.
 
 ### Count matches before you enforce
@@ -408,22 +404,13 @@ A match that a stricter redaction replaces or restores counts for that redaction
 
 ### A redaction of the response delays the stream
 
-A redaction that replaces in `response` can decide a match only after it has read the text that
-follows. With `stream: true`, prose therefore arrives a word or two behind the model. These wait
-longer:
+With `stream: true`, a redaction that replaces in `response` delays prose by a word or two. A possible
+match waits until it ends, so a pattern such as `(?s)BEGIN.*?END` holds everything from `BEGIN` on. Tool
+call arguments and JSON output wait until their output item or content block ends, and on Chat
+Completions until the stream ends.
 
-- the start of a term or a custom pattern match, until the match ends or can no longer happen. A
-  pattern such as `(?s)BEGIN.*?END` holds everything from `BEGIN` until `END` arrives.
-- a private key block, until its `END` line
-- tool call arguments and JSON output, until their output item or content block ends. On Chat
-  Completions, they wait for the end of the stream.
-- on Chat Completions, reasoning that the provider can sign, until its signature or the end of the
-  stream
-
-A redaction that refuses in `response` holds every event until the provider's stream ends, because
-a refused response gives your client no text. The gateway sends [keepalive comments](/docs/streaming)
-until then. A response that `refuse` matches fails with `redaction_refused`, and the provider's
-usage is charged.
+A redaction that refuses in `response` holds the whole stream until the provider has finished. A response
+that it matches fails with `redaction_refused`, and the provider's usage is charged.
 
 Signed or encrypted reasoning, images, audio and log probabilities stay as the provider wrote them. A
 request that asks for log probabilities fails with `400` while a redaction replaces or refuses in
@@ -443,9 +430,7 @@ Redaction cannot read images, audio, URLs, file IDs or other files, so it refuse
 [routing](/docs/input-files#when-no-candidate-reads-a-file) leaves out each candidate whose policy
 redacts. Turn on text extraction to send text files, Office files and PDFs.
 
-- Keep personal data out of tool names. They never change, because the model's tool calls must match
-  them.
-- In a message's `name`, a placeholder has no angle brackets, such as `EMAIL_ADDRESS`.
+Keep personal data out of tool names, because the model's calls must match them.
 
 ### Identifiers
 
@@ -499,10 +484,8 @@ provider receives the request, and they are not charged, except for a
 
 ### Work budget
 
-The work of all patterns, terms and matches in a request has a bound that grows with its text, and
-each response has its own. Lists of terms, and patterns that start with fixed text, always fit it. A
-pattern such as `a.*z|a` can pass it on a long text, because each match reads the rest of the text. To
-fix a `413`, start the pattern with fixed text, bound its repetitions, or send less text.
+A pattern such as `a.*z|a` can take too much work on a long text, because each match reads the rest of
+it. To fix a `413`, start the pattern with fixed text, bound its repetitions, or send less text.
 
 ## Check results
 

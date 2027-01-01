@@ -55,29 +55,21 @@ because they have no token file. These options replace `proxy` and `onion`:
 | `fetch`   | The `fetch` function that sends every request, evidence included                                                                                              |
 | `proxied` | `true` when `fetch` uses a proxy, such as Tor, so that every time limit is four times as long. It is `true` by default on a page served from an onion address |
 
-A JavaScript request can also name its own `keyExchange` in the options of the transport's `fetch`. One
-transport, which checks evidence once, then sends requests with any of them. `connections` applies to each
-key exchange.
+A JavaScript request can also name its own `keyExchange` in the options of the transport's `fetch`.
 
 To load new [evidence](/docs/verification#evidence-updates) at once, call the transport's refresh
 method, such as `refresh_evidence()` in Python.
 
 ### Share a heavy load
 
-A transport has no limit on the requests that run at once. One connection or E2EE session carries
-them side by side, and the transport opens another by itself when a connection can take no more.
-
-Each connection stays on the gateway that it reached. Set `connections` to let more of them share the
-requests, so that a heavy load spreads over more gateways. The transport opens each one in the
-background, once every connection before it is busy.
-
-A gateway that fails can leave a connection that no longer answers. The transport notices this after a
-few seconds, and new requests then go out on another one.
+A transport has no limit on the requests that run at once, and opens another connection by itself when
+one can take no more. Each connection stays on the gateway that it reached. Set `connections` to spread a
+heavy load over more gateways.
 
 ### Limits
 
 - Opening a connection can take up to 15 seconds of your request deadline, or 60 seconds through a
-  proxy. Requests wait for it only when no open connection can take them.
+  proxy.
 - A request through a native SDK's local URL can run for up to one hour.
 - E2EE request bodies can be up to 128 MiB, and response bodies up to 64 MiB.
 - JavaScript keeps each encrypted upload in memory until it is sent, so limit how many large uploads
@@ -101,10 +93,9 @@ few seconds, and new requests then go out on another one.
 }
 ```
 
-The `requirements` option names what you require of a gateway's hardware report. A gateway must meet your
-requirements and those of the signed evidence. Yours can therefore refuse a gateway that the evidence
-approves, and never approve one that the evidence refuses. A request to a gateway that fails them fails
-with `invalid_attestation` before your API key leaves your process.
+The `requirements` option names what you require of a gateway's hardware report, in addition to what the
+signed evidence requires. A request to a gateway that does not meet them fails with
+`invalid_attestation` before your API key leaves your process.
 
 | Field                                                                     | Requires                                                                      |
 | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -133,26 +124,22 @@ gives, before that release replaces the one you named.
 ## Connect through a proxy or Tor
 
 Set `proxy` to Tor's SOCKS port, usually `socks5h://127.0.0.1:9050`, or `9150` for Tor Browser.
-Every connection that the SDK opens then goes through Tor: evidence downloads, attested TLS and
-E2EE. We see a Tor address instead of yours, and with `socks5h`, Tor resolves the host names
-instead of your DNS server. A username and password give your application Tor circuits of its own:
+Every connection that the SDK opens then goes through Tor, and with `socks5h`, Tor also resolves the
+host names. A username and password give your application Tor circuits of its own:
 
 ```text
 socks5h://myapp:secret@127.0.0.1:9050
 ```
 
-An HTTP proxy, such as a company network's, takes `http://host:port`. The SDK asks it to connect to
-each host by name, so TLS still runs from your application to us. If the proxy
+An HTTP proxy, such as a company network's, takes `http://host:port`. If it
 [inspects TLS](/docs/connection-modes#networks-that-inspect-tls), use E2EE.
 
 Set `onion` to `true` as well to reach us at our onion address, so that your traffic does not
-leave Tor. TLS checks the same certificate and attestation. In an environment without an onion
-address, `onion` connections leave Tor through an exit relay.
+leave Tor.
 
 - The SDK ignores proxy environment variables. Your HTTP client talks only to the local URL, so
   turn off proxies for it.
-- JavaScript sends every request through the `fetch` that you give it, so a `fetch` that uses your
-  proxy sends them all through Tor. Set `proxied` to `true` with it.
+- In JavaScript, give the transport a `fetch` that uses your proxy, and set `proxied` to `true`.
 - The [CLI](/docs/cli#connect-through-tor) finds Tor itself with `--tor`.
 
 ## Use an API key without its secret
@@ -181,14 +168,8 @@ Without a file, the transport takes the token from the environment variable
 `STOGAS_IDENTITY_TOKEN`, which [GitLab CI](/docs/workload-identity#gitlab-ci) can set. In a GitHub
 Actions job with the `id-token: write` permission, it requests the job's token itself.
 
-- A renewal starts 2 minutes before the access token expires and delays no request. If it fails,
-  the transport keeps the token until 30 seconds before it expires.
-- After a failed exchange, the next one waits 2 seconds, then twice as long after each failure, up
-  to 1 minute. Requests without a usable token fail in that time, with the `credential` error from
-  the local URL.
-- When the gateway refuses an access token with `401`, the transport gets another one and sends the
-  request once more. That happens, for example, after the workload identity changed. The refused
-  request ran nothing.
+While the transport has no usable access token, requests fail with the `credential` error from the local
+URL.
 
 ## Retries
 

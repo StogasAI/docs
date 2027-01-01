@@ -45,15 +45,8 @@ A request can give the model three kinds of tools:
 ```
 
 Add `"strict": true` to a function to make the model's arguments always match its `parameters`.
-Most models enforce it, and DeepSeek models take it only on all functions of a request or on none.
-With a model that does not enforce it, check the tool call error rate in
-[Analytics](/docs/analytics).
-
-On Responses, some models make a function strict when you leave `strict` out and its schema allows
-it. Send `"strict": false` to turn that off.
-
-A provider can refuse a name that another one takes, such as `crm.find_customer` with its dot. The
-gateway then sends it another name for the function, and returns the calls under yours.
+Most models enforce it. On Responses, some also do when you leave `strict` out, and `"strict": false`
+turns that off.
 
 </Step>
 <Step>
@@ -98,9 +91,8 @@ Send the conversation again, with the model's call and your result after it:
 On Responses, the call is a `function_call` output item, and you send the result as a
 `function_call_output` input item with the same `call_id`. Its `output` is a string, or a list of
 text, image, file, audio and video parts
-([Files in tool results](/docs/input-files#files-in-tool-results)). Other items can stand between a
-call and its output. An `additional_tools` input item can also declare tools, and a later declaration
-of a tool replaces an earlier one.
+([Files in tool results](/docs/input-files#files-in-tool-results)). An `additional_tools` input item can
+also declare tools.
 
 - `tool_choice` accepts `auto`, `none`, `required` or a named function or custom tool, which the model
   must then call. Newer [Claude models](/docs/providers/anthropic#tools) and some open models cannot
@@ -314,14 +306,8 @@ With `"execution": "client"`, your app runs the search. Give the tool a `descrip
   [Google Cloud](/docs/providers/google-cloud#openai-models) take only a search that your app runs.
   Leave the tools that it can load out of `tools` there, because the model gets a deferred tool at
   once.
-- When a request defers a top-level tool without a `tool_search` tool, the gateway adds one for
-  OpenAI's models on OpenAI and Azure. Claude sees such a tool once
-  [a message offers it](/docs/providers/anthropic#change-a-conversation-as-it-runs), and other models
-  get it at once.
-- A search costs only its tokens, and the [hold](/docs/usage#how-a-request-is-charged) counts every
-  deferred tool as loaded.
-- A [remote MCP server](#remote-mcp-servers) takes `defer_loading` too. OpenAI's models load its
-  tools as a namespace named `mcp_` and the server's `server_label`.
+- A search costs only its tokens.
+- A [remote MCP server](#remote-mcp-servers) takes `defer_loading` too.
 
 ## Programs
 
@@ -370,8 +356,7 @@ each call, which repeats the call's `caller`:
 
 Continue until the reply holds a `program_output` and the model's message.
 
-- A reply that holds only the program's next calls uses no tokens and costs nothing, because no model
-  ran.
+- A reply that holds only the program's next calls costs nothing.
 - A function that lists only `programmatic` needs a model that runs programs, and returns `400` with
   any other. With `direct` in the list, or without a list, the function works on every model.
 - Only the provider account that ran a program can go on with it.
@@ -475,11 +460,8 @@ items back in `input` unchanged, with the rest of the reply.
 [Claude](/docs/providers/anthropic#tools) reads a search again only with the encrypted content of its
 results, and [OpenAI](/docs/providers/openai#file-search) a file search only with its results.
 
-A deployment gets the calls of the tools that its route runs. A
-[conversation that changes the model](/docs/reference/provider-behavior#conversations-that-change-the-model)
-keeps finished runs of code and commands and finished MCP calls as text, and goes on without the other
-calls. An `image_generation_call` reaches only OpenAI and Azure, which read its image from a
-[stored response](/docs/providers/openai#image-generation) in your account.
+When the [conversation changes the model](/docs/reference/provider-behavior#conversations-that-change-the-model),
+finished runs of code and commands and finished MCP calls go on as text, and other calls are left out.
 
 ### Search without the live web
 
@@ -542,31 +524,20 @@ route's deployments:
 
 - `tool_choice: "none"` and an `allowed_tools` choice leave out the tools that the model cannot call. A
   forced hosted tool leaves none out, because the model can call the others after it.
-- A tool also counts when the input approves its call or sends back a call that has not run. A
-  [container](/docs/providers/openai#code-interpreter-and-hosted-shells) counts when the request
-  mounts files or skills in it.
 - To accept a tool whose data handling a filter would refuse, compare
   [`deployment.inferenceDataHandling`](/docs/policies/routing-fields#data-handling), the model call's
   own data handling, with [`request.hostedTools`](#restrict-tools-with-a-policy).
 
 ### Holds for hosted tools
 
-Hosted tools can make many calls in one request, so the [hold](/docs/usage#how-a-request-is-charged)
-reserves for them:
+The [hold](/docs/usage#how-a-request-is-charged) of a request with hosted tools also covers ten calls of
+the most expensive one and the content that they return, 8,000 tokens for each call. A lower
+`max_tool_calls`, or a fetch's `max_content_tokens`, lowers the hold.
 
-- Without `max_tool_calls`, the hold covers ten calls of the most expensive hosted tool in the
-  request. A value under ten lowers the hold.
 - Providers apply `max_tool_calls` differently. [Claude](/docs/providers/anthropic#tools) caps each web
   tool by itself, and [Gemini](/docs/providers/google-cloud#geminis-own-tools) caps none.
-- The hold also covers 8,000 tokens of content for each call, or a fetch's `max_content_tokens`, and
-  one more pass of the model over the request's input. A search model on Chat Completions reserves
-  50,000 tokens for the pages that it reads.
-- Claude reads every earlier result again in each step of its tool loop. Its hold therefore covers
-  each step with the content of all calls before it.
-- `tool_choice: "none"` turns hosted tools off, so the hold covers no calls.
-
-The provider does not stop at the hold. You pay for the calls and tokens that it reports, even when
-they are more.
+- The provider does not stop at the hold. You pay for the calls and tokens that it reports, even when
+  they are more.
 
 ## Remote MCP servers
 
@@ -589,8 +560,7 @@ they are more.
 The provider connects to each server, lists its tools for the model and makes the calls that the
 model asks for. Responses accepts `mcp` tools on the routes that run the `mcp` hosted tool in the
 [catalog](https://stogas.ai/catalog). `connector_id` or `tunnel_id` can name the server
-instead of `server_url`. Two servers can offer tools with the same name, because each call names
-its server.
+instead of `server_url`.
 
 <Steps>
 <Step>
@@ -625,8 +595,7 @@ Send the request again with the response's output items after your input, and an
 ```
 
 Keep the `mcp` tool in `tools`, with its `authorization`, because the provider keeps no copy of it.
-The approved call runs, and the response has its `mcp_call` item. An approval returns `400` when its
-request names a server that `tools` leaves out, or a tool that `allowed_tools` leaves out.
+The approved call runs, and the response has its `mcp_call` item.
 
 </Step>
 </Steps>
@@ -645,15 +614,12 @@ approval only for some tools, name them:
 
 ### Holds for MCP
 
-A server decides how long its tool list and its results are, so the
+You pay for the tokens of tool lists and results, and no price per call. The
 [hold](/docs/usage#how-a-request-is-charged) reserves 8,000 input tokens for each of these:
 
 - The tool list of each server in `tools`, unless you send its `mcp_list_tools` item back in `input`.
 - Each approved call that has not run.
 - Ten calls when some tool runs without approval, or `max_tool_calls` if you set it.
-
-You pay for the tokens of tool lists and results, even when they are more than the hold. There is no
-price per call.
 
 ### Your data and the server
 
@@ -710,16 +676,12 @@ and one connector:
 | `connector_id` | `connector:` and the ID in lowercase, such as `connector:connector_gmail` |
 | `tunnel_id`    | `tunnel:` and the ID in lowercase                                         |
 
-- A server has the same name however a request spells its URL. The host is in lowercase, a port shows
-  only when it is not 443, and the query string is left out.
+- The host is in lowercase, a port shows only when it is not 443, and the query string is left out.
 - `request.mcpTools` names a tool by its server, `#` and the tool's name. A server whose
   `allowed_tools` names no tools reads as `mcp.example.com/mcp#*`, because the model can call any of
   them.
 - List the MCP servers and tools to allow rather than those to refuse. One server can have many
   addresses, and a list of refused tools must also refuse `#*`.
-- A `server_url` that URL parsers could read as different servers returns `400`, such as one with a user
-  name or a backslash.
-- A function name, an MCP server name or an MCP tool name longer than 1,024 bytes returns `400`.
 
 What counts as a tool of the request:
 

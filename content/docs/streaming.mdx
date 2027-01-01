@@ -6,7 +6,6 @@ icon: WavesHorizontal
 
 Set `stream: true` on Chat Completions, Responses or Messages to receive output as Server-Sent
 Events (SSE).
-Streaming works over ordinary HTTPS and both [verified connection modes](/docs/connection-modes).
 
 ## Read a stream
 
@@ -61,9 +60,7 @@ lines before you parse them.
 | Responses        | `response.completed` or `response.incomplete` | `error`, which `response.failed` follows |
 | Messages         | `message_stop`                                | `error`                                  |
 
-End of file or a final text chunk alone does not mean success. With an [SDK](/docs/sdk-overview),
-the transport checks encrypted completion and any requested [receipt](/docs/receipts) before it
-passes on the final event.
+A stream that ends without its last event has failed.
 
 ## Show progress
 
@@ -100,17 +97,10 @@ a comment every 15 seconds so the connection stays open:
 ```
 
 OpenAI clients and SSE parsers ignore comments. If you forward a stream to another client, pass
-keepalives on or send your own while no output is available. A keepalive does not mean that the
-provider accepted the request. Buffered requests over HTTPS or attested TLS get no keepalives.
+keepalives on or send your own while no output is available.
 
-A policy that [redacts](/docs/pii-redaction#a-redaction-of-the-response-delays-the-stream) or
-[screens](/docs/screening#check-streams) responses delays the text of a stream, and can hold every
-event until the provider finishes. Keepalives fill the wait.
-
-With [E2EE](/docs/connection-modes#e2ee-over-https), keepalives are encrypted records outside the
-response body, for streaming and buffered requests. They do not fix the HTTP status, so a provider
-`429` after 30 seconds still reaches your client as `429` with its `Retry-After` header. They also
-do not reset your client's timeouts, so set those for the longest wait you expect.
+With [E2EE](/docs/connection-modes#e2ee-over-https), keepalives do not reach your client. Set its
+timeouts for the longest wait that you expect.
 
 ## Handle errors
 
@@ -127,17 +117,12 @@ and `message`.
 
 Catch errors around both stream creation and iteration, as in the example above. Status-based
 retries and typed HTTP exceptions in OpenAI clients do not apply to errors inside a stream.
-Monitoring that sees only the HTTP status records these as 200. Show a stream failure even when some
-output is already on screen.
 
-The gateway calls a provider again only as your [routing policy](/docs/policies/fallbacks) allows,
-and never after output started. Your client decides whether to send the request again. A broken
-connection can leave it unclear whether the model ran, and a new request can run and bill it again.
+After a broken connection, the model may have run, and a new request can run and bill it again.
 
 ## Cancel a request
 
-Abort the request from your stop action, or close the stream in Python. This ends the response to
-your client. Close streams that you no longer need instead of leaving them unread.
+Abort the request, or close the stream in Python.
 
 The provider still runs to completion so the gateway can record its final usage, and that usage is
 billed. Only on a route that the [catalog](https://stogas.ai/catalog) marks `supportsCancellation`
@@ -145,7 +130,6 @@ does the model stop, and you pay for the usage up to then.
 
 ## Time limits
 
-A request can run for up to 60 minutes, including quiet model processing, and a provider can end it
-sooner. Keepalives do not extend this limit or a proxy's total-duration limit. A response write that
-makes no progress for one minute ends that response. To set shorter limits, use a
+A request can run for up to 60 minutes, and a provider can end it sooner. A response that your client
+stops reading for one minute ends. To set shorter limits, use a
 [timeout policy](/docs/policies/timeouts).
