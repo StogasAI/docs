@@ -19,149 +19,98 @@ We cannot rule out any of these events, so each choice assumes the worst case. T
 
 ## Several algorithms for each key exchange
 
-A key exchange can combine algorithms and stay secret while any one of them holds, because each
-key depends on the secrets of all of them. Attested TLS combines two by default, and E2EE three:
+A key exchange stays secret while any one of its algorithms holds. Attested TLS combines two by
+default, and E2EE three:
 
-| Algorithm   | Default of   | Why it is there                                                                                                                                     |
-| ----------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ML-KEM-1024 | Both         | The post-quantum standard. It rests on lattices with a regular structure, which keeps its messages small.                                           |
-| P-384       | Attested TLS | The elliptic curve that most security rules accept. It has decades of public analysis and no defense against a quantum computer.                    |
-| X448        | E2EE         | A curve that was designed outside NIST, with parameters that follow from stated rules, and with a larger field than P-384.                          |
-| sntrup1277  | E2EE         | NTRU Prime, a second post-quantum algorithm. Its designers [chose lattices](https://ntruprime.cr.yp.to/) without the symmetries that ML-KEM's have. |
+| Algorithm   | Default of   | Why it is there                                                                                                            |
+| ----------- | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| ML-KEM-1024 | Both         | The post-quantum standard of NIST, which rests on structured lattices                                                      |
+| P-384       | Attested TLS | The elliptic curve that most security rules accept                                                                         |
+| X448        | E2EE         | A larger curve, designed outside NIST, with parameters that follow from stated rules                                       |
+| sntrup1277  | E2EE         | NTRU Prime, a second post-quantum algorithm, on [lattices without the symmetries](https://ntruprime.cr.yp.to/) of ML-KEM's |
 
-ML-KEM-1024 and P-384 are NIST standards in the parameters that the NSA's CNSA suites list. X448 and
-sntrup1277 owe nothing to them, so a weakness that an agency knows of in its own standards does not
-open a session. NIST
-[allows such a combination](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-227.pdf)
-when at least one of its algorithms is approved, as ML-KEM-1024 is.
+NIST [allows such a combination](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-227.pdf)
+when at least one of its algorithms is approved, as ML-KEM-1024 is. If your rules allow fewer, E2EE
+also offers [two smaller key exchanges](/docs/connection-modes#key-exchanges): ML-KEM-1024 with P-384,
+and ML-KEM-1024 alone for CNSA 2.0.
 
-Your own rules can still require fewer algorithms, so the SDK also offers
-[two smaller key exchanges](/docs/connection-modes#key-exchanges) for E2EE: ML-KEM-1024 with P-384, and
-ML-KEM-1024 alone. The second one exists for CNSA 2.0 and rests on a single family of mathematics
-with nothing behind it. An organization can
-[refuse the others by policy](/docs/policies/access#key-exchanges).
+Ordinary HTTPS uses the strongest key exchange that the client offers, down to X25519 or P-256. Its
+certificate has a P-384 key. A TLS 1.2 client that does not offer P-384, such as Envoy with its default
+settings, gets one with a P-256 key.
 
-Ordinary HTTPS uses the strongest key exchange that the client offers. A client without a
-post-quantum algorithm gets P-384. One that offers only X25519 or P-256 gets that curve, because a
-refused connection would not tell anyone why. Every request record names its key exchange, and a
-policy can refuse any of them.
-
-The certificate for ordinary HTTPS follows the same rule. Its key is on P-384. A TLS 1.2 client that
-does not offer P-384, such as Envoy with its default settings, gets one on P-256.
+Every request record names its key exchange, and a policy can
+[refuse any of them](/docs/policies/access#key-exchanges).
 
 ## The largest parameters
 
 Attested TLS and E2EE use the largest parameters of each post-quantum algorithm, which are meant to
-be as strong as AES-256, and encrypt with AES-256-GCM. A 256-bit curve leaves the least margin if
-attacks on curves improve, so neither mode uses one.
-
-The larger parameters and the additional algorithms cost a few kilobytes and a few milliseconds for
-each request. A model takes far longer to answer.
+be as strong as AES-256, and encrypt with AES-256-GCM. Neither uses a 256-bit curve, which leaves the
+least margin if attacks on curves improve. This costs a few kilobytes and a few milliseconds for each
+request.
 
 ## Keys that change, because memory can leak
 
-Hardware memory encryption has failed before: published side channel attacks have read keys out
-of confidential VMs. E2EE therefore assumes that a gateway's memory can leak.
+Published side channel attacks have read keys out of confidential VMs, so E2EE assumes that a gateway's
+memory can leak. It deletes each record's key after use, so a leak opens nothing that was sent before.
 
-Each record's key is deleted after use, so a leak opens nothing that was sent before it. New keys
-follow in two steps:
-
-1. The first request after a reply brings new public keys of the client.
-2. The first reply to that request brings new public keys of the gateway.
-
-Each step runs the session's key exchange again. An attacker who read a session's keys once can still
-read what follows until the second step is complete. After it they can read nothing more, unless they
-altered one of the two messages on the way.
+The next request and its reply then run the session's key exchange again. After them, an attacker who
+once read the session's keys can read nothing more, unless they altered one of the two on the way.
 
 This is the [Double Ratchet](https://signal.org/docs/specifications/doubleratchet/) of messaging apps
-with post-quantum algorithms, and with one change. Requests run side by side, so each one takes its
-key from a tree instead of a chain. Any number of requests can then arrive in any order, and each key
-still disappears after its use.
+with post-quantum algorithms. Its keys come from a tree instead of a chain, so that any number of
+requests can run side by side and arrive in any order.
 
-A session in use therefore has no time limit. The gateway ends a session 5 minutes after its last
-request, and the next session starts from a setup with all of its algorithms.
-
-We decided against encrypting each request to a gateway key that lasts for minutes or hours. One
-leak of that key would open every request that any customer sent to it.
+A session ends 5 minutes after its last request.
 
 ## Signatures
 
-We sign with two or three algorithms side by side. Each one signs the same bytes with a key of its
-own, and the SDK accepts them only when every signature is valid. A forger therefore has to break all
-of these algorithms:
+We sign with three algorithms side by side. Each one signs the same bytes with a key of its own, and
+the SDK requires every signature. A forger therefore has to break all three:
 
-| Algorithm                    | What its security rests on                                         | Signs                          |
-| ---------------------------- | ------------------------------------------------------------------ | ------------------------------ |
-| ML-DSA-87                    | Lattices, against which quantum computers have no practical attack | Everything                     |
-| ECDSA P-384                  | An elliptic curve that the NSA chose                               | Everything                     |
-| SLH-DSA-SHA2-256s or HSS/LMS | Only the hash function SHA-2                                       | What you can check years later |
+| Algorithm                    | Its security rests on                | What could break it                                             |
+| ---------------------------- | ------------------------------------ | --------------------------------------------------------------- |
+| ML-DSA-87                    | Structured lattices                  | New mathematics                                                 |
+| ECDSA P-384                  | An elliptic curve that the NSA chose | A quantum computer, or a hidden flaw in the curve               |
+| SLH-DSA-SHA2-256s or HSS/LMS | The hash function SHA-2              | A broken SHA-2. ML-DSA-87 does not use SHA-2, so it still holds |
 
-- **A quantum computer** breaks the curve. ML-DSA-87 and the hash-based signature hold.
-- **New mathematics against lattices** breaks ML-DSA-87. The other two hold.
-- **A hidden flaw in NIST's curve** breaks ECDSA P-384. The other two hold.
-- **All of these together** leave the hash-based signature, which needs only its hash function.
-- **A broken SHA-2** leaves ML-DSA-87, which uses SHA-3 inside.
+The two hash-based algorithms belong to two kinds of keys:
 
-One rule decides how many signatures something has:
-
-- **What you can check years later has all three** from the moment that it exists. This covers key
-  manifests, evidence, boot records, releases of the SDK, receipts and
-  [request records](/docs/receipts#prove-a-request-record).
-- **What is checked only once has the first two.** This covers a gateway's statement about a new
-  session. To forge it, an attacker would have to break both before the session starts.
-
-There are two hash-based algorithms because we have two kinds of keys:
-
-- **SLH-DSA** is for the keys that we store for years. Such a key remembers nothing between two
-  signatures, so we can restore it from a backup. A signature is 30 KB and takes about half a second
-  to make.
-- **HSS/LMS** is for the keys of a gateway. A signature is 5.7 KB and takes a tenth of a millisecond
-  to make, so every receipt and every request record can have one.
+- **SLH-DSA** is for the keys that we store for years, which sign key manifests, evidence, boot records
+  and releases of the SDK. A signature has 30 KB and takes about half a second to make.
+- **HSS/LMS** is for the keys of a gateway, which sign each session, receipt and
+  [request record](/docs/receipts#prove-a-request-record). A signature has 5.7 KB and takes a tenth of a
+  millisecond to make.
 
 HSS/LMS is safe only as long as no part of its key signs twice, which could happen to a key that is
-restored or copied. That cannot happen to a gateway's keys. Each boot makes new ones inside the VM,
-they never leave it, and they end with it.
+restored or copied. A gateway's keys are made inside the VM at each boot, never leave it and end with it.
 
-NIST has approved both, in [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) and
-[SP 800-208](https://csrc.nist.gov/pubs/sp/800/208/final).
-
-The signatures are separate because security rules differ on which algorithm counts:
+The signatures are separate because security rules differ on which one counts:
 
 | Rules                                  | Signature that counts                                |
 | -------------------------------------- | ---------------------------------------------------- |
 | CNSA 2.0 of the United States          | ML-DSA-87                                            |
 | Those of Germany's BSI, France's ANSSI | ML-DSA-87 together with ECDSA, or SLH-DSA on its own |
 
-A signature that joins two algorithms into one counts only where a rule names that pair. You can
-[check a single signature](/docs/verification#check-one-signature-yourself) with your own tools.
+You can [check a single signature](/docs/verification#check-one-signature-yourself) with your own tools.
 
-An attested TLS certificate has ML-DSA-87 alone, because a TLS certificate has one signature. The
-gateway makes a new key for each connection, so a forger would have to break it during the handshake.
+Some signatures follow other rules:
 
-The entry of a key manifest, an evidence revision or a boot record in the public Rekor log has one
-more signature, by a separate [submission key](/docs/verification#rekor-entries). That key uses
-ECDSA P-256, as nearly every entry of the log does. It approves nothing: the SDK accepts a document
-only with all of its own signatures.
-
-The signatures of AMD's hardware reports, of build proofs and of the Rekor log itself are
-classical, and not ours to change. The security model explains
-[why that is acceptable for now](/docs/security-model#post-quantum-protection).
+- **An attested TLS certificate** has ML-DSA-87 alone, because TLS allows one signature there. Its key is
+  new for each connection, so a forger would have to break it during the handshake.
+- **An entry in the public Rekor log** has one by a [submission key](/docs/verification#rekor-entries)
+  with ECDSA P-256. It approves nothing.
+- **AMD's hardware reports, build proofs and the Rekor log itself** have classical signatures, which are
+  not ours to change. The security model explains
+  [why that is acceptable for now](/docs/security-model#post-quantum-protection).
 
 ## Hashes
 
-Every digest that we define is SHA-512. This covers key derivations, message authentication codes,
-transcripts and Merkle trees, and the names of files, releases and signed documents.
+Every digest that we define is SHA-512. To find two files with one digest is then as hard as to forge an
+ML-DSA-87 signature. A standard or another service fixes the hash elsewhere, such as SHA-384 in AMD's
+reports, and SHA-256 in build proofs and the Rekor log.
 
-A standard or another service fixes the hash in some places. Examples are the hash of a TLS cipher
-suite, SHA-384 in AMD's reports, and SHA-256 in build proofs and the Rekor log.
-
-Our signatures cover the files of a release or a catalog through their digests. An attacker who can
-make two files with one digest could have the first one approved and deliver the second. With
-SHA-512, such a pair is as hard to find as an ML-DSA-87 signature is to forge.
-
-SHA-2 comes from the NSA, as P-384 does. Its constants are not unexplained values, as they come from
-the square roots and cube roots of the first prime numbers. It has stood through more than two decades
-of public analysis.
+SHA-2 comes from the NSA, as P-384 does. Its constants are not unexplained values: they come from the
+square roots and cube roots of the first prime numbers.
 
 ## What we decided against
 
@@ -173,8 +122,8 @@ of public analysis.
 | FrodoKEM                                          | Its lattices have no structure at all, the most cautious choice, but it adds 45 KB to each new session. Beside sntrup1277 it helps only if a quantum computer exists and attacks break ML-KEM and NTRU Prime but not plain lattices. |
 | P-384 beside X448                                 | The same quantum computer breaks both, so the second curve would cost time and add little.                                                                                                                                           |
 | HQC                                               | Its standard is not final, and attacks have broken implementations of it. We will look again when audited code exists.                                                                                                               |
-| One signature that joins two algorithms           | It counts only under rules that name that pair, and its standard forbids checking one of the two alone.                                                                                                                              |
-| SLH-DSA on receipts and request records           | It would add 30 KB and about half a second to each one. HSS/LMS protects them against the same attacks.                                                                                                                              |
-| A hash-based signature on each new session        | A new attested TLS connection would take one more round trip, and an attacker already has to break two other algorithms before the session starts.                                                                                   |
-| Ed448 beside P-384 in signatures                  | The same quantum computer breaks both, and if NIST's curve has a flaw, the hash-based signature still holds. No security rule that we compared asks for it.                                                                          |
+| Encrypting to a gateway key that lasts for hours  | One leak of that key would open every request that any customer sent to it.                                                                                                                                                          |
 | A new key exchange for every request              | Requests that run side by side share one, and the next request after a reply starts another.                                                                                                                                         |
+| One signature that joins two algorithms           | It counts only under rules that name that pair, and its standard forbids checking one of the two alone.                                                                                                                              |
+| SLH-DSA on sessions, receipts and request records | It would add 30 KB and about half a second to each one.                                                                                                                                                                              |
+| Ed448 beside P-384 in signatures                  | The same quantum computer breaks both, and if NIST's curve has a flaw, the hash-based signature still holds. No security rule that we compared asks for it.                                                                          |
