@@ -20,10 +20,7 @@ Errors use the OpenAI error object:
 The [Messages API](/docs/reference/anthropic-compatible/createMessage) uses Anthropic's error object
 instead, which holds the same code in `code` and in `details.error_code`.
 
-`provider` is present when a provider's call caused the error. The message is then the provider's own.
-In a `424` and an `upstream_rate_limit_error` of [your own provider credential](/docs/byok), it follows
-ours after a colon. Errors of the gateway itself have no `provider`, and each has a code from the lists
-below.
+`provider` is present when a provider's call caused the error, and the message is then the provider's.
 
 A provider's refusal keeps the provider's status, such as `404` or `422`, except that a credential
 or account failure becomes a [`424`](#424-failed-dependency). It keeps the provider's code, and a
@@ -229,40 +226,24 @@ Send the request again later. These requests reached no model, except with
 
 ## Retries
 
-A retry from your client is a new request, billed on its own. `X-Should-Retry` says what it would
-do, and the OpenAI and Anthropic SDKs follow it:
+A retry from your client is a new request, billed on its own. Two headers say whether to send it, and
+the OpenAI and Anthropic SDKs follow both:
 
-- `false` when a retry cannot pass or could run the request twice. That covers:
-  - An error that the same request would get again, such as a `400`, `401` or `424`.
-  - A wait longer than a minute.
-  - An error after a provider ran the request, such as `upstream_outcome_unknown`, a
-    `request_timeout` while generation continues and a refused response.
-  - A complete reply, because SDKs otherwise send the request again when the connection breaks while
-    they read one.
-- `true` when a retry can pass, although the status is one that clients do not retry.
+- `X-Should-Retry` is `false` when a retry cannot pass, when it would have to wait longer than a minute
+  and when a provider may already have run the request.
+- `Retry-After` is the number of seconds to wait.
 
-`Retry-After` says how many seconds to wait, also when a provider asks for the wait. E2EE responses
-carry both headers.
+Many clients retry by status alone. Turn off their retries for a request that must not run twice.
 
-- A client that does not read `X-Should-Retry` retries by status alone, so turn off its retries for a
-  request that must not run twice.
-- After `upstream_outcome_unknown`, a provider's `5xx` or a broken connection to the gateway, the
-  model may already have run. Check the request in [Analytics](/docs/analytics) before you send it
-  again.
+After `upstream_outcome_unknown`, a provider's `5xx` or a broken connection to the gateway, the model may
+already have run. Check the request in [Analytics](/docs/analytics) before you send it again.
 
-## When a connection ends
+## Lost connections
 
-We replace a gateway with every update, and one can fail.
-
-- For an update, the gateway serves every request on its open connections to the end. Each response
-  asks your HTTP client to open a new connection for its next request, which clients do on their own.
-- When a gateway fails, its connections end within seconds, and the requests on them fail. A new
-  connection reaches another gateway.
-
-A network can also fail without a sign to either side, so give each request a timeout. A stream over
+Give each request a timeout, because a connection can fail without a sign to your client. A stream over
 HTTPS has failed after 30 seconds without a byte, because the gateway sends a
-[keepalive](/docs/streaming#keepalives) every 15. The [SDK and CLI](/docs/sdk-overview) notice within
-seconds that a connection no longer answers.
+[keepalive](/docs/streaming#keepalives) every 15. The [SDK and CLI](/docs/sdk-overview) notice a lost
+connection on their own.
 
 ## When every fallback fails
 
@@ -305,4 +286,3 @@ the calls:
   soonest when you wait, and otherwise from the first deployment's.
 - When every deployment failed with one code, such as `context_length_exceeded`, the error keeps that
   code.
-- A deployment that the gateway refused or passed over is in the list too.

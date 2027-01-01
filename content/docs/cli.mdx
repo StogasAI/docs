@@ -27,11 +27,6 @@ it adds to your user PATH. Run it again to update. On macOS and Linux,
 `sh -s -- --version <version> --dir <directory>` picks another release or directory. On Windows, set
 `STOGAS_VERSION` and `STOGAS_INSTALL_DIR` first.
 
-The script names the newest release and the SHA-512 of each archive, and refuses any other bytes. We
-set both in a signed commit, after we checked the release's
-[build proofs](/docs/reproducible-builds#check-the-build-proofs). For a release that you pick, the
-SHA-512 comes from that release itself, which shows only that the download is whole.
-
 In CI, load the script from a commit instead of `main`, and it installs the same bytes every time:
 `https://raw.githubusercontent.com/StogasAI/stogas/<commit>/install.sh`.
 
@@ -45,11 +40,10 @@ Package managers install the same CLI:
 | cargo-binstall  | `cargo binstall stogas-cli`                                                                            |
 | Docker          | `docker run --rm ghcr.io/stogasai/stogas <command>`                                                    |
 
-In the container, `serve` listens on the container's own loopback address, so on Linux run it with
-`--network host`.
+In Docker, `serve` needs Linux and `--network host`.
 
-A script can't prove that it is ours. To rely only on a tool that you already trust, use
-[mise](https://mise.jdx.dev), which refuses an archive without GitHub's build proof:
+To trust no script of ours, install with [mise](https://mise.jdx.dev), which refuses an archive without
+GitHub's build proof:
 
 ```console
 mise use -g "github:StogasAI/stogas[matching=stogas-cli,attestations_since=0.1.0-alpha.1]@<version>"
@@ -84,14 +78,11 @@ gh attestation verify stogas-cli-v<version>-linux-amd64.tar.gz --repo StogasAI/s
   --source-ref refs/tags/v<version> --deny-self-hosted-runners
 ```
 
-The same command checks the container image as `oci://ghcr.io/stogasai/stogas:<version>`. The
-release notes name the image's digest, so you can pull exactly that image.
+The same command checks the container image as `oci://ghcr.io/stogasai/stogas:<version>`.
 
 A full release also has a proof from GitLab, which built the same bytes independently.
-[Check it with cosign](/docs/reproducible-builds#check-the-build-proofs).
-
-An installed `stogas` can then check both proofs and our signature of each later release before you
-update to it. See [Verify an SDK download](/docs/reproducible-builds#verify-an-sdk-download).
+[Check it with cosign](/docs/reproducible-builds#check-the-build-proofs). An installed `stogas` can
+[check both proofs](/docs/reproducible-builds#verify-an-sdk-download) of each later release.
 
 </Step>
 <Step>
@@ -122,10 +113,8 @@ Anthropic base URL: http://127.0.0.1:8787/<random-capability>
 
 Use the complete URL that fits your client as its base URL, and turn off the client's automatic
 retries. Anthropic's clients, such as [Claude Code](/docs/coding-agents#claude-code), add `/v1`
-themselves. The endpoint accepts only local connections that include the random part of the URL,
-and passes on the API key that your client sends. It serves Chat Completions, Responses, Messages,
-the policy paths under `/v1/policies`, a key's limits, the model list and the catalog, and installs no
-certificate authority.
+themselves. The endpoint accepts only local connections that include the random part of the URL, and
+passes on the API key that your client sends.
 
 | Option                  | Default          | Effect                                                                                            |
 | ----------------------- | ---------------- | ------------------------------------------------------------------------------------------------- |
@@ -150,8 +139,7 @@ when the endpoint is ready:
 {"openai_base_url":"http://127.0.0.1:8787/<random-capability>/v1","anthropic_base_url":"http://127.0.0.1:8787/<random-capability>","evidence_refresh_url":"http://127.0.0.1:8787/_stogas/<random-refresh-capability>/refresh"}
 ```
 
-Ctrl+C or SIGTERM stops new work and allows active streams and sessions up to five seconds to
-close. A cancelled request may have run, so do not send it again automatically.
+After Ctrl+C or SIGTERM, active requests have five seconds to finish.
 
 ### Send your encryption keys
 
@@ -161,27 +149,23 @@ stogas serve --encryption-key-file providers=/run/secrets/providers.key
 
 The endpoint adds each key file's key under its registered label to each Chat Completions,
 Responses, Messages and policy validation request, as
-[`encryption_keys`](/docs/customer-encryption#send-the-key-with-a-request). Your application then
-needs only the base URL and never holds a key. A request that sends its own `encryption_keys` goes
-unchanged, and a compressed body is decoded first and sent uncompressed.
+[`encryption_keys`](/docs/customer-encryption#send-the-key-with-a-request). A request that sends its
+own `encryption_keys` goes unchanged.
 
 For keys that [`stogas encryption-key`](#encrypt-secrets) saved in your keychain, pass
 `--encryption-key <label>` for each instead. Each request gets the keys saved for the organization
-of its API key, so one endpoint serves API keys of several organizations. A request fails when its
-organization has no key saved under one of the labels. With `--api-key-id`, pass key files.
+of its API key. With `--api-key-id`, pass key files.
 
 ### Browser applications
 
-Give the web page the complete printed URL. A page without it cannot read any response. The
-endpoint holds no API key, so the page sends the user's own. To let only your application call it:
+Give the web page the complete printed URL and the user's API key. To let only your application call
+the endpoint:
 
 ```console
 stogas serve --browser-origin https://app.example.com
 ```
 
-The CLI answers CORS and local-network preflight requests, and the browser can ask the user for
-local-network permission. Local applications can use an HTTP loopback origin, and public origins
-need HTTPS.
+A public origin needs HTTPS. The browser can ask the user for permission to reach the local network.
 
 ```js
 import OpenAI from 'openai';
@@ -229,9 +213,9 @@ These options work with every command, and their environment variables set them 
 | `--onion`       | `STOGAS_ONION`       | Reach the gateway and the dashboard at their onion addresses through the proxy                    |
 
 Without `--tor` or `--proxy`, the CLI uses the proxy that `https_proxy`, `HTTPS_PROXY`, `all_proxy`
-or `ALL_PROXY` names. It connects directly to the hosts that `no_proxy` or `NO_PROXY` names. curl reads
-the same variables. If the proxy [inspects TLS](/docs/connection-modes#networks-that-inspect-tls), also
-set `STOGAS_SECURITY=e2ee`.
+or `ALL_PROXY` names. It connects directly to the hosts that `no_proxy` or `NO_PROXY` names. If the
+proxy [inspects TLS](/docs/connection-modes#networks-that-inspect-tls), also set
+`STOGAS_SECURITY=e2ee`.
 
 ### Gateway options
 
@@ -239,9 +223,8 @@ set `STOGAS_SECURITY=e2ee`.
 stogas byok check <credential-id> --security e2ee
 ```
 
-These options say how a command reaches a gateway and what it requires of one. They work with the
-commands that verify a gateway: `serve`, `probe`, `byok check`, `policy edit`, `policy set` and
-`encrypt --policy`. Another command refuses them on its command line.
+These options work with the commands that verify a gateway: `serve`, `probe`, `byok check`,
+`policy edit`, `policy set` and `encrypt --policy`.
 
 | Option                  | Environment variable  | Default | Effect                                                                                                               |
 | ----------------------- | --------------------- | ------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -255,14 +238,12 @@ commands that verify a gateway: `serve`, `probe`, `byok check`, `policy edit`, `
 stogas --tor serve
 ```
 
-`--tor` sends every connection through Tor: the dashboard, evidence, attested TLS and E2EE. It
-finds the tor service on port 9050, or Tor Browser on port 9150. Give another port or address as
-`--tor=9150` or `--tor=[::1]:9150`. Each run gets its own Tor circuits.
+`--tor` sends every connection through Tor, and each run gets its own circuits. It finds the tor
+service on port 9050, or Tor Browser on port 9150. Give another port or address as `--tor=9150` or
+`--tor=[::1]:9150`.
 
-Requests to the gateway and the dashboard go to their onion addresses, so account commands such as
-`stogas login` and `stogas topup` never leave Tor. Verified evidence names those addresses, so the
-first evidence download of each run leaves Tor through an exit relay, still encrypted. The local
-endpoint takes connections from your machine only, so your client needs no proxy. The
+Requests go to our onion addresses. Only the first evidence download of each run, which names these
+addresses, leaves Tor through an exit relay, still encrypted. Your client needs no proxy. The
 [SDKs](/docs/sdk-overview#connect-through-a-proxy-or-tor) take the same proxies.
 
 ## Check gateway availability
@@ -272,8 +253,7 @@ stogas probe --security e2ee
 ```
 
 `probe` verifies current evidence, opens a fresh session and sends a request without a valid API key,
-which a ready gateway refuses. It needs no account and calls no provider, so it says nothing about the
-health of a provider.
+which a ready gateway refuses. It needs no account and calls no provider.
 
 | Option       | Default                     | Effect                                                                           |
 | ------------ | --------------------------- | -------------------------------------------------------------------------------- |
@@ -300,7 +280,7 @@ stogas verify record <request-id>
 | `stogas proof-key create --output <file>` | Creates a [proof key](/docs/receipts#prove-a-request-without-its-receipt) in a new file that only you can read, or pipes it to a program with `-`                                 |
 
 `verify receipt` and `verify record` also take a file that `--share` wrote, and then make no network
-request. For anything else they download the evidence that they need. Both take these options:
+request. Both take these options:
 
 | Option                              | Use                                                                                                      |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------- |
@@ -367,7 +347,7 @@ the account until you add a passkey or an authenticator app.
 
 `login` saves an access token named `Stogas CLI on <host>` in the system keychain, with read and
 write access to all of your organizations. Signing in again replaces the token, and `logout` deletes
-it. Where there is no keychain, as on most servers, the CLI prints the token for you to set as
+it. Without a keychain, as on most servers, the CLI prints the token for you to set as
 `STOGAS_TOKEN`.
 
 | `stogas login`        | Effect                                                                                       |
@@ -377,8 +357,6 @@ it. Where there is no keychain, as on most servers, the CLI prints the token for
 | `--organization <id>` | You sign in to one organization, as single sign-on requires                                  |
 | `--web`               | You approve the sign-in in your browser, for example with a passkey                          |
 | `--device-code`       | You approve the sign-in on any device with a code that the CLI prints                        |
-
-You can also change when the token expires on the **Account** page. Its secret stays the same.
 
 `whoami` shows the account, the token and the organization that commands use:
 
@@ -391,9 +369,8 @@ Organization: Acme (019a0000-0000-7000-8000-000000000001)
 With `--json` it prints them as JSON, with the token's permissions. It exits with status 1 when you
 are not signed in, so a script can check that first.
 
-`--web` also prints a code where no browser opens. Examples are SSH, Tor, a machine without a display,
-GitHub Codespaces, Google Cloud Shell, Gitpod and a VS Code dev container. Approve only a code that your
-own `stogas login` printed, because approving a code signs in the CLI that printed it.
+Where no browser opens, such as over SSH, `--web` prints a code instead. Approve only a code that your
+own `stogas login` printed, because approving it signs in the CLI that printed it.
 
 ### Sign in to an organization
 
@@ -403,15 +380,12 @@ own `stogas login` printed, because approving a code signs in the CLI that print
 019a0000-0000-7000-8000-000000000003  Initech: doesn't allow your access tokens
 ```
 
-The access token works at once in each organization that accepts it. An organization that
-[requires single sign-on](/docs/single-sign-on#access-tokens) refuses it until you sign in there.
-`login` names the organizations that refuse the new token and why. `stogas organizations` lists all
-of your organizations at any time, and `stogas organizations glob` those with `glob` in their name.
+An organization that [requires single sign-on](/docs/single-sign-on#access-tokens) refuses the access
+token until you sign in there. `stogas organizations glob` lists only the organizations with `glob` in
+their name.
 
 `login --organization <id>` opens the organization's sign-in in your browser, or prints a link that
-works on any device, and waits for up to 10 minutes. The token stays the same, so everything else
-that uses it keeps working. With your own access token in `STOGAS_TOKEN`, the command signs that one
-in.
+works on any device. Your token stays the same, also one that you set as `STOGAS_TOKEN`.
 
 ### Servers and CI
 
@@ -450,9 +424,8 @@ stogas topup 25 BTC --json
 {"payment":{"id":"…","state":"credited",…}}
 ```
 
-- `instructions` is the answer of the [Dashboard API](/docs/reference/dashboard) operation that makes the
-  deposit address or the payment page.
-- `payment` is the payment as the payments list returns it. The CLI prints a line when its state changes.
+`instructions` and `payment` have the fields of the [Dashboard API](/docs/reference/dashboard). The CLI
+prints a line each time that the payment's state changes.
 
 With `--json` the CLI asks no questions, so the organization's billing details must already hold the
 country and ZIP code. `--json` does not combine with `--saved`.
@@ -492,11 +465,8 @@ The scope is `organization`, `folder`, `role`, `member`, `credential` or `key`. 
 - The file starts with the [schema link](/docs/policies/editing#use-an-external-editor), so
   editors such as VS Code complete and check settings. Close the file unchanged to keep the policy,
   empty it to cancel, or replace it with `null` to clear the policy.
-- If the dashboard refuses the policy, the CLI shows why and offers to open your text again. When an
-  edit is not saved, it prints the path of the file with your text.
 - If someone saved the policy while you edited it, your changes apply to their version. The CLI opens the
-  result for you to review before it saves, as the
-  [dashboard's editor](/docs/policies/editing#save-a-policy) does.
+  result for you to review before it saves.
 - An editor that opens a window must wait until you close the file, as `code --wait` does.
 - With `--key-file`, or `--key` for a key saved under that label, the file shows each encrypted value
   in plain text as `{ "encrypt": value }`. Saving encrypts
@@ -535,9 +505,8 @@ stogas policy get key <key-id> | stogas policy hash
 `policy hash` prints the SHA-512 that names a policy's content in
 [request records](/docs/request-records#policy-hashes) and in
 [`Stogas-Accept-Policies`](/docs/receipts#zero-trust-enforcement-of-policy-contents). It reads `--file` or standard
-input, needs no account and sends nothing. Formatting and key order do not change the value. A
-policy with values marked to encrypt has no hash until it is saved, so hash what `policy get` prints
-without a key.
+input, needs no account and sends nothing. Formatting and key order do not change the value. Hash a
+policy with encrypted values as `policy get` prints it without a key.
 
 ### Check a credential
 
@@ -548,13 +517,10 @@ stogas byok check <credential-id>... --organization <organization-id> --key-file
 
 `byok check` checks [provider credentials](/docs/byok#checks) with a free call to the provider, and
 prints whether the provider accepted each. You need permission to manage the credentials, and
-`stogas api {org}/byok` lists them with their IDs. A failed check leaves the others to run, and the
-command then exits with status 1.
+`stogas api {org}/byok` lists them with their IDs.
 
-A customer-encrypted credential also needs its key. The CLI uses the key saved for the organization
-under the label that it registered. Otherwise pass the key's file with `--key-file`, or enter the
-key when prompted, once for each key. The CLI sends the key over a verified connection to a gateway,
-the only place that can open the credential, and the gateway saves the result.
+A customer-encrypted credential also needs its key. The CLI uses the key that your keychain holds for
+the organization. Otherwise pass the key's file with `--key-file`, or enter the key when prompted.
 
 ### Call the dashboard API
 
@@ -571,10 +537,8 @@ The path is under `/api/`, which you can leave out. `{org}` in the path or in a 
 of the [organization](#choose-the-organization) that the command uses. The
 [Dashboard API](/docs/reference/dashboard) lists every operation.
 
-The CLI sends the request with your token and the API version that it was built for. It prints
-formatted JSON or text on a terminal, and the exact bytes otherwise, ready for `jq` or a file. A
-binary response, such as a Parquet export, needs a file. A refused request prints the response and
-the error, and exits with status 1.
+The CLI prints formatted JSON or text on a terminal, and the exact bytes otherwise. A binary response,
+such as a Parquet export, needs a file.
 
 | Option                          | Effect                                                                                                                                                                   |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
