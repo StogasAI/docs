@@ -14,8 +14,6 @@ const WEBSITE_PATHS = new Set([
 	'/locations/eu',
 	'/notices',
 	'/status',
-	'/status.json',
-	'/status/feed.xml',
 	'/tos',
 	'/trust'
 ]);
