@@ -16,7 +16,7 @@ npm install stogas openai
 
 ## Send a request
 
-Create one transport and reuse it for every request. It checks the published evidence, opens an
+Create one transport and reuse it for every request. It verifies the published evidence, opens an
 attested [E2EE session](/docs/connection-modes#e2ee-over-https), and keeps your API key, provider
 credentials, prompts and responses inside that session.
 
@@ -64,7 +64,7 @@ for await (const chunk of stream) {
 ```
 
 Read the stream to the end and handle errors. The transport holds back the last event until it has
-checked encrypted completion. See [Streaming](/docs/streaming) for errors, cancellation and
+verified encrypted completion. See [Streaming](/docs/streaming) for errors, cancellation and
 [progress](/docs/streaming#show-progress) with `onProgress`.
 
 ## Retries and timeouts
@@ -132,16 +132,16 @@ const response = await client.responses.create(
 if ('stogas' in response) console.log(response.stogas);
 ```
 
-The transport checks the receipt before it returns the response. A failed check throws an error and
+The transport verifies the receipt before it returns the response. A failed verification throws an error and
 does not send the request again.
 
 A stream carries the `stogas` object in [its last event](/docs/receipts#get-a-receipt). The transport
-checks the receipt when the stream ends, so use the object only after the stream ended without an
+verifies the receipt when the stream ends, so use the object only after the stream ended without an
 error.
 
-## Check evidence offline
+## Verify evidence offline
 
-The same Rust core checks evidence that your application supplies, without network requests:
+The same Rust core verifies evidence that your application supplies, without network requests:
 
 ```ts
 import { EvidenceVerifier } from 'stogas';
@@ -165,9 +165,9 @@ try {
 Reuse one verifier when you accept evidence updates, so it keeps the key retirements and AMD
 revocations it has learned. Free each snapshot when you finish with it.
 
-## Check receipts and records offline
+## Verify receipts and records offline
 
-The verifier also checks a saved [receipt](/docs/receipts#check-a-receipt-later) or a
+The verifier also verifies a saved [receipt](/docs/receipts#verify-a-receipt) or a
 [request record's proof](/docs/receipts#prove-a-request-record) against the boot that signed it:
 
 ```ts
@@ -195,9 +195,9 @@ try {
   [`stogas verify receipt --share`](/docs/receipts#share-a-proof) wrote. Every receipt with the same
   `boot_sha512` uses the same two.
 - `stogasBytes` is the response's `stogas` object, and `proofBytes` is a record's proof.
-- Pass an empty `Uint8Array` for a side that you don't check, for example a request kept private.
+- Pass an empty `Uint8Array` for a side that you don't verify, for example a request kept private.
 
-A failed check throws an error with a [code](/docs/sdk-overview#errors).
+A failed verification throws an error with a [code](/docs/sdk-overview#errors).
 
 For a stream saved as it arrived, call `stream_response(streamBytes)`. It returns three things:
 
@@ -208,7 +208,7 @@ For a stream saved as it arrived, call `stream_response(streamBytes)`. It return
 The digest of a Responses stream covers [every event](/docs/receipts#what-the-signature-covers), and
 `receipt.events_verified` says that they match.
 
-To check content against a record instead of a receipt, also pass the salts. They are the `salts` of
+To verify content against a record instead of a receipt, also pass the salts. They are the `salts` of
 the response's `stogas` object, or of a file that
 [`stogas verify record --share`](/docs/receipts#prove-a-request-without-its-receipt) wrote:
 

@@ -11,19 +11,18 @@ one with a header:
 Stogas-Metadata: v1
 ```
 
-The receipt arrives with the response. Save both, and check them whenever you need to:
+The receipt arrives with the response. Save both, and verify them whenever you need to:
 
 ```console
 $ stogas verify receipt response.json --request request.json
-Verified the receipt of request 019a3a6b-6b2e-7c4d-8a1b-2c3d4e5f6a7b
-  request: matches the receipt
-  response: matches the receipt
-  stogas object: matches the receipt
-  gateway: quiet-heron-...
-  boot: 9f2c...
+Request and response verified
+Request ID: 019a3a6b-6b2e-7c4d-8a1b-2c3d4e5f6a7b
+Gateway: quiet-heron-...
+Boot hash: 9f2c...
 ```
 
-The check needs no account. You can also [share the proof](#share-a-proof) without showing the request.
+You need no account for this. You can also [share the proof](#share-a-proof) without showing the
+request.
 
 The gateway hashes the request and the response, each with a random salt that only you receive. It
 signs both hashes together with facts such as the provider, the usage and the policies. Without a
@@ -33,7 +32,7 @@ salt, nobody who sees the receipt can test a guess of your prompt.
 
 | Proof                                                                   | What you keep                                          | What it proves later                                                                                       |
 | ----------------------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| [Receipt](#get-a-receipt)                                               | The request, and the response with its `stogas` object | The content, the gateway and how the request ran. A check needs no account.                                |
+| [Receipt](#get-a-receipt)                                               | The request, and the response with its `stogas` object | The content, the gateway and how the request ran. You can verify it without an account.                    |
 | [Request record](#prove-a-request-record)                               | Nothing. [Analytics](/docs/analytics) keeps it.        | Everything that the gateway logged, such as the policies, the credential and the cost, without the content |
 | [Request record with a proof key](#prove-a-request-without-its-receipt) | One key, and the content that you may want to prove    | The content too, for every request that sent the key                                                       |
 
@@ -91,14 +90,14 @@ chunk or event.
 
 An error response has no `stogas` object.
 
-The [SDK](/docs/sdk-overview) and the [CLI](/docs/cli) check the receipt before they report that the
-request completed. Streamed output arrives before that check.
+The [SDK](/docs/sdk-overview) and the [CLI](/docs/cli) verify the receipt before they report that the
+request completed. Streamed output arrives before that.
 
 Send an integer beyond 9007199254740991 as a string, for example `"seed": "9007199254740993"`. A
 request with `Stogas-Metadata` or a [proof key](#prove-a-request-without-its-receipt) otherwise fails
 with a `400` error, because JSON tools read such numbers differently.
 
-## Check a receipt later
+## Verify a receipt
 
 ```console
 stogas verify receipt response.json --request request.json
@@ -107,7 +106,7 @@ stogas verify receipt response.json --request request.json
 Save the request body, and the response with its `stogas` object. Their formatting does not matter,
 and a stream that you saved as it arrived works too.
 
-- Leave out `--request` to check only the response.
+- Leave out `--request` to verify only the response.
 - If you saved the `stogas` object on its own, name its file first and the response with
   `--response`.
 - Add `--json` to print the result for a program.
@@ -120,7 +119,7 @@ A saved receipt stays valid when our keys change.
 stogas verify receipt response.json --share proof.json
 ```
 
-`--share` writes one file with everything that the check needs. Anyone can check it, without an
+`--share` writes one file with everything that the verification needs. Anyone can verify it, without an
 account, without a network connection and without our servers:
 
 ```console
@@ -142,10 +141,10 @@ alone, name a file with only the `stogas` object in place of the response.
 }
 ```
 
-Keep such a file for yourself when you must be able to check a request without us.
+Keep such a file for yourself when you must be able to verify a request without us.
 
-The SDKs for [JavaScript](/docs/javascript#check-receipts-and-records-offline),
-[Python](/docs/python) and [Go](/docs/go) check a receipt offline with the `boot` and `evidence` of
+The SDKs for [JavaScript](/docs/javascript#verify-receipts-and-records-offline),
+[Python](/docs/python) and [Go](/docs/go) verify a receipt offline with the `boot` and `evidence` of
 such a file. One copy of these two serves every receipt with the same `boot_sha512`.
 
 ## Prove a request record
@@ -162,11 +161,11 @@ works for each request that you can read in [Analytics](/docs/analytics) and nee
   uses your first organization.
 - `--policy <file>` also requires that a policy with exactly the settings of your file applied to the
   request, such as the policy in your repository.
-- `--share proof.json` writes [one file](#share-a-proof) that anyone can check with
+- `--share proof.json` writes [one file](#share-a-proof) that anyone can verify with
   `stogas verify record proof.json`.
 
 A request that asked for a receipt has the same commitments in its record, in `receipt_commitments`.
-Name the saved response, and the command checks the content against the record too:
+Name the saved response, and the command verifies the content against the record too:
 
 ```console
 stogas verify record <request_id> --request request.json --response response.json
@@ -227,7 +226,7 @@ curl https://api.stogas.ai/v1/chat/completions \
 For an application that takes only a base URL, start the [CLI's endpoint](/docs/cli#serve) with
 `--proof-key-file proof.key`.
 
-To check a request, save its body, its response and the ID in the response's `X-Request-ID` header.
+To verify a request, save its body, its response and the ID in the response's `X-Request-ID` header.
 Then run:
 
 ```console
@@ -235,24 +234,24 @@ stogas verify record <request_id> --proof-key-file proof.key \
   --request request.json --response response.json
 ```
 
-Leave out a side to check or [share](#share-a-proof) only the other one. A shared file holds the salts
+Leave out a side to verify or [share](#share-a-proof) only the other one. A shared file holds the salts
 of this one request, never your key.
 
 - Keep the key as secret as your requests. Whoever has it and a request's record can test a guess of
   that request's content.
 - Keep each key for as long as you may need to prove a request that sent it.
 
-## Check on the Trust page
+## Verify on the Trust page
 
-The [Trust page](https://stogas.ai/trust?tab=proof) checks the same proofs in your browser, which
+The [Trust page](https://stogas.ai/trust?tab=proof) verifies the same proofs in your browser, which
 does not upload them. It takes a file that `--share` wrote, or the request, the response and the
 record's proof in any combination. It also reads a ZIP or tar file, a HAR export of one request, a
 copied cURL command with its output and an [exported](/docs/export) record.
 
-To check a proof without relying on our web servers, use the [CLI](/docs/cli) or an
+To verify a proof without relying on our web servers, use the [CLI](/docs/cli) or an
 [SDK](/docs/sdk-overview).
 
-### Check a hash instead of content
+### Verify a hash instead of content
 
 To keep a request or a response from the page, paste its commitment, which is the salted hash that the
 gateway signed. This computes a request's commitment from your own copy:
@@ -303,8 +302,8 @@ commitment.
 
 `policy_versions_sha512` is the SHA-512 of this list in RFC 8785 canonical JSON. The list has one
 entry for each of the request record's [`policy_versions`](/docs/request-records#policy-hashes), in
-order, with the entry's `scope`, `id` and `sha512`. To check a receipt, build the list from the
-record, hash its canonical form and compare.
+order, with the entry's `scope`, `id` and `sha512`. To verify a receipt's policies, build the list
+from the record, hash its canonical form and compare.
 
 ## Zero trust enforcement of policy contents
 
@@ -339,7 +338,7 @@ Each error's message gives the hashes that apply.
 - That the provider ran the model in a TEE.
 - That a new connection can trust the same gateway.
 
-## If a check fails
+## If the verification fails
 
-A failed check does not mean that the model did not run. The request can still be billed, and a retry is
+A failed verification does not mean that the model did not run. The request can still be billed, and a retry is
 a new request.

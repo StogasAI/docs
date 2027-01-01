@@ -4,12 +4,12 @@ description: Verify the gateway and encrypt the connection, with the OpenAI clie
 ---
 
 The SDK works with the OpenAI client you already use. Before it sends your API key or a prompt, it
-[checks on your device](/docs/verification) that the gateway runs an approved release on
+[verifies on your device](/docs/verification) that the gateway runs an approved release on
 confidential hardware. Then it opens a connection that ends inside that gateway.
 
 Published packages trust production gateways only. Native packages need a 64-bit x86-64 or ARM64
 processor. Where an install command shows `<version>`, use the newest
-[SDK release](https://github.com/StogasAI/stogas/releases). To check a download, see
+[SDK release](https://github.com/StogasAI/stogas/releases). To verify a download, see
 [Verify an SDK download](/docs/reproducible-builds#verify-an-sdk-download).
 
 ## How the SDK connects
@@ -115,7 +115,7 @@ processor that runs firmware it has not committed unless `permit_provisional_fir
 
 Bytes are lowercase hexadecimal, and a mask is `0x` followed by 16 hexadecimal digits. An absent
 field or an empty list requires nothing. The SDK refuses `report_data` and `require_crl` with
-`invalid_requirements`, because it checks both on every connection.
+`invalid_requirements`, because it verifies both on every connection.
 
 A list of measurements refuses every gateway of a release that the list does not name. Add a new
 release's measurement, which its [release manifest](/docs/reproducible-builds#rebuild-a-release)
@@ -189,7 +189,7 @@ from the local URL. It is usually `502` and has the OpenAI error format:
 {
 	"error": {
 		"type": "stogas_transport_error",
-		"message": "evidence acquisition deadline expired",
+		"message": "timed out downloading the evidence",
 		"code": "evidence_unavailable",
 		"stogas": { "phase": "setup", "submission": "not_sent", "reason": "evidence_unavailable" }
 	}
@@ -204,7 +204,7 @@ from the local URL. It is usually `502` and has the OpenAI error format:
 JavaScript throws a `StogasTransportError` with the same `submission`. Its `cause` is the failure behind
 it. Errors from the gateway itself have their own [codes](/docs/reference/errors).
 
-The SDK's own calls, such as starting the transport or checking evidence offline, fail with the same
+The SDK's own calls, such as starting the transport or verifying evidence offline, fail with the same
 codes. Handle errors by code, because messages can change:
 
 | Language                    | Where the code is                         |
@@ -220,9 +220,9 @@ codes. Handle errors by code, because messages can change:
 | `evidence_too_large`        | The evidence exceeds its size limit.                                                                                                               |
 | `invalid_evidence`          | The evidence is malformed, or a signature or transparency log entry does not verify.                                                               |
 | `newer_format`              | The evidence, receipt or proof uses a newer format than this version reads, or the gateway runs on hardware that it does not know. Update the SDK. |
-| `retired_format`            | The evidence, receipt or proof uses a format that this version no longer reads. Check it with an earlier version.                                  |
+| `retired_format`            | The evidence, receipt or proof uses a format that this version no longer reads. Verify it with an earlier version.                                 |
 | `invalid_attestation`       | The gateway's hardware attestation does not verify, or does not meet your [requirements](#add-your-own-requirements).                              |
-| `invalid_requirements`      | Your [requirements](#add-your-own-requirements) are malformed, or set a value that the SDK checks on every connection.                             |
+| `invalid_requirements`      | Your [requirements](#add-your-own-requirements) are malformed, or set a value that the SDK verifies on every connection.                           |
 | `not_approved`              | The gateway's release, hardware or key is not in the signed evidence.                                                                              |
 | `wrong_authority`           | The evidence belongs to another environment, such as staging.                                                                                      |
 | `key_rejected`              | The evidence's signing key is not active.                                                                                                          |
@@ -237,7 +237,7 @@ codes. Handle errors by code, because messages can change:
 | `connection_failed`         | The connection to the gateway failed.                                                                                                              |
 | `tls_failed`                | The TLS handshake failed. On a network that [inspects TLS](/docs/connection-modes#networks-that-inspect-tls), use E2EE.                            |
 | `unsupported_profile`       | The server does not support HTTP/2, which attested TLS needs.                                                                                      |
-| `setup_delivery_failed`     | The gateway's proof for a new connection or E2EE session did not arrive.                                                                           |
+| `setup_delivery_failed`     | The gateway's attestation for a new connection or E2EE session did not arrive.                                                                     |
 | `transport_failed`          | The connection failed while the request was sent or answered.                                                                                      |
 | `receipt_failed`            | The response's [receipt](/docs/receipts) does not verify.                                                                                          |
 | `invalid_request`           | The request cannot be sent as given: `Stogas-Metadata` is not `v1`, or a receipt cannot cover the body.                                            |
@@ -256,24 +256,24 @@ codes. Handle errors by code, because messages can change:
 | `request_body`              | The request body exceeds its size limit or was interrupted.                                                                                        |
 | `credential`                | The local URL's exchange of a [workload's token](/docs/workload-identity) for an access token failed.                                              |
 | `encryption_key_required`   | The local URL could not add the saved keys that `--encryption-key` names for the request's organization.                                           |
-| `invalid_receipt`           | A receipt you check is malformed.                                                                                                                  |
+| `invalid_receipt`           | A receipt you verify is malformed.                                                                                                                 |
 | `receipt_content`           | The request, the response or a stream's events do not match the receipt.                                                                           |
-| `receipt_salt`              | The `stogas` object has no salt for the side you check.                                                                                            |
+| `receipt_salt`              | The `stogas` object has no salt for the side you verify.                                                                                           |
 | `receipt_identity`          | The receipt does not name the verified boot.                                                                                                       |
 | `receipt_signature`         | The receipt's signature does not verify.                                                                                                           |
 | `invalid_content`           | The content is not one JSON object without duplicate keys.                                                                                         |
 | `inexact_integer`           | The content has an integer beyond ±9,007,199,254,740,991.                                                                                          |
-| `invalid_log_proof`         | A request record's proof you check is malformed.                                                                                                   |
+| `invalid_log_proof`         | A request record's proof you verify is malformed.                                                                                                  |
 | `log_inclusion`             | The request record does not match its signed batch.                                                                                                |
 | `log_identity`              | The batch does not name the verified boot.                                                                                                         |
 | `log_signature`             | The batch's signature does not verify.                                                                                                             |
 | `log_commitments`           | The request record has no content commitments, because its request sent neither `Stogas-Proof-Key` nor `Stogas-Metadata`.                          |
 | `log_content`               | The request or response does not match the request record.                                                                                         |
-| `log_salt`                  | You gave no salt for the side you check.                                                                                                           |
+| `log_salt`                  | You gave no salt for the side you verify.                                                                                                          |
 
-## Check evidence offline
+## Verify evidence offline
 
 The Rust core, and its WebAssembly and C APIs, also verify evidence that you supply, without network
 access and with the same checks as the transport. See
-[JavaScript](/docs/javascript#check-evidence-offline), [Python](/docs/python#check-evidence-offline)
-and the [CLI](/docs/cli#check-evidence-and-receipts).
+[JavaScript](/docs/javascript#verify-evidence-offline), [Python](/docs/python#verify-evidence-offline)
+and the [CLI](/docs/cli#verify-evidence-and-receipts).

@@ -157,13 +157,13 @@ let config = OpenAIConfig::new()
     .with_header("Stogas-Metadata", "v1")?;
 ```
 
-The transport checks the receipt before it returns the response. For a stream, read it to the end,
-because the receipt comes last. A failed check fails the request, and the transport does not send
+The transport verifies the receipt before it returns the response. For a stream, read it to the end,
+because the receipt comes last. A failed verification fails the request, and the transport does not send
 it again.
 
-## Check evidence offline
+## Verify evidence offline
 
-Check a saved response later, without network requests. This needs only
+Verify a saved response later, without network requests. This needs only
 `stogas-core = "<version>"`:
 
 ```rust
@@ -173,7 +173,7 @@ use stogas_core::{
     receipt::{VerifiedMetadata, request_digest, verify_buffered},
 };
 
-fn check(
+fn verify(
     boot: &[u8],
     evidence: &[u8],
     request: &[u8],
@@ -181,9 +181,9 @@ fn check(
 ) -> Result<VerifiedMetadata, Box<dyn std::error::Error>> {
     let now_unix_ms = i64::try_from(std::time::UNIX_EPOCH.elapsed()?.as_millis())?;
     let verifier = Verifier::stogas(Environment::Production)?; // Trusts the built-in root key.
-    // Checks the boot against the evidence that was valid when it was logged.
+    // Verifies the boot against the evidence that was valid when it was logged.
     let boot = verifier.verify_boot_archive(&BootArchive::parse(boot)?, evidence, now_unix_ms)?;
-    // Checks a buffered response that ends with its `stogas` object.
+    // Verifies a buffered response that ends with its `stogas` object.
     Ok(verify_buffered(&boot, &request_digest(request)?, response)?)
 }
 ```
@@ -195,7 +195,7 @@ fn check(
 - For a stream saved as it arrived, use `receipt::Stream`.
 - For a `stogas` object that you saved on its own, use `receipt::verify_metadata`. `request_digest`
   and `response_digest` compute the digest of each side, and `receipt::StreamContent` that of a
-  stream. Pass `None` for a side that you don't check, for example a request kept private.
-- To check current evidence instead, call `verifier.refresh(evidence, now_unix_ms)`.
+  stream. Pass `None` for a side that you don't verify, for example a request kept private.
+- To verify current evidence instead, call `verifier.refresh(evidence, now_unix_ms)`.
 
 The digest of a Responses stream covers [every event](/docs/receipts#what-the-signature-covers).
