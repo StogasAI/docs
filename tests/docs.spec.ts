@@ -708,7 +708,7 @@ test('copy controls copy their example and clear native scrollbars, and statuses
 
 test("a guide's copy button covers the end of a long command", async ({ page }) => {
 	await page.goto('/docs/receipts');
-	const block = page.locator('figure').filter({ hasText: '--hide request' }).first();
+	const block = page.locator('figure').filter({ hasText: '--share proof.json' }).first();
 	const [cover, frame] = await block.evaluate((figure) => {
 		const button = figure.querySelector('button')!.parentElement!;
 		return [button, figure].map((element) => {
