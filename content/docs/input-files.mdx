@@ -104,8 +104,6 @@ Give each document exactly one source:
 URLs and file IDs work only on [some deployments](/docs/providers#files-by-url-or-id). Inline data
 works on all that read the file.
 
-A URL in `file_data`, as OpenRouter's Chat Completions take it, counts as `file_url`.
-
 A data URL can have no MIME type or use `application/octet-stream`. Then `filename` must end in an
 extension that the route accepts, unless the file is a [text file](#text-files).
 
@@ -122,9 +120,8 @@ extension that the route accepts, unless the file is a [text file](#text-files).
 
 Every deployment that reads plain text reads every
 [text file](/docs/text-extraction#what-counts-as-a-text-file), such as source code, Markdown, CSV
-and configuration files. Where the provider does not list the file's type or extension, the gateway
-sends the file as `text/plain`. A file in UTF-16 with a byte order mark, as Windows PowerShell and
-Excel write it, goes out in UTF-8. For Claude, a file in any other encoding fails with 400.
+and configuration files. Send it in UTF-8, or in UTF-16 with a byte order mark as Windows PowerShell
+and Excel write it. For Claude, a file in any other encoding fails with 400.
 
 A deployment that reads no text files gets the file as prompt text where a policy sets
 [text extraction](/docs/text-extraction), as a new organization's policy does. Text extraction also
@@ -162,8 +159,7 @@ turns Word, Excel and PowerPoint files into text.
 }
 ```
 
-Audio reaches only deployments that list `audio` in `inputModalities`. The two interfaces name it
-differently, and each part works only on its own interface.
+Audio reaches only deployments that list `audio` in `inputModalities`.
 
 | Interface        | Source                                                                                |
 | ---------------- | ------------------------------------------------------------------------------------- |
@@ -251,14 +247,8 @@ A tool result takes images, documents, audio and videos, with the sources, forma
 [limits](#limits) of a user message. Every deployment that reads a file in a user message reads it in
 a tool result too.
 
-Some providers take only text in a tool result. For them, the gateway moves each file into the user
-message after the turn's results, and two lines tell the model where it belongs:
-
-- In the result: `[image 1 is in the next user message]`
-- Before the file: `[image 1, returned by a tool and not sent by the user]`
-
-A text file, Office file or PDF that a policy [extracts](/docs/text-extraction) is text, so every
-deployment reads it.
+Some providers take only text in a tool result. For them, the gateway moves each file into the next user
+message and tells the model where it belongs.
 
 ## Supported formats
 
@@ -294,10 +284,8 @@ office documents away from a model:
   holds up to 64 entries.
 - An attachment passes when `allow` names its type and `deny` does not. Without `allow`, every type
   that `deny` does not name passes. An empty `allow` refuses every attachment.
-- The lists check every file in a request: in messages and tool results, as a screenshot, as the mask
-  of an image, as a document that Claude fetched in an earlier turn, and the
-  [skills](/docs/providers/openai#code-interpreter-and-hosted-shells) that it holds inline, whose type is
-  `application/zip`.
+- The lists check every file in a request, wherever it stands. An inline
+  [skill](/docs/providers/openai#code-interpreter-and-hosted-shells) has the type `application/zip`.
 - They refuse a part of the conversation that the gateway does not know, because it can hold any file.
 
 The gateway reads the type from the data URL or `file_type`, and checks it against the start of the
