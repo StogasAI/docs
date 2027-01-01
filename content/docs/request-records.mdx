@@ -76,6 +76,9 @@ OpenAI rate limited the first call, so the gateway called Azure:
 			"error_code": "rate_limit_exceeded",
 			"start_ms": 14,
 			"latency_ms": 96,
+			"ttfc_ms": null,
+			"ttft_ms": null,
+			"ttfat_ms": null,
 			"output_observed": false,
 			"provider_request_id": "req_4b1d9e07c2a64f3b8e5a90d1c7f26a38",
 			"provider_response_id": null,
@@ -111,6 +114,9 @@ OpenAI rate limited the first call, so the gateway called Azure:
 			"error_code": null,
 			"start_ms": 118,
 			"latency_ms": 1840,
+			"ttfc_ms": 584,
+			"ttft_ms": 584,
+			"ttfat_ms": 584,
 			"output_observed": true,
 			"provider_request_id": "9f2c41d6-0b7e-4a85-b3c9-6e1f08d5a274",
 			"provider_response_id": "chatcmpl-tyyIcevsCWs7aUIgZsZtT3hSjXf7W",
@@ -152,7 +158,6 @@ OpenAI rate limited the first call, so the gateway called Azure:
 		"total_ms": 1975,
 		"gateway_us": 29840,
 		"rate_limit_wait_ms": 0,
-		"ttfc_ms": 702,
 		"ttft_ms": 702,
 		"ttfat_ms": 702
 	},
@@ -706,7 +711,7 @@ sees. The [example](#example) record has this timeline:
   14 ms  The OpenAI call starts.               provider_attempts[0].start_ms
  110 ms  OpenAI answers 429.
  118 ms  The Azure call starts.                provider_attempts[1].start_ms
- 702 ms  The first token arrives.              ttfc_ms, ttft_ms, ttfat_ms
+ 702 ms  Your client gets the first token.     performance.ttft_ms
 1958 ms  The Azure call ends.                  provider_attempts[1].start_ms + latency_ms
 1975 ms  The gateway writes the record.        total_ms
 ```
@@ -718,18 +723,24 @@ sees. The [example](#example) record has this timeline:
 - **`gateway_us`** is the gateway's own time before the first call and after the last, in microseconds.
   It leaves out the rate limit wait and [content processing](#content-processing).
 
-Only streams record these three fields:
+A stream also records when its output first came:
 
-| Field      | Time when                                                                                                                                                |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ttfc_ms`  | The first chunk of output reached the gateway, including output that you can't read, such as encrypted reasoning.                                        |
-| `ttft_ms`  | Your client got the first token: reasoning text, a call of a [hosted tool](/docs/model-tools#hosted-tools) or the answer.                                |
-| `ttfat_ms` | Your client got the first token of the answer, after any reasoning and hosted tools: text, a refusal, an image or the start of a tool call for your app. |
+| Field      | Time to first | What counts                                                                                              |
+| ---------- | ------------- | -------------------------------------------------------------------------------------------------------- |
+| `ttfc_ms`  | Chunk         | Output of any kind, including output that you can't read, such as encrypted reasoning                    |
+| `ttft_ms`  | Token         | Reasoning text, a call of a [hosted tool](/docs/model-tools#hosted-tools) or the answer                  |
+| `ttfat_ms` | Answer token  | Text, a refusal, an image or the start of a tool call for your app, after any reasoning and hosted tools |
+
+- **In `performance`**, the times say when your client got the output, counted from the start of the
+  request. They include every retry, and what a policy adds when it
+  [redacts](/docs/pii-redaction#a-redaction-of-the-response-delays-the-stream),
+  [screens](/docs/screening#check-streams) or [paces](/docs/padding#pacing) the stream. Only a provider
+  attempt has `ttfc_ms`.
+- **In a provider attempt**, the times say when the gateway got the output from the provider, counted
+  from the start of that attempt. No policy changes them, so use them to compare providers.
 
 A model that doesn't show its reasoning sends its first token with its answer, so its `ttft_ms` and
-`ttfat_ms` are equal and include the time it reasoned. Compare models by `ttfat_ms`. A policy that
-[redacts](/docs/pii-redaction#a-redaction-of-the-response-delays-the-stream) or
-[screens](/docs/screening#check-streams) responses delays both.
+`ttfat_ms` are equal and include the time it reasoned. Compare models by `ttfat_ms`.
 
 ### Tool calls
 
@@ -775,8 +786,8 @@ first 128 characters of a name, namespace or label and the first 40 of a call ID
 reply, such as `redaction` or `export`. The time of a step is its total over all provider calls of the
 request. It overlaps the request timeline, so do not add it to `total_ms`.
 
-`first_token_delay_us` is how long a step held the first token of a stream, in microseconds. `ttft_ms`
-includes the delay of `redaction` and `screening`. The delay of `pacing` comes after it.
+`first_token_delay_us` is how long a step held the first token of a stream, in microseconds.
+`performance.ttft_ms` includes it.
 
 ## Grouped rejections
 
