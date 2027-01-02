@@ -24,7 +24,7 @@ Do not put a key with wide permissions in public browser code. Give browsers a k
 
 - No provider gets a field that the gateway [doesn't know](/docs/reference/provider-behavior#unknown-fields).
   The request runs without it, and its record names it. A policy can
-  [refuse such a request](/docs/policies/examples#return-an-error-instead-of-dropping-anything).
+  [block such a request](/docs/policies/examples#return-an-error-instead-of-dropping-anything).
 - `null` and the empty defaults that SDKs send count as omitted.
 - Unknown headers are ignored, as HTTP asks, so SDK, proxy and tracing headers keep working.
 - Client headers are never forwarded to providers, and provider headers are never returned.
@@ -51,7 +51,7 @@ Do not put a key with wide permissions in public browser code. Give browsers a k
   `503 gateway_capacity_exceeded`.
 
 There is no limit per IP address. Reuse connections and E2EE sessions, because opening one costs a gateway
-far more than a request on it. A new TLS connection or E2EE session that waits for 5 seconds is refused:
+far more than a request on it. A new TLS connection or E2EE session that waits for 5 seconds is rejected:
 the TLS handshake fails, or the setup returns `503`. An unused connection stays open for at least 5
 minutes, unless too many clients leave theirs unused.
 
@@ -247,15 +247,16 @@ every member is:
 | `mldsa87`          | ML-DSA-87 of [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)                        | 4,627 bytes                                        |
 | `ecdsa_p384`       | ECDSA with P-384 and SHA-384 of [FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final) | DER, with `s` in the lower half of the curve order |
 | `slhdsa_sha2_256s` | SLH-DSA-SHA2-256s of [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)                | 29,792 bytes                                       |
-| `hss_lms`          | HSS/LMS with SHA-256 of [RFC 8554](https://www.rfc-editor.org/rfc/rfc8554.html)           | 5,688 bytes                                        |
+| `hss_lms`          | HSS/LMS with SHA-256 of [RFC 8554](https://www.rfc-editor.org/rfc/rfc8554.html)           | 5,848 bytes                                        |
 
 | Signed by                    | Signs                                                             | Members                                     |
 | ---------------------------- | ----------------------------------------------------------------- | ------------------------------------------- |
 | Our root and signing keys    | Key manifests, evidence documents and boot records                | `mldsa87`, `ecdsa_p384`, `slhdsa_sha2_256s` |
 | The keys of a gateway's boot | Attestations of sessions, receipts and batches of request records | `mldsa87`, `ecdsa_p384`, `hss_lms`          |
 
-- `hss_lms` has three levels. The first two are `LMS_SHA256_M32_H10` with `LMOTS_SHA256_N32_W8`, and
-  the last is `LMS_SHA256_M32_H15` with `LMOTS_SHA256_N32_W4`.
+- `hss_lms` has three levels, from the top: `LMS_SHA256_M32_H15` with `LMOTS_SHA256_N32_W8`,
+  `LMS_SHA256_M32_H10` with `LMOTS_SHA256_N32_W8`, and `LMS_SHA256_M32_H15` with
+  `LMOTS_SHA256_N32_W4`.
 - Each member of a public key is a DER `SubjectPublicKeyInfo`, which other software reads as it is, so
   you can [verify one signature](/docs/verification#verify-one-signature-yourself) alone. OpenSSL 3.5 or
   later checks every member except `hss_lms`, which Java 21 or later checks as `HSS/LMS`.

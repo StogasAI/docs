@@ -524,7 +524,7 @@ route's deployments:
 
 - `tool_choice: "none"` and an `allowed_tools` choice leave out the tools that the model cannot call. A
   forced hosted tool leaves none out, because the model can call the others after it.
-- To accept a tool whose data handling a filter would refuse, compare
+- To accept a tool whose data handling a filter would exclude, compare
   [`deployment.inferenceDataHandling`](/docs/policies/routing-fields#data-handling), the model call's
   own data handling, with [`request.hostedTools`](#restrict-tools-with-a-policy).
 
@@ -627,7 +627,7 @@ You pay for the tokens of tool lists and results, and no price per call. The
   [Redaction](/docs/pii-redaction) and [policies](/docs/policies) cover what you send, not what
   the server returns.
 - The catalog states the data handling of the `mcp` tool as unknown. A [routing
-  filter](/docs/policies/routing) on data handling therefore refuses a request that lets the model
+  filter](/docs/policies/routing) on data handling therefore blocks a request that lets the model
   call one.
 - To use a server under such a policy, connect to it in your application and pass its tools as
   [functions](#call-a-function). Redaction, [exports](/docs/export) and policies then cover its
@@ -641,7 +641,7 @@ You pay for the tokens of tool lists and results, and no price per call. The
 ## Restrict tools with a policy
 
 A [routing filter](/docs/policies/routing) can read the tools that a request lets the model call. A
-request that the filter refuses gets `model_unavailable`. This policy allows only one MCP server
+request that the filter blocks gets `model_unavailable`. This policy allows only one MCP server
 and one connector:
 
 ```json title="policy.json"
@@ -654,19 +654,19 @@ and one connector:
 
 | Filter                                                                                                 | Effect                                                             |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| `request.clientTools == []`                                                                            | Refuses every tool that your application runs                      |
-| `!('run_shell' in request.clientTools)`                                                                | Refuses requests that let the model call `run_shell`               |
+| `request.clientTools == []`                                                                            | Blocks every tool that your application runs                       |
+| `!('run_shell' in request.clientTools)`                                                                | Blocks requests that let the model call `run_shell`                |
 | `request.clientTools.all(tool, tool.startsWith('crm_'))`                                               | Allows only tools whose names start with `crm_`                    |
-| `!request.clientTools.exists(tool, tool.matches('^(run\|exec)_.*$'))`                                  | Refuses tools whose names match a regular expression               |
-| `request.hostedTools == []`                                                                            | Refuses hosted tools, remote MCP servers included                  |
-| `!('web_fetch' in request.hostedTools)`                                                                | Refuses one hosted tool                                            |
-| `!('mcp' in request.hostedTools)`                                                                      | Refuses remote MCP servers                                         |
-| `!('unknown' in request.hostedTools)`                                                                  | Refuses tools that the gateway doesn't know                        |
+| `!request.clientTools.exists(tool, tool.matches('^(run\|exec)_.*$'))`                                  | Blocks tools whose names match a regular expression                |
+| `request.hostedTools == []`                                                                            | Blocks hosted tools, remote MCP servers included                   |
+| `!('web_fetch' in request.hostedTools)`                                                                | Blocks one hosted tool                                             |
+| `!('mcp' in request.hostedTools)`                                                                      | Blocks remote MCP servers                                          |
+| `!('unknown' in request.hostedTools)`                                                                  | Blocks tools that the gateway doesn't know                         |
 | `!(provider.id == 'anthropic' && request.hostedTools != [])`                                           | Sends requests with hosted tools to providers other than Anthropic |
 | `request.mcpServers.all(server, server.startsWith('mcp.example.com/'))`                                | Allows only the servers of one host                                |
-| `request.mcpServersWithoutApproval == []`                                                              | Refuses MCP calls that run without approval                        |
+| `request.mcpServersWithoutApproval == []`                                                              | Blocks MCP calls that run without approval                         |
 | `request.mcpTools.all(tool, tool.startsWith('mcp.example.com/mcp#get_'))`                              | Allows only the tools of one server whose names start with `get_`  |
-| `!request.mcpTools.exists(tool, tool in ['mcp.example.com/mcp#*', 'mcp.example.com/mcp#delete_repo'])` | Refuses one tool of a server                                       |
+| `!request.mcpTools.exists(tool, tool in ['mcp.example.com/mcp#*', 'mcp.example.com/mcp#delete_repo'])` | Blocks one tool of a server                                        |
 
 `request.mcpServers` names each server by one of these:
 
@@ -680,8 +680,8 @@ and one connector:
 - `request.mcpTools` names a tool by its server, `#` and the tool's name. A server whose
   `allowed_tools` names no tools reads as `mcp.example.com/mcp#*`, because the model can call any of
   them.
-- List the MCP servers and tools to allow rather than those to refuse. One server can have many
-  addresses, and a list of refused tools must also refuse `#*`.
+- List the MCP servers and tools to allow rather than those to block. One server can have many
+  addresses, and a list of blocked tools must also include `#*`.
 
 What counts as a tool of the request:
 
@@ -699,7 +699,7 @@ What counts as a tool of the request:
   in `request.hostedTools` and its name in `request.clientTools`. An `mcp` tool with an unknown field
   counts as a server without a name.
 
-A deployment without a hosted tool passes a filter that refuses the tool, and
+A deployment without a hosted tool passes a filter that blocks the tool, and
 [runs the request without it](#tools-that-a-deployment-lacks). Applications and MCP servers choose the
 names of their tools, so a filter on a name holds only while they keep it.
 

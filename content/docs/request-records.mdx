@@ -63,7 +63,7 @@ OpenAI rate limited the first call, so the gateway called Azure:
 			"sha512": "27c74670adb75075fad058d5ceaf7b20c4e7786c83bae8a32f626f9782af34c9a33c2046ef60fd2a7878d378e29fec851806bbd9a67878f3a9f1cda4830763fd"
 		}
 	],
-	"report_only_refusals": [],
+	"report_only_rules": [],
 	"skipped_candidates": [],
 	"provider_attempts": [
 		{
@@ -263,13 +263,13 @@ got no call is in [`skipped_candidates`](#skipped-candidates) instead.
 
 `provider_attempts` and `gateway_error` record different failures:
 
-| What happened                                                                                     | `provider_attempts`        | `gateway_error`             |
-| ------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------- |
-| Every provider call failed                                                                        | Each failed call           | `null`                      |
-| A provider call failed, and the gateway's refusal of another candidate was the error you received | Each failed call           | The error that you received |
-| The provider succeeded, but the gateway could not finish pricing, encoding or a requested receipt | Ends with a `success` call | The gateway error           |
-| The gateway stopped before any call, such as when provider evidence did not verify                | Empty, and usage is zero   | The error that you received |
-| The gateway rejected the request before billing authorization                                     | Empty, and usage is zero   | The error that you received |
+| What happened                                                                                           | `provider_attempts`        | `gateway_error`             |
+| ------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------- |
+| Every provider call failed                                                                              | Each failed call           | `null`                      |
+| A provider call failed, and the error you received was about another candidate that the gateway blocked | Each failed call           | The error that you received |
+| The provider succeeded, but the gateway could not finish pricing, encoding or a requested receipt       | Ends with a `success` call | The gateway error           |
+| The gateway stopped before any call, such as when provider evidence did not verify                      | Empty, and usage is zero   | The error that you received |
+| The gateway rejected the request before billing authorization                                           | Empty, and usage is zero   | The error that you received |
 
 When every call fails, the error that you received can be an earlier call's. See
 [When every fallback fails](/docs/reference/errors#when-every-fallback-fails).
@@ -298,14 +298,14 @@ daily limit, so the next candidate served the request:
   failing.
 - With `upstream_unreachable` or `upstream_verification_failed`, the call ended before the provider
   received the request.
-- `policy`, `rule` and `limit` are those of a [policy refusal](#policy-refusals).
+- `policy`, `rule` and `limit` are those of the policy that [blocked the request](#blocked-requests).
 
-### Policy refusals
+### Blocked requests
 
-When a policy refused the request, `gateway_error` names the resource that holds the policy, as
+When a policy blocked the request, `gateway_error` names the resource that holds the policy, as
 [`policy_versions`](#policy-hashes) does, and the rule or the limit in it:
 
-```json title="The error of a request that a folder's limit refused"
+```json title="The error of a request that a folder's limit blocked"
 {
 	"code": "folder_token_limit",
 	"status": 429,
@@ -317,7 +317,7 @@ When a policy refused the request, `gateway_error` names the resource that holds
 
 - With a code such as `folder_disabled` or `key_expired`, `policy` names the resource that is
   disabled or has expired.
-- `policy` is absent when no single policy refused the request, for example when two policies
+- `policy` is absent when no single policy blocked the request, for example when two policies
   together left no deployment.
 - The error that the caller gets does not name the resource. A member who can open the record finds it
   by the request ID.
@@ -371,7 +371,7 @@ also keeps the provider's own name for the error in `error_code`, such as `inval
 | `unknown_fields`            | The request had fields that the gateway [doesn't know](/docs/reference/provider-behavior#unknown-fields)                                                 |
 
 A [dry run](/docs/reference/provider-behavior#see-what-the-provider-receives) names the tools,
-settings and fields. A policy can [refuse to drop](/docs/policies/routing#dropped-parameters) all of
+settings and fields. A policy can [forbid dropping](/docs/policies/routing#dropped-parameters) all of
 them or some of them.
 
 ### Capped parameters
@@ -817,7 +817,7 @@ For example, 99 rejections for missing credit in one minute produce five single 
 - Charts sum `request_count`. Costs and usage are recorded once, so do not multiply them by it.
 - A grouped record has no model, so it counts toward key and organization totals but not model totals.
 - Each gateway groups its own requests, so you can see more than five single records.
-- When a key is refused for many different errors in the same minute, some of its later groups can go
+- When requests of a key fail with many different errors in the same minute, some of its later groups can go
   unrecorded.
 
 Grouped history is not a complete audit of every request. A crash or a storage failure can lose

@@ -10,7 +10,7 @@ icon: Sigma
 | An attack breaks the structured lattices that ML-KEM depends on    | P-384, or X448 and sntrup1277 with the default E2EE key exchange                                   |
 | Both of these happen                                               | sntrup1277, with the default E2EE key exchange                                                     |
 | NIST's curve parameters or its standards hide a weakness           | X448 and sntrup1277, with the default E2EE key exchange                                            |
-| An attack weakens every elliptic curve by a share of its size      | ML-KEM-1024. P-384 and X448 also keep more margin than a 256-bit curve                             |
+| Attacks on elliptic curves improve                                 | ML-KEM-1024. P-384 and X448 also leave more margin than a 256-bit curve                            |
 | An attacker reads a gateway's memory once                          | E2EE's changing keys: earlier messages stay secret, and new keys follow                            |
 | A quantum computer exists, and attacks break ML-KEM and NTRU Prime | Nothing. The algorithms that could still help are [too large or too new](#what-we-decided-against) |
 
@@ -31,15 +31,13 @@ default, and E2EE three:
 
 NIST [allows such a combination](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-227.pdf)
 when at least one of its algorithms is approved, as ML-KEM-1024 is. If your rules allow fewer, E2EE
-also offers [two smaller key exchanges](/docs/connection-modes#key-exchanges): ML-KEM-1024 with P-384,
-and ML-KEM-1024 alone for CNSA 2.0.
+also offers [two smaller key exchanges](/docs/connection-modes#key-exchanges).
 
 Ordinary HTTPS uses the strongest key exchange that the client offers, down to X25519 or P-256. Its
-certificate has a P-384 key. A TLS 1.2 client that does not offer P-384, such as Envoy with its default
-settings, gets one with a P-256 key.
+certificate has a P-384 key, or a P-256 key for a TLS 1.2 client that does not offer P-384.
 
 Every request record names its key exchange, and a policy can
-[refuse any of them](/docs/policies/access#key-exchanges).
+[deny any of them](/docs/policies/access#key-exchanges).
 
 ## The largest parameters
 
@@ -51,77 +49,58 @@ request.
 ## Keys that change, because memory can leak
 
 Published side channel attacks have read keys out of confidential VMs, so E2EE assumes that a gateway's
-memory can leak. It deletes each record's key after use, so a leak opens nothing that was sent before.
+memory can leak:
 
-The next request and its reply then run the session's key exchange again. After them, an attacker who
-once read the session's keys can read nothing more, unless they altered one of the two on the way.
+- It deletes each record's key after use, so a leak opens nothing that was sent before.
+- The next request and its reply run the session's key exchange again. After them, an attacker who once
+  read the session's keys can read nothing more, unless they altered one of the two on the way.
 
 This is the [Double Ratchet](https://signal.org/docs/specifications/doubleratchet/) of messaging apps
-with post-quantum algorithms. Its keys come from a tree instead of a chain, so that any number of
-requests can run side by side and arrive in any order.
-
-A session ends 5 minutes after its last request.
+with post-quantum algorithms, changed so that requests can run side by side and arrive in any order.
 
 ## Signatures
 
-We sign with three algorithms side by side. Each one signs the same bytes with a key of its own, and
-the SDK requires every signature. A forger therefore has to break all three:
+Three algorithms sign side by side, and the SDK requires every signature. A forger has to break all
+three:
 
-| Algorithm                    | Its security rests on                | What could break it                                             |
-| ---------------------------- | ------------------------------------ | --------------------------------------------------------------- |
-| ML-DSA-87                    | Structured lattices                  | New mathematics                                                 |
-| ECDSA P-384                  | An elliptic curve that the NSA chose | A quantum computer, or a hidden flaw in the curve               |
-| SLH-DSA-SHA2-256s or HSS/LMS | The hash function SHA-2              | A broken SHA-2. ML-DSA-87 does not use SHA-2, so it still holds |
+| Algorithm                    | What could break it                                  |
+| ---------------------------- | ---------------------------------------------------- |
+| ML-DSA-87                    | A new attack on structured lattices                  |
+| ECDSA P-384                  | A quantum computer, or a hidden flaw in NIST's curve |
+| SLH-DSA-SHA2-256s or HSS/LMS | An attack on SHA-2, which ML-DSA-87 does not use     |
 
-The two hash-based algorithms belong to two kinds of keys:
+The keys that we store use SLH-DSA. Gateways use HSS/LMS, whose signatures are a fifth of the size.
+HSS/LMS is unsafe once a copied or restored key signs again, so a gateway's keys are made inside its VM
+at each boot and never leave it.
 
-- **SLH-DSA** is for the keys that we store for years, which sign key manifests, evidence, boot records
-  and releases of the SDK. A signature has 30 KB and takes about half a second to make.
-- **HSS/LMS** is for the keys of a gateway, which sign each connection, receipt and
-  [request record](/docs/receipts#prove-a-request-record). A signature has 5.7 KB and takes a tenth of a
-  millisecond to make.
+The ML-DSA-87 signature alone meets CNSA 2.0. Together with the ECDSA signature it meets the rules of
+Germany's BSI and France's ANSSI. You can
+[verify a single signature](/docs/verification#verify-one-signature-yourself) with your own tools.
 
-HSS/LMS is safe only as long as no part of its key signs twice, which could happen to a key that is
-restored or copied. A gateway's keys are made inside the VM at each boot, never leave it and end with it.
-
-The signatures are separate because security rules differ on which one counts:
-
-| Rules                                     | Signature that counts                                |
-| ----------------------------------------- | ---------------------------------------------------- |
-| CNSA 2.0 of the United States             | ML-DSA-87                                            |
-| Those of Germany's BSI and France's ANSSI | ML-DSA-87 together with ECDSA, or SLH-DSA on its own |
-
-You can [verify a single signature](/docs/verification#verify-one-signature-yourself) with your own tools.
-
-Some signatures follow other rules:
-
-- **An entry in the public Rekor log** has one by a [submission key](/docs/verification#rekor-entries)
-  with ECDSA P-256. It approves nothing.
-- **AMD's hardware reports, build proofs and the Rekor log itself** have classical signatures, which are
-  not ours to change. The security model explains
-  [why that is acceptable for now](/docs/security-model#post-quantum-protection).
+AMD's hardware reports, build proofs and entries in the Rekor log have
+[classical signatures only](/docs/security-model#post-quantum-protection).
 
 ## Hashes
 
 Every digest that we define is SHA-512. To find two files with one digest is then as hard as to forge an
-ML-DSA-87 signature. A standard or another service fixes the hash elsewhere, such as SHA-384 in AMD's
-reports, and SHA-256 in build proofs and the Rekor log.
+ML-DSA-87 signature. AMD's reports, build proofs and the Rekor log have the SHA-384 or SHA-256 of their
+own standards.
 
-SHA-2 comes from the NSA, as P-384 does. Its constants are not unexplained values: they come from the
+SHA-2 comes from the NSA, as P-384 does, but its constants are not unexplained values. They come from the
 square roots and cube roots of the first prime numbers.
 
 ## What we decided against
 
-| Option                                            | Reason                                                                                                                                                                                                                               |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| ML-KEM without a classical algorithm as a default | A combination is as strong as its strongest part, and nobody can yet rule out a flaw in lattice algorithms.                                                                                                                          |
-| X25519 or P-256 as the classical part             | They leave less margin than P-384. Ordinary HTTPS accepts them in hybrids, and alone only from clients that offer nothing stronger.                                                                                                  |
-| Classic McEliece                                  | Each gateway boot would publish a key of about one megabyte.                                                                                                                                                                         |
-| FrodoKEM                                          | Its lattices have no structure at all, the most cautious choice, but it adds 45 KB to each new session. Beside sntrup1277 it helps only if a quantum computer exists and attacks break ML-KEM and NTRU Prime but not plain lattices. |
-| P-384 beside X448                                 | The same quantum computer breaks both, so the second curve would cost time and add little.                                                                                                                                           |
-| HQC                                               | Its standard is not final, and attacks have broken implementations of it. We will look again when audited code exists.                                                                                                               |
-| Encrypting to a gateway key that lasts for hours  | One leak of that key would open every request that any customer sent to it.                                                                                                                                                          |
-| A new key exchange for every request              | Requests that run side by side share one, and the next request after a reply starts another.                                                                                                                                         |
-| One signature that joins two algorithms           | It counts only under rules that name that pair, and its standard forbids checking one of the two alone.                                                                                                                              |
-| SLH-DSA on sessions, receipts and request records | It would add 30 KB and about half a second to each one.                                                                                                                                                                              |
-| Ed448 beside P-384 in signatures                  | The same quantum computer breaks both, and if NIST's curve has a flaw, the hash-based signature still holds. No security rule that we compared asks for it.                                                                          |
+| Option                                            | Reason                                                                                                                      |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| ML-KEM without a classical algorithm as a default | A combination is as strong as its strongest part, and nobody can yet rule out a flaw in lattice algorithms.                 |
+| E2EE's default without ML-KEM-1024                | An added algorithm never weakens the others. Without ML-KEM-1024, only sntrup1277 would protect against a quantum computer. |
+| X25519 or P-256 as the classical part             | They leave less margin than P-384 and X448. Only ordinary HTTPS accepts them.                                               |
+| Classic McEliece                                  | Each gateway boot would publish a key of about one megabyte.                                                                |
+| FrodoKEM                                          | Its lattices have no structure that an attack could use, but it would add 45 KB to each new session.                        |
+| P-384 beside X448                                 | The same quantum computer breaks both, so the second curve would cost time and add little.                                  |
+| HQC                                               | Its standard is not final, and attacks have broken implementations of it. We will look again when audited code exists.      |
+| Encrypting to a gateway key that lasts for hours  | One leak of that key would open every request that any customer sent to it.                                                 |
+| One signature that joins two algorithms           | It counts only under rules that name that pair, and its standard forbids checking one of the two alone.                     |
+| SLH-DSA on sessions, receipts and request records | It would add 30 KB and about half a second to each one.                                                                     |
+| Ed448 beside P-384 in signatures                  | The same quantum computer breaks both, and the hash-based signature already covers a flaw in NIST's curve.                  |

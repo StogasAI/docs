@@ -26,7 +26,7 @@ Email <EMAIL_ADDRESS> about <CUSTOM_PII> and <CUSTOM_PII>.
 ```
 
 Redaction runs inside the confidential gateway, so the original text never leaves it. A redaction can also
-[put the values back in the response, refuse a match, only count matches, or read the
+[put the values back in the response, block a match, only count matches, or read the
 response](#parts-and-actions).
 
 ## Presets
@@ -172,7 +172,7 @@ and keys that are public by design. A secret with no label and no known format m
 
 Each run of the [hidden characters](/docs/classification#hidden-characters) that classification
 counts becomes one placeholder, such as instructions written in Unicode tag characters. Text from
-web pages and files reaches a model in tool results, so this redaction refuses a request whose tool
+web pages and files reaches a model in tool results, so this redaction blocks a request whose tool
 results hold any:
 
 ```json title="policy.json"
@@ -180,7 +180,7 @@ results hold any:
 	"redaction": {
 		"presets": ["hidden_characters"],
 		"parts": ["tool_results"],
-		"action": "refuse"
+		"action": "block"
 	}
 }
 ```
@@ -292,11 +292,11 @@ differently:
 			"redaction": { "presets": ["email_address"], "action": "restore" }
 		},
 		"tool-secrets": {
-			// Refuse a request whose tool results hold a credential.
+			// Block a request whose tool results hold a credential.
 			"redaction": {
 				"presets": ["api_keys_and_secrets"],
 				"parts": ["tool_results"],
-				"action": "refuse"
+				"action": "block"
 			}
 		},
 		"replies": {
@@ -319,16 +319,16 @@ differently:
 
 | Action    | A match                                                                                                                |
 | --------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `replace` | Becomes a placeholder. This is the default.                                                                            |
+| `redact`  | Becomes a placeholder. This is the default.                                                                            |
 | `restore` | Becomes a numbered placeholder, such as `<EMAIL_ADDRESS_1>`, and the response gets the value back. Request parts only. |
-| `refuse`  | Fails the request with [`redaction_refused`](#errors).                                                                 |
-| `record`  | Stays as it is, and the [request record](#check-results) counts it.                                                    |
+| `block`   | Fails the request with [`redaction_blocked`](#errors).                                                                 |
+| `flag`    | Stays as it is, and the [request record](#check-results) counts it.                                                    |
 
 - Where redactions read the same text, the action that reveals the least of a match applies:
-  `refuse`, then `replace`, then `restore`, then `record`.
+  `block`, then `redact`, then `restore`, then `flag`.
 - The redactions of every [scope](/docs/policies/scopes) add together. A child scope cannot turn off
   one that another scope requires, or add an exception to it.
-- A rule that refuses matches at one provider and a
+- A rule that blocks matches at one provider and a
   [fallback](/docs/policies/fallbacks#which-candidate-comes-next)
   [send such a request to another provider](/docs/policies/examples#send-personal-data-to-another-provider).
 - To give the provider the original text and redact only the records that you export, set
@@ -349,7 +349,7 @@ response. To keep the original text in your exports, set `exports` to `keep`:
 }
 ```
 
-- `exports` works with the actions `replace` and `restore`, and for every destination. To keep the text
+- `exports` works with the actions `redact` and `restore`, and for every destination. To keep the text
   from one of them, give it a
   [`redaction` of its own](/docs/export#redact-the-records-of-one-destination).
 - When several redactions find the same value, exports keep it only if each of them says `keep`. A
@@ -388,14 +388,14 @@ Done. li@contoso.com has the note.
 
 ### Count matches before you enforce
 
-`record` shows how often a redaction would match, before you let it change or refuse traffic:
+`flag` shows how often a redaction would match, before you let it change or block traffic:
 
 ```jsonc title="policy.json"
 {
 	"redaction": {
 		"presets": ["email_address", "phone_number"],
 		"parts": ["request", "response"],
-		"action": "record"
+		"action": "flag"
 	}
 }
 ```
@@ -409,12 +409,12 @@ match waits until it ends, so a pattern such as `(?s)BEGIN.*?END` holds everythi
 call arguments and JSON output wait until their output item or content block ends, and on Chat
 Completions until the stream ends.
 
-A redaction that refuses in `response` holds the whole stream until the provider has finished. A response
-that it matches fails with `redaction_refused`, and the provider's usage is charged.
+A redaction that blocks in `response` holds the whole stream until the provider has finished. A response
+that it matches fails with `redaction_blocked`, and the provider's usage is charged.
 
 Signed or encrypted reasoning, images, audio, other files and log probabilities stay as the provider
 wrote them. A request that asks for log probabilities fails with `400` while a redaction replaces or
-refuses in `response`.
+blocks in `response`.
 
 ## What is scanned
 
@@ -426,7 +426,7 @@ refuses in `response`.
 | Files that [text extraction](/docs/text-extraction) turns into text | Encrypted web search results, compactions and messages between agents                      |
 | [End-user and cache identifiers](#identifiers)                      | The address and credentials of a [remote MCP server](/docs/model-tools#remote-mcp-servers) |
 
-Redaction cannot read images, audio, URLs, file IDs or other files, so it refuses them, and
+Redaction cannot read images, audio, URLs, file IDs or other files, so it blocks them, and
 [routing](/docs/input-files#when-no-candidate-reads-a-file) leaves out each candidate whose policy
 redacts. Turn on text extraction to send text files, Office files and PDFs.
 
@@ -458,7 +458,7 @@ apart and find the prompt cache of a key.
 
 ## ASCII-only input
 
-To refuse a prompt that contains other characters, instead of redacting it:
+To block a prompt that contains other characters, instead of redacting it:
 
 ```json title="policy.json"
 { "input": { "asciiOnly": true } }
@@ -466,21 +466,21 @@ To refuse a prompt that contains other characters, instead of redacting it:
 
 <PolicySettings section="input" />
 
-The check reads the [scanned fields](#what-is-scanned) before redaction, and refuses the
-attachments that redaction refuses.
+The check reads the [scanned fields](#what-is-scanned) before redaction, and blocks the
+attachments that redaction blocks.
 
 ## Errors
 
-| Status | Code                     | Cause                                                                |
-| ------ | ------------------------ | -------------------------------------------------------------------- |
-| `400`  | `attachment_unsupported` | Redaction or ASCII-only input is on, and an attachment is not text   |
-| `400`  | `input_ascii_required`   | ASCII-only input is on, and the prompt has other characters          |
-| `400`  | `redaction_refused`      | A redaction with `refuse` matched. The message names the placeholder |
-| `413`  | `request_too_large`      | Redaction needs more than its [work budget](#work-budget)            |
+| Status | Code                     | Cause                                                                          |
+| ------ | ------------------------ | ------------------------------------------------------------------------------ |
+| `400`  | `attachment_unsupported` | Redaction or ASCII-only input is on, and an attachment is not text             |
+| `400`  | `input_ascii_required`   | ASCII-only input is on, and the prompt has other characters                    |
+| `400`  | `redaction_blocked`      | A redaction with the action `block` matched. The message names the placeholder |
+| `413`  | `request_too_large`      | Redaction needs more than its [work budget](#work-budget)                      |
 
 The gateway never sends a request without its required redaction. These errors happen before the
 provider receives the request, and they are not charged, except for a
-[response that a redaction refuses](#a-redaction-of-the-response-delays-the-stream).
+[response that a redaction blocks](#a-redaction-of-the-response-delays-the-stream).
 
 ### Work budget
 
@@ -498,8 +498,8 @@ positions:
 		"items_redacted": 3, // Values replaced in the request.
 		"response_items_redacted": 1, // Values replaced in the response.
 		"items_restored": 2, // Values put back in the response.
-		"items_recorded": 4, // Matches that `record` counted in the request.
-		"response_items_recorded": 1, // Matches that `record` counted in the response.
+		"items_flagged": 4, // Matches that `flag` counted in the request.
+		"response_items_flagged": 1, // Matches that `flag` counted in the response.
 		"duration_us": 412, // Microseconds for the request.
 		"response_duration_us": 96, // Microseconds for the response.
 		"first_token_delay_us": 41200 // Microseconds that a stream's first token waited.

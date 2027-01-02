@@ -1,12 +1,13 @@
 ---
 title: Screening
-description: Ask your own service whether each request may go to a model, and whether your client may get the response.
+description: Let your own guardrail service decide whether each request may go to a model, and whether your client may get the response.
 icon: ShieldQuestionMark
 ---
 
-`screening` in a policy asks a service of yours whether a provider may receive each request, whether
-your client may receive each response, or both. Use it for a check that a policy cannot express, such
-as your own classifier, a data loss prevention tool or a list of approved projects.
+`screening` in a policy calls a service of yours, which decides whether a provider may receive each
+request, whether your client may receive each response, or both. Use it for a guardrail that a policy
+cannot express, such as your own classifier, a data loss prevention tool or a list of approved
+projects.
 
 ## Add a service
 
@@ -38,11 +39,12 @@ Add a service to a [policy](/docs/policies/editing):
 - Only the organization policy of a new organization can add services. To let other policies add
   them, change its [delegation](/docs/policies/delegation).
 
-## Answer a question
+## Handle a call
 
-The gateway posts each question as JSON. This one is about a request:
+For each check, the gateway sends your service a `POST` request with a JSON payload. This one is about
+a request:
 
-```json title="Question"
+```json title="Payload"
 {
 	"schema_version": 1,
 	"type": "request.screening",
@@ -64,22 +66,22 @@ Your service answers with one object:
 { "allowed": false, "reason": "Project Falcon needs the approved workspace." }
 ```
 
-| Answer                                                                                                    | What happens to the request or response                       |
-| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `{"allowed": true}` with a `2xx` status                                                                   | It goes on, if every other service allows it too.             |
-| `{"allowed": false}` with any status                                                                      | It is [refused](#what-your-client-receives), with the reason. |
-| Anything else: no answer in time, an error status, a redirect, another body, or a body larger than 64 KiB | [`onFailure`](#when-a-service-does-not-answer) decides.       |
+| Answer                                                                                            | What happens to the request or response                                      |
+| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `{"allowed": true}` with a `2xx` status                                                           | It continues, if all other services allow it too.                            |
+| `{"allowed": false}` with any status                                                              | It is [blocked](#what-your-client-receives), and the error names the reason. |
+| Anything else: a timeout, an error status, a redirect, another body, or a body larger than 64 KiB | The call failed, and [`onFailure`](#when-a-call-fails) decides.              |
 
-This service refuses requests that name a project:
+This service blocks requests that name a project:
 
 ```ts title="service.ts"
 export default {
 	async fetch(request: Request) {
 		if (request.headers.get('authorization') !== `Bearer ${process.env.SERVICE_TOKEN}`)
 			return new Response(null, { status: 401 });
-		const question = await request.json();
+		const payload = await request.json();
 		return Response.json(
-			JSON.stringify(question.request).includes('Falcon')
+			JSON.stringify(payload.request).includes('Falcon')
 				? { allowed: false, reason: 'Project Falcon needs the approved workspace.' }
 				: { allowed: true }
 		);
@@ -89,11 +91,11 @@ export default {
 
 ## Check responses
 
-With `"checks": ["response"]`, the gateway asks your service about each response before your client
-gets it. The question has the type `response.screening` and holds the request again, so your service
-does not have to remember it:
+With `"checks": ["response"]`, the gateway calls your service about each response before your client
+gets it. The payload has the type `response.screening` and repeats the request, so your service does
+not have to store it:
 
-```json title="Question"
+```json title="Payload"
 {
 	"schema_version": 1,
 	"type": "response.screening",
@@ -115,18 +117,18 @@ does not have to remember it:
 }
 ```
 
-- The provider has already run the request, so a refused response is billed. No retry or fallback
-  follows it, and it has no [receipt](/docs/receipts).
+- The provider has already processed the request, so a blocked response is billed. No retry or
+  fallback follows it, and it has no [receipt](/docs/receipts).
 - The service gets the response after [redaction](/docs/pii-redaction), with the placeholders of the
   action `restore`.
-- An [export](/docs/export#record-format) keeps a refused response beside its error, so you can read
-  what your service refused.
+- An [export](/docs/export#record-format) keeps a blocked response beside its error, so you can read
+  what your service blocked.
 
 ### Check streams
 
 By default, your client gets a stream once it is complete and your service has allowed it. Until then
-it gets [keepalives](/docs/streaming#keepalives). With `"streams": "parts"`, your service checks the
-stream while it arrives, and your client gets each part that your service allows:
+it gets [keepalives](/docs/streaming#keepalives). With `"streams": "chunked"`, the gateway collects the
+stream into larger chunks, and your client gets each chunk as soon as your service has allowed it:
 
 ```jsonc title="policy.json"
 {
@@ -135,40 +137,40 @@ stream while it arrives, and your client gets each part that your service allows
 			{
 				"url": "https://screening.contoso.com/check",
 				"checks": ["response"],
-				"streams": "parts" // Optional. "whole" by default.
+				"streams": "chunked" // Optional. "buffered" by default.
 			}
 		]
 	}
 }
 ```
 
-|                                  | `whole`                                             | `parts`                                                                |
-| -------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------- |
-| Your client gets the first token | When your service has allowed the complete response | When your service has allowed the first part                           |
-| After a refusal, your client has | Nothing of the response                             | The parts that your service allowed before                             |
-| Questions to your service        | One                                                 | One a second at first, then fewer: about 25 for a response of a minute |
+|                                                      | `buffered`                                          | `chunked`                                                                                           |
+| ---------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Your client gets the first token                     | When your service has allowed the complete response | When your service has allowed the first chunk                                                       |
+| If your service blocks the response, your client has | Nothing of it                                       | The chunks that your service allowed before                                                         |
+| Calls to your service                                | One                                                 | One a second at first, then fewer: about 17 for a response of 20 seconds and 27 for one of a minute |
 
-- Each question holds all of the response so far, so your service can judge a part by what stands
-  before it. The last question has `"complete": true` and holds the request. The others have
-  `"complete": false` and leave it out.
-- The gateway asks the next question once your service has answered, so a slow service gets fewer
-  questions about longer parts.
-- A part without an answer waits for the next question. With
-  [`"onFailure": "allow"`](#when-a-service-does-not-answer), your client gets it unchecked.
-- When several services check responses, your client gets parts only if all of them have
-  `"streams": "parts"`. A [redaction](/docs/pii-redaction#a-redaction-of-the-response-delays-the-stream)
-  that refuses responses also holds the whole stream.
+- Each call sends all of the response so far, so your service can judge a chunk in its context. The
+  last call has `"complete": true` and repeats the request. The others have `"complete": false` and
+  leave it out.
+- The next call starts once your service has answered, so a slow service gets fewer calls with larger
+  chunks.
+- After a failed call, its chunk waits for the next call. With
+  [`"onFailure": "allow"`](#when-a-call-fails), your client gets it unchecked.
+- When several services check responses, your client gets chunks only if all of them have
+  `"streams": "chunked"`. A [redaction](/docs/pii-redaction#a-redaction-of-the-response-delays-the-stream)
+  that blocks responses also holds the whole stream.
 
-## What the service gets
+## What your service receives
 
-A question has the [request record](/docs/request-records) fields that are known before a provider
+The payload has the [request record](/docs/request-records) fields that are known before a provider
 answers, under the same names: `request_id`, `created_at`, `organization_id`, `api_key_id`,
 `member_folder_id`, `member_id`, `authentication`, `workload_identity_id`, `interface`, `stream`,
 `session_id`, `trace_id`, `metadata`, `app_title`, `app_url`, `agent_id`, `parent_agent_id`,
 `agent_name`, `transport`, `key_exchange` and `client_country`. `model` is the catalog ID of the model
 that the request goes to.
 
-`content` sets what else the question holds:
+`content` sets what else the payload holds:
 
 | `content`          | `request`, and `response` when the service checks it                                                                                                    |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -183,67 +185,69 @@ that the request goes to.
 - The credentials of [remote MCP servers](/docs/model-tools#remote-mcp-servers) read `"[omitted]"`,
   as in an export.
 
-## When the gateway asks
+## When the gateway calls your service
 
-- The gateway asks about a request once it has passed its other policies, its limits and the balance
+- The gateway checks a request once it has passed its other policies, its limits and the balance
   check.
-- It asks all services at once, and the request waits for the slowest. Keep connections open for a
+- It calls all services at once, and the request waits for the slowest. Keep connections open for a
   minute, so that the next request needs no new TLS handshake.
-- A retry, and a fallback to the same model, keep the answer about the request. A fallback to another
-  model asks again. After a refusal, a [fallback](/docs/policies/fallbacks#which-candidate-comes-next)
-  first tries the candidates that the service does not check.
+- A retry, and a fallback to the same model, use the answer that your service gave. A fallback to
+  another model checks the request again. If your service blocks the request, a
+  [fallback](/docs/policies/fallbacks#which-candidate-comes-next) first tries the candidates that the
+  service does not check.
 - A [policy check](/docs/policies/editing#check-a-policy-before-saving), a
   [routing simulation](/docs/policies/editing#simulate-routing) and a
-  [dry run](/docs/reference/provider-behavior#see-what-the-provider-receives) ask no service.
+  [dry run](/docs/reference/provider-behavior#see-what-the-provider-receives) call no service.
 
-## When a service does not answer
+## When a call fails
 
-`"onFailure": "refuse"`, the default, refuses each request or response that a service does not
-answer. With `"onFailure": "allow"`, it goes on unchecked.
+A call fails when your service gives no valid answer within `timeoutSeconds`. With
+`"onFailure": "block"`, the default, the gateway then blocks the request or response. With
+`"onFailure": "allow"`, it lets it through unchecked.
 
-The gateway can ask twice about a complete response. Both questions have the same `Idempotency-Key`.
+A failed call about a complete response can be retried once. Both calls have the same
+`Idempotency-Key`.
 
 <Callout type="warn">
 	With `"onFailure": "allow"`, a caller who can make your service fail or time out, for example with
 	a very large request, can send unchecked requests. Use it only for checks that requests may skip.
 </Callout>
 
-When a gateway is too busy to ask your service, the request fails with `429` or `503` and never goes
-on unchecked, whatever `onFailure` says.
+When a gateway is too busy to call your service, the request fails with `429` or `503`, whatever
+`onFailure` says. It never continues unchecked.
 
-To find the requests that passed unchecked, filter [Analytics](/docs/analytics#filters) with
-`unanswered_screenings>0`.
+To find requests with failed calls, filter [Analytics](/docs/analytics#filters) with
+`failed_screening_calls>0`.
 
 ## What your client receives
 
 ```json title="400 Bad Request"
 {
 	"error": {
-		"message": "A screening service refused this request: Project Falcon needs the approved workspace.",
+		"message": "A screening service blocked this request: Project Falcon needs the approved workspace.",
 		"type": "invalid_request_error",
-		"code": "screening_refused"
+		"code": "screening_blocked"
 	}
 }
 ```
 
-| Status | Code                        | Cause                                                                                                             |
-| ------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `400`  | `screening_refused`         | A service said no. The message ends with its reason, if it gave one.                                              |
-| `503`  | `screening_unavailable`     | A service did not answer, and its `onFailure` refuses. The message says when a response is billed.                |
-| `429`  | `rate_limit_exceeded`       | Your organization uses its [share](/docs/reference/security#limits) of the gateway, so the gateway could not ask. |
-| `503`  | `gateway_capacity_exceeded` | The gateway has no memory left to ask. The request can be sent again.                                             |
+| Status | Code                        | Cause                                                                                                                       |
+| ------ | --------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `screening_blocked`         | Your service did not allow the request or the response. The message ends with its reason, if it gave one.                   |
+| `503`  | `screening_unavailable`     | A call failed, and `onFailure` is `block`. The message says when a response is billed.                                      |
+| `429`  | `rate_limit_exceeded`       | Your organization uses its [share](/docs/reference/security#limits) of the gateway, so the gateway could not make the call. |
+| `503`  | `gateway_capacity_exceeded` | The gateway has no memory left for the call. Retry the request.                                                             |
 
-- A refused response of a stream arrives as an [error event](/docs/streaming#handle-errors).
-- A refused request reaches no provider and costs nothing. It counts toward
-  [`requests` limits](/docs/policies/limits#requests), so they bound how often a key can make the
+- If your service blocks a stream, the error arrives as an [event](/docs/streaming#handle-errors).
+- A blocked request reaches no provider and costs nothing. It counts toward
+  [`requests` limits](/docs/policies/limits#requests), so they limit how often a key can make the
   gateway call your service.
 - The reason goes to the caller on one line of up to 500 bytes, and request records do not keep it.
 
-## Check who asks
+## Verify the signature
 
-With a `signingSecret`, each question is signed as
-[export signs a record](/docs/export#sign-records), and the same code checks it. `webhook-id` names
-the question, because one request can ask twice.
+With a `signingSecret`, each call is signed as [export signs a record](/docs/export#sign-records), and
+the same code verifies it. `webhook-id` identifies the call, because one request can cause several.
 
 ## In the request record
 
@@ -251,8 +255,8 @@ the question, because one request can ask twice.
 {
 	"content_processing": {
 		"screening": {
-			"asked": 5, // Questions about the request and its response.
-			"unanswered": 0, // Questions without a yes or a no.
+			"calls": 5, // Calls about the request and its response.
+			"failed_calls": 0, // Calls that timed out or got no valid answer.
 			"duration_us": 84210, // Microseconds that the request waited.
 			"response_duration_us": 61034, // Microseconds that the complete response waited.
 			"first_token_delay_us": 58120 // Microseconds that the first token of a stream waited.

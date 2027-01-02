@@ -11,7 +11,9 @@ ID with each request, so each of their conversations is one
 [session](/docs/request-records#sessions).
 
 Codex, OpenCode, Claude Code, Claude Desktop and Crush can also
-[sign in through your browser](#sign-in-instead-of-copying-a-key), so that nobody copies a key.
+[sign in through your browser](#sign-in-instead-of-copying-a-key), so that nobody copies a key. An
+agent in a CI job or a container can use a [workload identity](#use-a-workload-identity) instead of a
+stored key.
 
 ## Codex
 
@@ -279,3 +281,46 @@ settings above is in the address of every dashboard page.
 | Flow              | Authorization code with an `S256` code challenge                             |
 | Redirect URI      | `http://127.0.0.1` or `http://[::1]` with a port and a path, not `localhost` |
 | Access token      | The secret of the chosen API key. There is no refresh token.                 |
+
+## Use a workload identity
+
+```toml tab="Codex"
+model = "group:claude-sonnet"
+model_provider = "stogas"
+
+[model_providers.stogas]
+name = "Stogas"
+base_url = "https://api.stogas.ai/v1"
+stream_max_retries = 0
+
+[model_providers.stogas.auth]
+command = "stogas"
+args = ["token", "--api-key-id", "<key-id>"]
+```
+
+```json tab="Claude Code"
+{
+	"apiKeyHelper": "stogas token --api-key-id <key-id>",
+	"env": {
+		"ANTHROPIC_BASE_URL": "https://api.stogas.ai",
+		"CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY": "1",
+		"CLAUDE_CODE_GATEWAY_HINT_HEADERS": "1"
+	}
+}
+```
+
+```console tab="Other agents"
+stogas serve --api-key-id <key-id>
+```
+
+An agent that runs in a CI job, a container or a cloud VM can use an [API key](/docs/api-keys) without
+its secret:
+
+1. Add a [workload identity](/docs/workload-identity#trust-a-workload) to the key.
+2. Install the [CLI](/docs/cli) where the agent runs, and give it
+   [the platform's token](/docs/cli#use-an-api-key-without-its-secret). In GitHub Actions, the job only
+   needs the `id-token: write` permission.
+3. Use the settings above with the key's ID.
+
+Codex and Claude Code run `stogas token` again whenever they need a new access token. In any other
+agent, enter the base URL that `stogas serve` prints, and any text as the API key.

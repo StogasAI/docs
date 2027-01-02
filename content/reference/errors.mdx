@@ -22,12 +22,12 @@ instead, which holds the same code in `code` and in `details.error_code`.
 
 `provider` is present when a provider's call caused the error, and the message is then the provider's.
 
-A provider's refusal keeps the provider's status, such as `404` or `422`, except that a credential
+A provider's rejection keeps the provider's status, such as `404` or `422`, except that a credential
 or account failure becomes a [`424`](#424-failed-dependency). It keeps the provider's code, and a
 full context window has the code `context_length_exceeded` from every provider.
 
-A refusal without a code gets the one of the condition that the gateway recognizes in it:
-`content_filter`, `invalid_image` or `request_too_large`. Any other refusal gets `invalid_request`.
+A rejection without a code gets the one of the condition that the gateway recognizes in it:
+`content_filter`, `invalid_image` or `request_too_large`. Any other rejection gets `invalid_request`.
 
 After a stream starts, its HTTP status cannot change, and an error arrives as an event in the
 stream. See [Streaming](/docs/streaming#handle-errors).
@@ -36,9 +36,9 @@ stream. See [Streaming](/docs/streaming#handle-errors).
 
 Codes that start with a scope come from a [policy](/docs/policies) at that scope: `organization`,
 `folder`, `role`, `member`, `credential` or `key`. For example, `folder_spend_limit` means
-that a folder's spending limit is reached. The message names the
+that a folder's spending limit was exceeded. The message names the
 [limit](/docs/policies/limits#blocked-requests), and the
-[request record](/docs/request-records#policy-refusals) also names the folder.
+[request record](/docs/request-records#blocked-requests) also names the folder.
 
 ### 400 Bad request
 
@@ -54,23 +54,23 @@ Fix the request before you send it again. Requests rejected before dispatch cost
 | `model_ambiguous`             | The routing order ties models that the request would try. Name one, or add a [sort criterion](/docs/policies/routing#ties).                                                                                                                                    |
 | `deployment_ambiguous`        | The routing order ties deployments of one model that the request would try. Add a [sort criterion](/docs/policies/routing#ties).                                                                                                                               |
 | `provider_not_allowed`        | The model is not available from the requested provider.                                                                                                                                                                                                        |
-| `service_tier_unavailable`    | Your key can use the model only at other [service tiers](/docs/service-tiers), which the message names.                                                                                                                                                        |
-| `reasoning_mode_unavailable`  | Your key can use the model only in the other [`reasoning.mode`](/docs/reasoning#select-pro-mode), which the message names.                                                                                                                                     |
+| `service_tier_unavailable`    | The key can use the model only with another [service tier](/docs/service-tiers), which the message names.                                                                                                                                                      |
+| `reasoning_mode_unavailable`  | The key can use the model only with the other [`reasoning.mode`](/docs/reasoning#select-pro-mode), which the message names.                                                                                                                                    |
 | `attachment_unsupported`      | No candidate can read an attachment, which `param` names. See [Images and files](/docs/input-files#when-no-candidate-reads-a-file).                                                                                                                            |
 | `provider_state_unsupported`  | No candidate can keep or read the [stored response](/docs/providers/openai#stored-responses) that `param` names.                                                                                                                                               |
 | `unsupported_parameter`       | Your policies or `provider.require_parameters` let no deployment drop a parameter that it lacks, or a field that the gateway doesn't know. The message names them, and `param` the first. See [Dropped parameters](/docs/policies/routing#dropped-parameters). |
-| `unsupported_tool`            | `tool_choice` asks for a tool that [no deployment for the request has](/docs/model-tools#tools-that-a-deployment-lacks), or only programs may call one of its functions and no deployment runs them.                                                           |
-| `parameter_limit_exceeded`    | The output limit that `param` names is negative or does not fit in a 64-bit integer, or a policy [refuses requests above its output cap](/docs/policies/output#refuse-a-request-instead).                                                                      |
+| `unsupported_tool`            | `tool_choice` requires a tool that [no deployment for the request supports](/docs/model-tools#tools-that-a-deployment-lacks), or only programs may call one of its functions and no deployment runs them.                                                      |
+| `parameter_limit_exceeded`    | The output limit that `param` names is negative or does not fit in a 64-bit integer, or a policy [blocks requests above its output cap](/docs/policies/output#block-a-request-instead).                                                                        |
 | `byok_required`               | The provider needs [your own credential](/docs/byok) on this key.                                                                                                                                                                                              |
 | `byok_target_unavailable`     | No credential on the key provides this model. Check each credential's Regions, hostings, Azure deployments, [model access](/docs/byok#model-access) and [account options](/docs/byok#account-options).                                                         |
 | `byok_not_allowed`            | The key does not allow this credential.                                                                                                                                                                                                                        |
 | `encryption_key_required`     | An [encrypted policy or credential](/docs/customer-encryption) needs its key in `encryption_keys`.                                                                                                                                                             |
 | `encrypted_content_invalid`   | Encrypted policy content cannot be read.                                                                                                                                                                                                                       |
 | `input_ascii_required`        | A policy [allows only ASCII input](/docs/pii-redaction#ascii-only-input).                                                                                                                                                                                      |
-| `redaction_refused`           | A [redaction that refuses matches](/docs/pii-redaction#parts-and-actions) matched the request or the response.                                                                                                                                                 |
-| `screening_refused`           | A [screening service](/docs/screening) of a policy refused the request or the response. The message ends with the service's reason, if it gave one.                                                                                                            |
+| `redaction_blocked`           | A [redaction that blocks matches](/docs/pii-redaction#parts-and-actions) matched the request or the response.                                                                                                                                                  |
+| `screening_blocked`           | A [screening service](/docs/screening) of a policy blocked the request or the response. The message ends with the service's reason, if it gave one.                                                                                                            |
 | `key_configuration_too_large` | The key's policies and credentials are too large, need more than 32 encryption keys per request, or have more than 20,000 Azure deployments. Remove some.                                                                                                      |
-| `policy_work_limit_exceeded`  | A policy's expressions need more [work](/docs/policies/expressions#bounds) than one request may use. The message names the policy to simplify.                                                                                                                 |
+| `policy_too_complex`          | A policy's [expressions](/docs/policies/expressions#bounds) are too complex to evaluate for the request. The message names the policy to simplify.                                                                                                             |
 | `invalid_policy`              | Only from [Validate policy](/docs/reference/policies/validatePolicy): a policy is invalid. `param` names the policy and the setting, and the message says what to write there.                                                                                 |
 | `byok_key_unregistered`       | The organization no longer registers the key that encrypted the credential, so requests skip it.                                                                                                                                                               |
 | `credential_stored`           | We store the credential you [check](/docs/reference/credentials/checkCredential); check it on the dashboard.                                                                                                                                                   |
@@ -81,7 +81,7 @@ Fix the request before you send it again. Requests rejected before dispatch cost
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `invalid_api_key`     | The API key is missing, wrong or deleted.                                                                                                                    |
 | `invalid_check_grant` | The grant to [check a credential](/docs/reference/credentials/checkCredential) or [policies](/docs/reference/policies/validatePolicy) is invalid or expired. |
-| `key_secret_replaced` | The key's secret was rotated, or GitHub [found it in public](/docs/api-keys#leaked-secrets). Copy the current secret.                                        |
+| `key_secret_rotated`  | The key's secret was rotated, or GitHub [found it in public](/docs/api-keys#leaked-secrets). Copy the current secret.                                        |
 
 ### 402 Payment required
 
@@ -98,14 +98,14 @@ Wait for the number of seconds in `Retry-After` when it is present.
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `<scope>_disabled`        | That scope is disabled.                                                                                                                                                        |
 | `<scope>_expired`         | That scope's access has expired.                                                                                                                                               |
-| `organization_restricted` | The organization is restricted, so its requests are refused until the restriction is lifted.                                                                                   |
+| `organization_restricted` | The organization is restricted, so its requests are blocked until the restriction is lifted.                                                                                   |
 | `schedule_denied`         | A [schedule](/docs/policies/access#weekly-periods) blocks requests now.                                                                                                        |
-| `network_denied`          | The [networks](/docs/policies/access#networks) of a policy refuse the address that the message names, or the onion service.                                                    |
-| `country_denied`          | The [countries](/docs/policies/access#countries) of a policy refuse the country of the address that the message names.                                                         |
-| `transport_denied`        | A [policy](/docs/policies/access#connection-modes) refuses the connection mode that the message names.                                                                         |
-| `key_exchange_denied`     | A [policy](/docs/policies/access#key-exchanges) refuses the key exchange that the message names.                                                                               |
-| `authentication_denied`   | A [policy](/docs/policies/access#authentication) refuses the way that the request proved the key, which the message names.                                                     |
-| `workload_issuer_denied`  | A [policy](/docs/policies/access#workload-issuers) refuses workload identities of the issuer that the message names.                                                           |
+| `network_denied`          | The [networks](/docs/policies/access#networks) of a policy deny the address that the message names, or the onion service.                                                      |
+| `country_denied`          | The [countries](/docs/policies/access#countries) of a policy deny the country of the address that the message names.                                                           |
+| `transport_denied`        | A [policy](/docs/policies/access#connection-modes) denies the connection mode that the message names.                                                                          |
+| `key_exchange_denied`     | A [policy](/docs/policies/access#key-exchanges) denies the key exchange that the message names.                                                                                |
+| `authentication_denied`   | A [policy](/docs/policies/access#authentication) denies the way that the request proved the key, which the message names.                                                      |
+| `workload_issuer_denied`  | A [policy](/docs/policies/access#workload-issuers) denies workload identities of the issuer that the message names.                                                            |
 | `dashboard_key_denied`    | Your dashboard session cannot use this key.                                                                                                                                    |
 | `permission_denied`       | The key does not allow a [request policy](/docs/policies/request-policies), or you cannot manage the credential that you [check](/docs/reference/credentials/checkCredential). |
 | `organization_inactive`   | The organization of the credential that you [check](/docs/reference/credentials/checkCredential) is inactive.                                                                  |
@@ -149,11 +149,11 @@ The provider credential or account behind the deployment failed the request. A r
 the credential or account changes, so these responses carry `X-Should-Retry: false`, and no client
 retries a `424` by itself.
 
-| Code                             | Meaning                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------ |
-| `upstream_authentication_failed` | The provider rejected the credential.                                                      |
-| `upstream_quota_exceeded`        | The provider account has no quota left.                                                    |
-| `upstream_access_denied`         | The credential cannot use the requested model, or the provider refuses the gateway region. |
+| Code                             | Meaning                                                                                             |
+| -------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `upstream_authentication_failed` | The provider rejected the credential.                                                               |
+| `upstream_quota_exceeded`        | The provider account exceeded its quota.                                                            |
+| `upstream_access_denied`         | The credential cannot use the requested model, or the provider does not serve the gateway's region. |
 
 ### 429 Too many requests
 
@@ -162,11 +162,11 @@ token limit, or when the wait is longer than a minute.
 
 | Code                        | Meaning                                                                                       |
 | --------------------------- | --------------------------------------------------------------------------------------------- |
-| `<scope>_rate_limited`      | A [request rate limit](/docs/policies/limits) at that scope is reached.                       |
+| `<scope>_rate_limited`      | A [request rate limit](/docs/policies/limits) at that scope was exceeded.                     |
 | `platform_rate_limited`     | The organization's requests are above the [platform rate](/docs/policies/limits#requests).    |
-| `<scope>_token_limit`       | A token quota at that scope is reached.                                                       |
+| `<scope>_token_limit`       | A token limit at that scope was exceeded.                                                     |
 | `<scope>_concurrency_limit` | Too many requests are running at that scope.                                                  |
-| `upstream_rate_limit_error` | The provider's rate limit is reached.                                                         |
+| `upstream_rate_limit_error` | The provider's rate limit was exceeded.                                                       |
 | `rate_limit_exceeded`       | One gateway got more from the organization than its [share](/docs/reference/security#limits). |
 
 ### 451 Unavailable for legal reasons
@@ -190,8 +190,8 @@ token limit, or when the wait is longer than a minute.
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `upstream_outcome_unknown`    | A call on a Stogas-managed credential failed after the provider had reported usage, or the gateway failed during a call, so no other call follows. The message names the attempt and its deployment, and gives the provider's status, error code and message. See [Retries](#retries).      |
 | `upstream_protocol_error`     | The provider sent an invalid response over its confidential connection.                                                                                                                                                                                                                     |
-| `upstream_response_invalid`   | The provider's response broke the format of its API, such as a stream that ended without a finish reason.                                                                                                                                                                                   |
-| `upstream_response_too_large` | The provider's response exceeded the gateway's response size limit.                                                                                                                                                                                                                         |
+| `upstream_response_invalid`   | The provider returned an invalid response, such as a stream that ended without a finish reason.                                                                                                                                                                                             |
+| `upstream_response_too_large` | The provider's response is too large for the gateway.                                                                                                                                                                                                                                       |
 | `upstream_server_error`       | The provider failed to process the request, or a reply broke off after it began to stream. The response keeps the provider's own `5xx` status, such as `500`, and its message or, without one, its code, such as `malformed_function_call` for a function call that Gemini could not write. |
 | `upstream_connection_lost`    | The connection to the provider broke, or the response ended, before the response was complete.                                                                                                                                                                                              |
 
@@ -209,7 +209,7 @@ Send the request again later. These requests reached no model, except with
 | `key_configuration_changed`     | The key's policies or credentials changed before the request could go to its next deployment.      |
 | `policy_unsupported`            | The gateway can't read a saved policy of the key, which is our fault.                              |
 | `byok_unavailable`              | Your provider credential is unavailable.                                                           |
-| `screening_unavailable`         | A [screening service](/docs/screening#when-a-service-does-not-answer) of a policy did not answer.  |
+| `screening_unavailable`         | A call to a [screening service](/docs/screening#when-a-call-fails) of a policy failed.             |
 | `upstream_capacity_unavailable` | The provider is unavailable or overloaded now.                                                     |
 | `upstream_unreachable`          | A provider call failed before the provider received the request. The message names its deployment. |
 | `upstream_verification_failed`  | The provider's confidential evidence did not verify, so the gateway did not send the request.      |
@@ -254,7 +254,7 @@ the calls:
 ```json title="Every deployment failed"
 {
 	"error": {
-		"message": "The provider's rate limit is reached. Every other attempt failed too, and failures lists each error.",
+		"message": "The provider's rate limit was exceeded. All other attempts failed too. See 'failures' for each error.",
 		"type": "rate_limit_error",
 		"code": "fallbacks_exhausted",
 		"param": null,
