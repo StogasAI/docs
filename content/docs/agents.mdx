@@ -1,13 +1,13 @@
 ---
-title: Coding agents
-description: Connect Codex, Claude Code, OpenCode, Cline, Kilo Code and other coding agents.
+title: Agents
+description: Connect Codex, OpenCode, Claude Code, Hermes, OpenClaw, Pi and other agents.
 icon: Bot
 ---
 
-A coding agent that takes an OpenAI-compatible base URL works with `https://api.stogas.ai/v1` and
-an [API key](/docs/api-keys). Its `model` setting takes any ID that
-[`/v1/models`](/docs/models#find-a-model) lists. Codex, OpenCode, Claude Code and Crush send a session
-ID with each request, so each of their conversations is one
+An agent that takes an OpenAI-compatible base URL works with `https://api.stogas.ai/v1` and an
+[API key](/docs/api-keys). Its `model` setting takes any ID that
+[`/v1/models`](/docs/models#find-a-model) lists. With the settings below, every agent except Strix
+sends a session ID with each request, so each of its conversations is one
 [session](/docs/request-records#sessions).
 
 Codex, OpenCode, Claude Code, Claude Desktop and Crush can also
@@ -125,13 +125,141 @@ enabled = false
 - To verify the gateway and encrypt each request, run [`stogas serve`](/docs/cli#serve) and set
   `ANTHROPIC_BASE_URL` to the Anthropic base URL that it prints.
 
+## Crush
+
+```json title="~/.config/crush/crush.json"
+{
+	"providers": {
+		"stogas": {
+			"name": "Stogas",
+			"type": "completions",
+			"base_url": "https://api.stogas.ai/v1",
+			"api_key": "$STOGAS_API_KEY",
+			"models": [
+				{
+					"id": "group:claude-sonnet",
+					"name": "Claude Sonnet",
+					"context_window": 1000000,
+					"default_max_tokens": 64000,
+					"reasoning": {
+						"thinking": "toggleable",
+						"effort_levels": [
+							{ "value": "low", "display": "Low" },
+							{ "value": "medium", "display": "Medium" },
+							{ "value": "high", "display": "High" }
+						],
+						"default_effort_level": "medium"
+					},
+					"capabilities": { "vision": true }
+				}
+			]
+		}
+	}
+}
+```
+
+Add each model that you use to `models`, with the limits from the
+[catalog](https://stogas.ai/catalog).
+
+## Hermes
+
+```yaml title="~/.hermes/config.yaml"
+model:
+  default: group:claude-sonnet
+  provider: stogas
+
+providers:
+  stogas:
+    api: https://api.stogas.ai/v1
+    key_env: STOGAS_API_KEY
+    session_affinity_header: X-Session-Id
+```
+
+Add the key as `STOGAS_API_KEY` to `~/.hermes/.env`.
+
+## OpenClaw
+
+```json title="~/.openclaw/openclaw.json"
+{
+	"agents": { "defaults": { "model": { "primary": "stogas/group:claude-sonnet" } } },
+	"models": {
+		"providers": {
+			"stogas": {
+				"baseUrl": "https://api.stogas.ai/v1",
+				"apiKey": "${STOGAS_API_KEY}",
+				"api": "openai-completions",
+				"models": [
+					{
+						"id": "group:claude-sonnet",
+						"name": "Claude Sonnet",
+						"reasoning": true,
+						"input": ["text", "image"],
+						"compat": { "sendSessionAffinityHeaders": true }
+					}
+				]
+			}
+		}
+	}
+}
+```
+
+Add each model that you use to `models`. Without `reasoning`, OpenClaw sends no reasoning effort.
+
+## Pi
+
+```json title="~/.pi/agent/models.json"
+{
+	"providers": {
+		"stogas": {
+			"baseUrl": "https://api.stogas.ai/v1",
+			"api": "openai-completions",
+			"apiKey": "$STOGAS_API_KEY",
+			"compat": { "sendSessionAffinityHeaders": true },
+			"models": [
+				{
+					"id": "group:claude-sonnet",
+					"name": "Claude Sonnet",
+					"reasoning": true,
+					"input": ["text", "image"]
+				}
+			]
+		}
+	}
+}
+```
+
+Add each model that you use to `models`, and start Pi with `pi --model stogas/group:claude-sonnet`.
+
+## omp
+
+```yaml title="~/.omp/agent/models.yml"
+providers:
+  stogas:
+    type: openrouter
+    baseUrl: https://api.stogas.ai/v1
+    apiKey: STOGAS_API_KEY
+    discovery:
+      type: openai-models-list
+```
+
+- Start omp with `omp --model stogas/group:claude-sonnet`. It reads the limits, input types and
+  reasoning efforts of each model from `/v1/models`.
+- Without `type`, omp sends a few paid requests to find out how the API takes a reasoning effort.
+
+## Strix
+
+```sh
+export STRIX_LLM="openai/group:claude-sonnet"
+export LLM_API_BASE="https://api.stogas.ai/v1"
+export LLM_API_KEY="<your API key>"
+```
+
 ## Other agents
 
 These agents take the base URL and an API key as an OpenAI-compatible provider:
 [Aider](https://aider.chat/docs/llms/openai-compat.html),
 [Cline](https://docs.cline.bot/provider-config/openai-compatible),
 [Continue](https://docs.continue.dev/customize/model-providers/top-level/openai),
-[Crush](https://crush.charm.land/providers/custom/),
 [Droid](https://docs.factory.com/model-independence/byok),
 [Goose](https://goose-docs.ai/docs/getting-started/providers/#configure-custom-provider),
 [JetBrains AI Assistant](https://www.jetbrains.com/help/ai-assistant/use-custom-models.html),
@@ -139,7 +267,6 @@ These agents take the base URL and an API key as an OpenAI-compatible provider:
 [Kimi Code](https://www.kimi.com/code/docs/en/kimi-code-cli/configuration/providers.html),
 [Mistral Vibe](https://docs.mistral.ai/vibe/code/cli/configuration),
 [OpenHands](https://docs.openhands.dev/openhands/usage/llms/openai-llms),
-[Pi](https://docs.earendil.com/pi/latest/models#configure-a-compatible-endpoint),
 [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/model-providers/),
 [VS Code](https://code.visualstudio.com/docs/agent-customization/language-models) and
 [Zed](https://zed.dev/docs/ai/use-api-access#openai-compatible).
@@ -229,7 +356,25 @@ client_id = "Codex"
 				"client_id": "Crush",
 				"issuer": "https://app.stogas.ai/<organization-id>",
 				"scopes": ["inference"]
-			}
+			},
+			"models": [
+				{
+					"id": "group:claude-sonnet",
+					"name": "Claude Sonnet",
+					"context_window": 1000000,
+					"default_max_tokens": 64000,
+					"reasoning": {
+						"thinking": "toggleable",
+						"effort_levels": [
+							{ "value": "low", "display": "Low" },
+							{ "value": "medium", "display": "Medium" },
+							{ "value": "high", "display": "High" }
+						],
+						"default_effort_level": "medium"
+					},
+					"capabilities": { "vision": true }
+				}
+			]
 		}
 	}
 }
@@ -247,7 +392,7 @@ settings above is in the address of every dashboard page.
 | Claude Desktop | A JSON file that you [import](https://claude.com/docs/third-party/claude-desktop/in-app-configuration#set-up-a-device-without-mdm) | [Device management](https://claude.com/docs/third-party/claude-desktop/mdm)                                         | **Sign in with your organization**                     |
 | Crush          | `~/.config/crush/crush.json`                                                                                                       | [`/etc/crush/crush.json`](https://crush.charm.land/configuration/#where-config-lives)                               | `crush login stogas`                                   |
 
-- When the key expires, the agent asks you to sign in again. Claude Code also asks every 30 days.
+- When the key expires, the agent asks you to sign in again.
 - Once the key is deleted, or a [rotation](/docs/api-keys#rotate-a-key) stops the secret that the
   agent has, its requests fail with `401`. Sign in again to choose another key. Codex 0.180 keeps the
   old one until you delete `~/.codex/secrets/gateway_oauth.age`.
@@ -275,7 +420,7 @@ settings above is in the address of every dashboard page.
 | Scope             | `inference`                                                                  |
 | Flow              | Authorization code with an `S256` code challenge                             |
 | Redirect URI      | `http://127.0.0.1` or `http://[::1]` with a port and a path, not `localhost` |
-| Access token      | The secret of the chosen API key. There is no refresh token.                 |
+| Access token      | The secret of the chosen API key, which is also the refresh token            |
 
 ## Use a workload identity
 
