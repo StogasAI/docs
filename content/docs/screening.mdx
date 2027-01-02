@@ -1,13 +1,13 @@
 ---
 title: Screening
-description: Let your own guardrail service decide whether each request may go to a model, and whether your client may get the response.
+description: Let your own service block, redact or label each request and response.
 icon: ShieldQuestionMark
 ---
 
-`screening` in a policy calls a service of yours, which decides whether a provider may receive each
-request, whether your client may receive each response, or both. Use it for a guardrail that a policy
-cannot express, such as your own classifier, a data loss prevention tool or a list of approved
-projects.
+`screening` in a policy calls a service of yours about each request, each response or both. The service
+decides whether it continues, and it can also name [values to redact](#redact-values) and
+[add metadata](#add-metadata). Use it for a guardrail that a policy cannot express, such as your own
+classifier, a data loss prevention tool or a list of approved projects.
 
 ## Add a service
 
@@ -66,11 +66,11 @@ Your service answers with one object:
 { "allowed": false, "reason": "Project Falcon needs the approved workspace." }
 ```
 
-| Answer                                                                                            | What happens to the request or response                                      |
-| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `{"allowed": true}` with a `2xx` status                                                           | It continues, if all other services allow it too.                            |
-| `{"allowed": false}` with any status                                                              | It is [blocked](#what-your-client-receives), and the error names the reason. |
-| Anything else: a timeout, an error status, a redirect, another body, or a body larger than 64 KiB | The call failed, and [`onFailure`](#when-a-call-fails) decides.              |
+| Answer                                                                                                                                        | What happens to the request or response                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `{"allowed": true}` with a `2xx` status                                                                                                       | It continues, if all other services allow it too.                            |
+| `{"allowed": false}` with any status                                                                                                          | It is [blocked](#what-your-client-receives), and the error names the reason. |
+| Anything else: a timeout, an error status, a redirect, a mistake in [`redaction`](#redact-values), another body, or a body larger than 64 KiB | The call failed, and [`onFailure`](#when-a-call-fails) decides.              |
 
 This service blocks requests that name a project:
 
@@ -88,6 +88,59 @@ export default {
 	}
 };
 ```
+
+## Redact values
+
+Your service can name values for the gateway to redact, such as names that your own model recognizes:
+
+```json title="Answer"
+{
+	"allowed": true,
+	"redaction": {
+		"literals": [
+			{ "values": ["Ada Lovelace"], "placeholder": "PERSON" },
+			{ "values": ["12 Main Street"], "placeholder": "ADDRESS" }
+		],
+		"action": "restore"
+	}
+}
+```
+
+```text title="Your prompt"
+Write to Ada Lovelace, 12 Main Street.
+```
+
+```text title="What the provider receives"
+Write to <PERSON_1>, <ADDRESS_1>.
+```
+
+With `restore`, your client gets the values back in the response.
+
+- `redaction` has the settings of a [policy's redaction](/docs/pii-redaction) except `parts`, because
+  it applies to all that your service checked. It adds to the redactions of your policies.
+- A request repeats the conversation, so name the values of earlier turns each time.
+- `restore` works only in an answer about a request.
+- Images and files reach the provider as they are, except those that
+  [text extraction](/docs/text-extraction) turns into text.
+- With `"allowed": false`, `redaction` hides the values in the [export](/docs/export) of the blocked
+  request or response.
+
+## Add metadata
+
+Your service can label the request in its [record](/docs/request-records#metadata), such as with the
+topic or the risk that it found:
+
+```json title="Answer"
+{ "allowed": true, "metadata": { "topic": "contracts", "risk": "low" } }
+```
+
+Filter [Analytics](/docs/analytics#filters) by `metadata.topic:contracts`, or group it by `topic`.
+
+- A pair replaces the one with the same key that the request sent, but not one that a
+  [policy requires](/docs/policies/metadata#several-policies).
+- An answer can have up to 16 pairs, with keys of up to 64 bytes and values of up to 128 bytes. Other
+  pairs are ignored.
+- A request or response that your service blocks gets its pairs too.
 
 ## Check responses
 
@@ -153,6 +206,11 @@ stream into larger chunks, and your client gets each chunk as soon as your servi
 - Each call sends all of the response so far, so your service can judge a chunk in its context. The
   last call has `"complete": true` and repeats the request. The others have `"complete": false` and
   leave it out.
+- Name every [value to redact](#redact-values) in each answer, also those of earlier chunks. The start
+  of a value can reach your client before your service sees the rest, so use `buffered` when no part of
+  it may.
+- The arguments of a tool call and JSON output reach your service and your client only once they are
+  complete.
 - The next call starts once your service has answered, so a slow service gets fewer calls with larger
   chunks.
 - After a failed call, its chunk waits for the next call. With
@@ -209,10 +267,8 @@ The [request record](#in-the-request-record) says why the last failed call faile
 or HTTP 500. A failed call about a complete response can be retried once. Both calls have the same
 `Idempotency-Key`.
 
-<Callout type="warn">
-	With `"onFailure": "allow"`, a caller who can make your service fail or time out, for example with
-	a very large request, can send unchecked requests. Use it only for checks that requests may skip.
-</Callout>
+With `"onFailure": "allow"`, a caller who can make your service fail or time out, for example with a very
+large request, can send unchecked requests. Use it only for checks that requests may skip.
 
 When a gateway is too busy to call your service, the request fails with `429` or `503`, whatever
 `onFailure` says. It never continues unchecked.
@@ -266,3 +322,5 @@ the same code verifies it. `webhook-id` identifies the call, because one request
 	}
 }
 ```
+
+The values that your service redacts count under [`redaction`](/docs/pii-redaction#check-results).

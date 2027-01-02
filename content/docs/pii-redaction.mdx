@@ -212,8 +212,8 @@ to every string in `values`:
 - A term also matches other ways of writing the same text, such as decomposed accents, full-width
   letters, curly quotes, other white space and escapes such as `%C3%BC`. Letters of another alphabet
   that look alike do not match.
-- Each term can be up to 256 bytes. One policy, counting its rules and [exceptions](#exceptions), can
-  have up to 1,000 terms and 65,536 bytes of term text.
+- One policy, counting its rules and [exceptions](#exceptions), can have up to 1,000 terms and 65,536
+  bytes of term text.
 
 ## Custom pattern
 
@@ -229,10 +229,7 @@ format:
 }
 ```
 
-<Callout type="warn">
-	In JSON, write `\\b` for the regex `\b`. A single `\b` in a JSON string is a backspace character.
-</Callout>
-
+- In JSON, write `\\b` for the regex `\b`. A single `\b` in a JSON string is a backspace character.
 - Patterns use [Go RE2 syntax](https://pkg.go.dev/regexp/syntax), without lookarounds and
   backreferences.
 - Start with fixed text and bound each repetition, such as `EMP-[0-9]{1,12}`, to keep scans fast.
@@ -245,13 +242,22 @@ format:
 
 ```jsonc title="policy.json"
 {
-	"redaction": { "customPattern": "\\bEMP-[0-9]{6}\\b", "placeholder": "EMPLOYEE_ID" }
+	"redaction": {
+		"literals": [
+			{ "values": ["Ana Silva", "Li Wei"], "placeholder": "PERSON" },
+			{ "values": ["Project Aurora"], "placeholder": "PROJECT" }
+		],
+		"customPattern": "\\bEMP-[0-9]{6}\\b",
+		"placeholder": "EMPLOYEE_ID" // For the pattern, and for each group of terms without its own.
+	}
 }
 ```
 
-The provider then receives `<EMPLOYEE_ID>` instead of `<CUSTOM_PII>`. Presets keep their own
-placeholders. To give two kinds of values their own names, put the second redaction in a
-[rule](/docs/policies/rules).
+The provider then receives `<PERSON>`, `<PROJECT>` and `<EMPLOYEE_ID>` instead of `<CUSTOM_PII>`.
+
+- Presets keep their own placeholders.
+- To give two patterns their own names, put the second one in a [rule](/docs/policies/rules).
+- One policy, counting its rules, can have up to 64 different placeholders.
 
 ## Exceptions
 
@@ -511,7 +517,8 @@ To find requests in [Analytics](/docs/analytics#filters), filter on `redaction:`
 
 ## What redaction does not detect
 
-- Names, street addresses, places, dates, UUIDs and numbers without a format or label.
+- Names, street addresses, places, dates, UUIDs and numbers without a format or label. A program of
+  yours that recognizes them can [name them to the gateway](/docs/screening#redact-values).
 - Card expiry dates, PINs, bank sort codes, postal codes and coordinates.
 - IDs that no preset lists and no label names.
 
