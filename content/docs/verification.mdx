@@ -7,8 +7,7 @@ icon: FingerprintPattern
 Before the SDK sends your API key or prompt, it verifies on your device that the gateway runs an
 approved release on genuine AMD SEV-SNP hardware. If a check fails, the SDK sends nothing.
 
-Native packages and browsers use the same verifier, which is written in Rust. It checks dates against
-your device's clock, which must be right to within an hour.
+The SDK checks dates against your device's clock, which must be right to within an hour.
 
 ## What the SDK verifies
 
@@ -31,19 +30,13 @@ Only the root key can authorize or retire an online signing key, or approve hard
 key manifest, which expires 24 hours after signing and which we renew several times a day. The evidence
 expires with the key manifest that it holds.
 
-The evidence document names Sigstore's current keys, so the SDK keeps working when Sigstore changes
-them.
-
 Each gateway makes its keys for TLS, E2EE and receipts inside the VM, and they never leave it.
 
 ## Batched attestation
 
-A chip signs only a few hundred reports a second, so one report serves up to 1,024 new connections.
-The gateway hashes the keys of connections that arrive together into a Merkle tree, and the chip signs
-a report over the tree's root.
-
-Your client gets that report and a proof, at most 644 bytes, that its own connection is in the tree. The
-proof shows the connections of other clients only as hashes.
+One hardware report covers up to 1,024 new connections. It signs the root of a Merkle tree that holds
+the keys of each one, and your client gets a proof that its own connection is in the tree. The proof
+shows the connections of other clients only as hashes.
 
 The gateway also signs the root with the three keys in its boot record. The SDK requires these
 signatures as well as the chip's.
@@ -59,10 +52,6 @@ The hardware policy is part of the key manifest. It lists each approved chip by 
 The provider and region are [our statement](/docs/security-model#what-the-hardware-does-not-protect).
 Each release also fixes its own VM settings, such as debugging off. A gateway must meet the policy and
 the settings of its release.
-
-During a firmware update, the policy can allow more than one configuration for the same chip. A
-gateway must meet every requirement of one of them. When the update is done, we remove the old
-configuration, and gateways that still use it lose their approval.
 
 ## Evidence updates
 
@@ -81,9 +70,6 @@ Evidence comes from `evidence.stogas.ai`, with an independent copy at another cl
 fallback. Each change to the evidence gets the next revision number. Under one key manifest, the SDK
 rejects evidence that is older than the newest revision that it has seen.
 
-Gateways check the evidence about every two minutes. A gateway whose release we withdraw, or whose
-evidence expires, accepts no new requests and finishes those that are running.
-
 ### Revocation
 
 Someone who holds back a newer AMD revocation list can delay a revocation only until the older list
@@ -96,8 +82,8 @@ browser with the same verifier.
 
 - **History** lists each release, catalog and key manifest at the evidence revision that first listed
   it. It lists the hardware policy at each revision that changed it.
-- **Past boots** stay checkable after keys rotate or AMD's lists expire, because we keep the original
-  evidence. New connections always need current evidence.
+- **Past boots** stay checkable with the evidence of their time. New connections always need current
+  evidence.
 - **A saved receipt or a request record's proof** is verified against the boot that signed it. See
   [Verify on the Trust page](/docs/receipts#verify-on-the-trust-page).
 
@@ -140,9 +126,6 @@ first line of the checkpoint in any of our entries names the log.
 
 An entry logs the hash of a whole signed document. The entry of an evidence revision therefore covers
 every catalog, gateway release, hardware policy and Sigstore key in it.
-
-GitHub and GitLab log their build proofs themselves, and the SDK accepts GitLab's proof only from a
-Rekor v2 log. AMD signs its own certificates and revocation lists, so they need no entry.
 
 ### Monitor our entries
 
