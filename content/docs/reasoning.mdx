@@ -248,12 +248,41 @@ In a tool loop, send the model's reasoning back with the tool results:
 }
 ```
 
+```json tab="Messages"
+{
+	"model": "provider:anthropic",
+	"max_tokens": 4096,
+	"messages": [
+		{ "role": "user", "content": "What's the weather in Paris?" },
+		{
+			"role": "assistant",
+			"content": [
+				{ "type": "thinking", "thinking": "...", "signature": "..." },
+				{
+					"type": "tool_use",
+					"id": "toolu_1",
+					"name": "get_weather",
+					"input": { "city": "Paris" }
+				}
+			]
+		},
+		{
+			"role": "user",
+			"content": [{ "type": "tool_result", "tool_use_id": "toolu_1", "content": "18°C and cloudy" }]
+		}
+	]
+}
+```
+
 - On Responses, send each reasoning item back unchanged, in its place in `input`. Its
   `encrypted_content` holds the reasoning to continue from, so you don't need to ask for it with
   `include`. An item without `encrypted_content` or reasoning text holds nothing to continue from,
   and the gateway leaves it out.
 - On Chat Completions, send the assistant message back unchanged. `reasoning_details` holds the
   reasoning to continue from. `reasoning` and `reasoning_content` are two names for the same text.
+- On Messages, send each `thinking` and `redacted_thinking` block back unchanged, in its place. Models
+  other than Claude use the same two blocks. Their encrypted reasoning is a `redacted_thinking` block,
+  and their `thinking` blocks have an empty `signature`.
 - The gateway sends no summary back to a model, which continues from its own reasoning.
 - The gateway also accepts OpenRouter's reasoning: its `reasoning_details`, and its reasoning items
   with `format` and `signature`. The `format` of an entry names the model family that can read it.
