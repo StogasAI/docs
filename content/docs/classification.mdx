@@ -1,38 +1,121 @@
 ---
 title: Classification
-description: Record the language of each request and reply, and count the hidden characters in their text.
+description: Label each request with values that a model chooses, such as a topic, with its language and with its hidden characters.
 icon: ScanText
 ---
 
-Classifiers label the text of each request and its reply. The
-[request record](/docs/request-records#content-processing) keeps the labels and never the text, and
-[Analytics](/docs/analytics#filters) groups and filters requests by them. Classifiers do not change
-the request or the reply, and they add no charge.
+Classifiers label each request. The [request record](/docs/request-records#content-processing) keeps
+the labels, and [Analytics](/docs/analytics#filters) groups and filters requests by them. Classifiers
+do not change the request or the reply.
 
 ```json title="policy.json"
 {
-	"classification": ["language", "hidden_characters"]
+	"classification": [
+		{
+			"model": "group:gemini-flash-lite",
+			"metadata": { "topic": ["billing", "bug_report", "how_to", "other"] }
+		},
+		"language",
+		"hidden_characters"
+	]
 }
 ```
 
 ```json title="Request record"
 {
+	"metadata": { "topic": "billing" },
 	"content_processing": {
 		"classification": {
 			"language": { "input": "de", "output": "de" },
 			"hidden_characters": { "input": 0, "output": 0 },
+			"requests": [{ "id": "01a14a2c-7ee1-7ad7-bbf6-4d3c4c79bfad" }],
 			"duration_us": 58
 		}
 	}
 }
 ```
 
-| Classifier          | Records                                                                              |
-| ------------------- | ------------------------------------------------------------------------------------ |
-| `language`          | The [language](#language) of the newest user message and of the reply                |
-| `hidden_characters` | The number of [hidden characters](#hidden-characters) in the input and in the output |
+| Classifier          | Records                                                                              | Price                                            |
+| ------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| A [model](#models)  | The value that the model chooses for each key of `metadata`                          | That of [its request](#the-request-to-the-model) |
+| `language`          | The [language](#language) of the newest user message and of the reply                | Free                                             |
+| `hidden_characters` | The number of [hidden characters](#hidden-characters) in the input and in the output | Free                                             |
 
-`duration_us` is the time that the classifiers took on the input, in microseconds.
+`duration_us` is the time that `language` and `hidden_characters` took on the input, in microseconds.
+
+## Models
+
+A model can sort your requests into categories of your own. It chooses one of your values for each
+key:
+
+```jsonc title="policy.json"
+{
+	"classification": [
+		{
+			"model": "group:gemini-flash-lite", // It must support structured outputs.
+			"metadata": {
+				"topic": ["billing", "bug_report", "how_to", "other"],
+				"urgent": ["yes", "no"]
+			},
+			"instructions": "A request is urgent when it names an outage or a deadline.", // Optional.
+			"sample": 0.1 // Optional. Classifies one request in ten.
+		}
+	]
+}
+```
+
+The values go into the [metadata](/docs/request-records#metadata) of the request's record. Filter
+Analytics by `metadata.topic:billing`, or group it by `topic`. [Exports](/docs/export) have the values
+too.
+
+- List a value such as `other` for requests that fit none of the rest, because the model always
+  chooses one.
+- The model's value replaces one that the request sends under the same key. The
+  [metadata of a policy](/docs/policies/metadata) replaces both.
+- Where models of several policies set the same key, the value from the broadest policy applies.
+
+### What the model reads
+
+The model and its provider get these parts of a request, after [PII redaction](/docs/pii-redaction):
+
+| Part                                                              | Up to                     |
+| ----------------------------------------------------------------- | ------------------------- |
+| The system prompt                                                 | 2 KiB                     |
+| The names of the tools                                            | 1 KiB                     |
+| The newest messages, with tool calls and their results            | 16 KiB, and 4 KiB of each |
+| The first and the newest user message, if they are not among them | 4 KiB each                |
+
+They get the name of a file and not its content.
+
+### The request to the model
+
+Once a provider serves a request, the gateway asks the model in a request of its own. Your client
+does not wait for it.
+
+- It has its own [record](/docs/request-records) with the app `Classification`. In Analytics,
+  `-app:Classification` leaves these requests out. `requests` in the record of the classified request
+  has their IDs.
+- It uses the same API key and is billed like any other request. It counts toward the
+  [limits](/docs/policies/limits) of cost and tokens, and not toward those of requests and concurrent
+  requests.
+- It follows the same policies, such as access lists. [Instructions](/docs/instructions) and
+  [screening](/docs/screening) do not apply to it.
+- The record of the classified request appears once the models have answered, at most 30 seconds
+  after the response.
+- When a model gives no value for a key, `error` in `requests` says why. The key then keeps the value
+  that the request sent, or that of a [default](/docs/policies/metadata#several-policies).
+
+### Limits
+
+| Part             | Limit                                                                                   |
+| ---------------- | --------------------------------------------------------------------------------------- |
+| Models           | Up to 4 in a policy, those of its rules counted                                         |
+| Keys             | Up to 16 in a policy, with the pairs of its [metadata](/docs/policies/metadata) counted |
+| Each key         | 1 to 64 letters, digits, `_`, `.` and `-`                                               |
+| Values of a key  | 2 to 32, each of 1 to 128 bytes of UTF-8                                                |
+| Reasoning effort | At most `low`                                                                           |
+
+Only organization, folder, key and request policies can name a model.
 
 ## Language
 
