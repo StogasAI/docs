@@ -145,6 +145,13 @@ for (const path of [
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(markdown);
 		await page.getByRole('button', { name: 'Open', exact: true }).click();
 		const resources = page.getByRole('dialog', { name: 'Page resources' });
+		// The Playground attaches the page that the address names by its path in Docs.
+		await expect(
+			resources.getByRole('link', { name: 'Open in Playground', exact: true })
+		).toHaveAttribute(
+			'href',
+			`https://app.stogas.localhost/playground?doc=${path.replace(/^\/docs(?=\/)/u, '')}`
+		);
 		await expect(
 			resources.getByRole('link', { name: 'View as Markdown', exact: true })
 		).toHaveAttribute('href', resource);

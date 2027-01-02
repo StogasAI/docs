@@ -6,14 +6,17 @@ import { messages } from '@/lib/messages';
 import { cn } from '@/lib/cn';
 import { buttonVariants } from 'fumadocs-ui/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from 'fumadocs-ui/components/ui/popover';
-import { ChevronDown, ExternalLinkIcon, FileJson, TextIcon } from 'lucide-react';
+import { ChevronDown, ExternalLinkIcon, FileJson, Sparkles, TextIcon } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { useMemo } from 'react';
+import { StogasLink } from './stogas-link';
 
 type ViewOptionItem = {
 	title: string;
 	href: string;
 	icon: ReactElement;
+	/** The link leads to the dashboard, whose host depends on the environment. */
+	dashboard?: boolean;
 };
 
 function GithubIcon() {
@@ -111,11 +114,14 @@ function CursorIcon() {
 }
 
 export function OpenApiViewOptionsPopover({
+	path,
 	markdownUrl,
 	jsonUrl,
 	githubUrl,
 	className
 }: {
+	/** The page's path in Docs, such as /policies/limits. */
+	path: string;
 	markdownUrl: string;
 	jsonUrl?: string;
 	githubUrl: string;
@@ -128,6 +134,13 @@ export function OpenApiViewOptionsPopover({
 		});
 
 		return [
+			{
+				// The Playground attaches the page to a new conversation.
+				title: t(messages.openPlayground),
+				href: `https://app.stogas.ai/playground?doc=${path}`,
+				icon: <Sparkles aria-hidden="true" />,
+				dashboard: true
+			},
 			{
 				title: t(messages.openGithub),
 				href: githubUrl,
@@ -171,14 +184,14 @@ export function OpenApiViewOptionsPopover({
 				icon: <CursorIcon />
 			}
 		].filter((item): item is ViewOptionItem => item !== null);
-	}, [githubUrl, jsonUrl, markdownUrl, t]);
+	}, [githubUrl, jsonUrl, markdownUrl, path, t]);
 
 	return (
 		<Popover>
 			<PopoverTrigger
 				className={cn(
 					buttonVariants({ variant: 'secondary', size: 'sm' }),
-					'data-[state=open]:bg-fd-accent data-[state=open]:text-fd-accent-foreground gap-2',
+					'data-[state=open]:bg-fd-accent data-[state=open]:text-fd-accent-foreground gap-2 border-0',
 					className
 				)}
 			>
@@ -189,22 +202,25 @@ export function OpenApiViewOptionsPopover({
 				aria-label={t(messages.pageResources)}
 				className="bg-fd-popover flex flex-col border-0 backdrop-blur-none"
 			>
-				{items.map((item) => (
-					<a
-						key={item.href}
-						href={item.href}
-						target="_blank"
-						rel="noreferrer noopener"
-						className="hover:bg-fd-accent hover:text-fd-accent-foreground inline-flex items-center gap-2 rounded-lg p-2 text-sm [&_svg]:size-4"
-					>
-						{item.icon}
-						{item.title}
-						<ExternalLinkIcon
-							aria-hidden="true"
-							className="text-fd-muted-foreground ms-auto size-3.5"
-						/>
-					</a>
-				))}
+				{items.map(({ title, href, icon, dashboard }) => {
+					const Anchor = dashboard ? StogasLink : 'a';
+					return (
+						<Anchor
+							key={href}
+							href={href}
+							target="_blank"
+							rel="noreferrer noopener"
+							className="hover:bg-fd-accent hover:text-fd-accent-foreground inline-flex items-center gap-2 rounded-lg p-2 text-sm [&_svg]:size-4"
+						>
+							{icon}
+							{title}
+							<ExternalLinkIcon
+								aria-hidden="true"
+								className="text-fd-muted-foreground ms-auto size-3.5"
+							/>
+						</Anchor>
+					);
+				})}
 			</PopoverContent>
 		</Popover>
 	);

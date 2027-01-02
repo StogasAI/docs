@@ -87,7 +87,7 @@ async function openPlayground(page: Page) {
 	const dialog = page.getByRole('dialog');
 	await expect(async () => {
 		if (!(await dialog.isVisible()))
-			await page.getByRole('button', { name: 'Try in Playground', exact: true }).click();
+			await page.getByRole('button', { name: 'Try it', exact: true }).click();
 		await expect(dialog.getByRole('textbox', { name: 'Request JSON' })).toBeVisible({
 			timeout: 1000
 		});
@@ -398,7 +398,7 @@ test('dashboard API pages document the operation without a playground', async ({
 	const main = page.locator('.stogas-api-operation-main');
 	await expect(main).toContainText('/api/{orgId}/keys');
 	await expect(main).toContainText('Read and write');
-	await expect(page.getByRole('button', { name: 'Try in Playground', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Try it', exact: true })).toHaveCount(0);
 	await expect(page.locator('.stogas-api-operation-examples pre').first()).toContainText(
 		`${LOCAL_DASHBOARD}/api/`
 	);
@@ -766,7 +766,7 @@ test('exported Docs reject cross-origin framing of the live playground', async (
 	const response = await page.goto(path);
 	expect(response?.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
 	expect(response?.headers()['x-frame-options']).toBe('DENY');
-	await expect(page.getByRole('button', { name: 'Try in Playground', exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Try it', exact: true })).toBeVisible();
 	const framedUrl = new URL(path, baseURL).href;
 	const attacker = createServer((_request, response) => {
 		response.setHeader('Content-Type', 'text/html');
@@ -782,7 +782,7 @@ test('exported Docs reject cross-origin framing of the live playground', async (
 		await page.goto(`http://127.0.0.1:${address.port}/`);
 		expect((await blocked).failure()?.errorText).toBe('net::ERR_BLOCKED_BY_RESPONSE');
 		await expect(
-			page.frameLocator('iframe').getByRole('button', { name: 'Try in Playground', exact: true })
+			page.frameLocator('iframe').getByRole('button', { name: 'Try it', exact: true })
 		).toHaveCount(0);
 	} finally {
 		attacker.closeAllConnections();

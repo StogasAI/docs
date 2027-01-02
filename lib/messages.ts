@@ -26,6 +26,7 @@ export const messages = {
 	requestJsonInvalid: 'Enter valid JSON before sending the request.',
 	open: 'Open',
 	pageResources: 'Page resources',
+	openPlayground: 'Open in Playground',
 	openGithub: 'Open in GitHub',
 	viewMarkdown: 'View as Markdown',
 	viewOpenapi: 'View OpenAPI specification',

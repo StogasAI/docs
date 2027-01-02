@@ -18,7 +18,7 @@ import { getMDXComponents } from '@/components/mdx';
 import { StogasLink } from '@/components/stogas-link';
 import type { Metadata } from 'next';
 import { createRelativeLink } from 'fumadocs-ui/mdx';
-import { gitConfig } from '@/lib/shared';
+import { docsRoute, gitConfig } from '@/lib/shared';
 export const dynamic = 'force-static';
 export const dynamicParams = false;
 
@@ -75,6 +75,7 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
 			<div className="flex flex-wrap items-center gap-2 pb-4">
 				<MarkdownCopyButton markdownUrl={markdownUrl} />
 				<OpenApiViewOptionsPopover
+					path={page.url.slice(docsRoute.length) || '/'}
 					markdownUrl={markdownUrl}
 					jsonUrl={jsonUrl}
 					githubUrl={githubUrl}

@@ -22,7 +22,9 @@ export const translations = i18n
 			'Collapse Sidebar(sidebar)(aria-label)': 'Toggle Sidebar',
 			'Search failed(search dialog)':
 				'Search could not load. Check your connection and reload the page to try again.',
-			'Skip to Content(skip link)': 'Skip to content'
+			'Skip to Content(skip link)': 'Skip to content',
+			// The Playground is the dashboard's page, which each page of Docs opens in.
+			'Try in Playground(playground)': 'Try it'
 		}
 	});
 
