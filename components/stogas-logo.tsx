@@ -8,7 +8,7 @@ export function StogasLogo(props: ComponentProps<'a'>) {
 		<a {...props}>
 			{/* Dark letters on a light ground look thinner than light letters on a dark one, so the
 			    light theme draws the name heavier and both read as one weight. */}
-			<span className="text-fd-foreground text-xl font-[660] tracking-tight select-none dark:font-semibold">
+			<span className="holographic-accent-text text-xl font-[660] tracking-tight select-none dark:font-semibold">
 				stogas
 			</span>
 		</a>

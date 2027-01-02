@@ -862,6 +862,37 @@ test.describe('touch accessibility', () => {
 	});
 });
 
+test('the logo cycles its colors in both themes and rests where the reader asks for it', async ({
+	page
+}) => {
+	for (const theme of ['dark', 'light']) {
+		await page.goto('/docs');
+		await page.evaluate((theme) => localStorage.setItem('theme', theme), theme);
+		await page.reload();
+		await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`));
+		const logo = page.getByText('stogas', { exact: true }).filter({ visible: true }).first();
+		const hue = () =>
+			logo.evaluate((element) => getComputedStyle(element).getPropertyValue('--holographic-hue'));
+		// Set before the first paint, so a page load continues the cycle and does not start it again.
+		await expect(page.locator('html')).toHaveAttribute('style', /--holographic-clock:\s*[\d.]+deg/);
+		await expect(logo).toHaveCSS('background-image', /^linear-gradient/);
+		const initial = await hue();
+		await expect.poll(hue).not.toBe(initial);
+
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await expect(logo).toHaveCSS('animation-name', 'none');
+		await expect(logo).toHaveCSS('background-image', /^linear-gradient/);
+		// The reader's own colors and paper leave gradients out, so the letters need a fill.
+		for (const media of [{ forcedColors: 'active' }, { media: 'print' }] as const) {
+			await page.emulateMedia(media);
+			await expect(logo).toHaveCSS('background-image', 'none');
+			await expect(logo).not.toHaveCSS('-webkit-text-fill-color', 'rgba(0, 0, 0, 0)');
+			await page.emulateMedia({ forcedColors: null, media: null });
+		}
+		await page.emulateMedia({ reducedMotion: null });
+	}
+});
+
 // Forced colors drop fills and shadows, so whatever only they drew needs an edge of its own.
 test('forced colors keep an edge on filled controls and mark the current page', async ({
 	page
