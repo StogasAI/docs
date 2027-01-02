@@ -105,8 +105,8 @@ export function verify(secret: string, headers: Headers, body: string) {
 - To change the secret, put the new one in `signingSecret` and the old one in
   `previousSigningSecret`. Each record then carries both signatures. Remove `previousSigningSecret`
   once every receiver checks the new secret.
-- A destination with a `format` or with `compression` takes no signing secret. Send its receiver a
-  credential in `headers`.
+- A destination with a `format` or with `"compression": "gzip"` takes no signing secret. Send its
+  receiver a credential in `headers`.
 
 ## Send some of the records
 
@@ -221,7 +221,8 @@ text. It takes every setting of [`redaction`](/docs/pii-redaction) except `parts
 ```
 
 With an OTLP `format`, the destination gets each record as one trace in OTLP binary Protobuf, with
-`Content-Type: application/x-protobuf`. The attributes follow the version of the
+`Content-Type: application/x-protobuf`, and [compressed](#compress-requests) unless you turn that
+off. The attributes follow the version of the
 [OpenTelemetry GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/)
 that the value names, which trace and LLM observability tools read. Choose the version that your
 receiver reads. `sample`, `content` and the [delivery rules](#delivery) work as they do for JSON.
@@ -287,8 +288,28 @@ the first as the lines of one request, with `Content-Type: application/x-ndjson`
 record as [JSON](#record-format). Use it for a receiver that reads a row from each line, such as a
 database or a log store.
 
-- A request holds up to 1 MB of records, and a larger record goes alone.
-- `"compression": "gzip"` works with every format, and sends `Content-Encoding: gzip`.
+A request holds up to 1 MB of records, and a larger record goes alone.
+
+## Compress requests
+
+```jsonc title="policy.json"
+{
+	"export": {
+		"destinations": [
+			{
+				"url": "https://receiver.contoso.com/stogas",
+				"compression": "gzip"
+			}
+		]
+	}
+}
+```
+
+With `"compression": "gzip"`, the destination gets each request compressed, with
+`Content-Encoding: gzip`. Turn it on if your receiver decompresses requests and your prompts are
+long. The record of a coding agent's request then takes about a third of its size.
+
+Traces are compressed by default. `"compression": "none"` turns that off.
 
 ## Store records in an object store
 
@@ -395,18 +416,18 @@ a `format`. A [batch](#send-records-in-batches) has the `Idempotency-Key` of its
 Any `2xx` response acknowledges a record. The gateway does not follow redirects. A slow receiver
 does not delay your other destinations, and an export never makes a request fail.
 
-| Rule        | Behavior                                                                                                                                                                           |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Retry       | Retries after a connection failure or `408`, `429`, `502`, `503` or `504`, and after a `500` for a `PUT`. Other responses are final, and so is a certificate that fails to verify. |
-| Retry delay | Five seconds, then 1.5 times longer for each retry up to 30 seconds, each randomized by half in either direction. A longer `Retry-After` replaces it.                              |
-| Time limits | Ten seconds to connect and finish TLS, ten to receive response headers after the upload, and ten to read the response.                                                             |
-| Lifetime    | One minute from capture, including retries. A gateway that shuts down has five seconds to finish deliveries in progress.                                                           |
-| Concurrency | Each gateway sends a destination up to 128 of your organization's requests at a time, and the others wait for their turn.                                                          |
+| Rule        | Behavior                                                                                                                                                                                       |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Retry       | Retries after a connection failure or `408`, `429`, `502`, `503` or `504`, and after a `500` for a `PUT`. Other responses are final, and so is a certificate that fails to verify.             |
+| Retry delay | Five seconds, then 1.5 times longer for each retry up to 30 seconds, each randomized by half in either direction. A longer `Retry-After` replaces it.                                          |
+| Time limits | Ten seconds to connect and finish TLS, ten to receive response headers after the upload, and ten to read the response.                                                                         |
+| Lifetime    | Five minutes from the end of the request, including retries. A gateway that shuts down sends each record that still waits once more, within five seconds.                                      |
+| Concurrency | Each gateway sends a destination up to 128 of your organization's requests at a time, and the others wait for their turn. While a destination does not respond, it gets one request at a time. |
 
 - A retry can send a record that your receiver already accepted, so ignore an `Idempotency-Key`, or for
   traces a span, that you already have. A `PUT` replaces its object.
-- The gateway does not store records for later delivery. When it runs short of memory, it drops the
-  oldest records that wait for delivery.
+- Records wait for delivery only in the gateway's memory. When too many of your organization's
+  records wait, because a destination is down or too slow, the gateway drops new ones.
 
 ## Insert records into ClickHouse
 
