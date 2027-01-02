@@ -29,6 +29,7 @@ OpenAI rate limited the first call, so the gateway called Azure:
 	"workload_identity_id": "",
 	"interface": "chat_completions",
 	"stream": true,
+	"requested_models": ["gpt-5.6-sol"],
 	"request_params": {
 		"max_output_tokens": 1024,
 		"reasoning_effort": "low",
@@ -41,6 +42,7 @@ OpenAI rate limited the first call, so the gateway called Azure:
 	"metadata": { "team": "support", "feature": "ticket-summary" },
 	"app_title": "Support Desk",
 	"app_url": "https://desk.example.com",
+	"user_agent": "OpenAI/Python 2.9.0",
 	"agent_id": "",
 	"parent_agent_id": "",
 	"agent_name": "",
@@ -515,11 +517,27 @@ identifiers such as `user`. It also leaves out:
 - a list with more than 16 entries
 - an integer that JSON cannot hold exactly
 
+### Requested models
+
+```json title="Record of a request with a fallback model"
+{ "requested_models": ["gpt-5.6-sol", "provider:anthropic claude-sonnet-5-5"] }
+```
+
+`requested_models` lists the names in the request's [`model`](/docs/models#choose-a-model) and
+[`models`](/docs/models#try-other-models-after-a-failure) fields, in order and as the request sent them.
+[`provider_attempts`](#provider-attempts) names the deployments that ran.
+
+The list also holds names that no model has. To find out which app still asks for a retired model, search
+[Analytics](/docs/analytics#filters) for the model's name.
+
+- The record keeps the names up to 2,048 bytes in total.
+- The list is empty when the request named no model.
+
 ## Labels
 
 Labels group requests and find them in Analytics. The gateway sends none of them to the provider,
-and [PII redaction](/docs/pii-redaction) does not scan them, so keep personal data out of them. A
-record of a rejected request has no metadata, session, agent or app.
+and [PII redaction](/docs/pii-redaction) does not scan them, so keep personal data out of them. The
+record of a rejected request keeps only its trace and user agent.
 
 ### Metadata
 
@@ -641,12 +659,13 @@ Stogas-App-URL: https://desk.example.com
 | ------------------------------------------------------------- | --------------------------------------------------------------- |
 | `Stogas-App-Title`, else `X-OpenRouter-Title`, else `X-Title` | `app_title`                                                     |
 | `Stogas-App-URL`, else `HTTP-Referer`                         | `app_url`, without credentials, query, fragment and final slash |
+| `User-Agent`, sent by most clients without any setup          | `user_agent`, its first 256 characters                          |
 
 The analytics filter [`app:`](/docs/analytics#filters) and the app breakdown use the title, or the
 URL when a request has no title.
 
-- Each value has up to 512 bytes of UTF-8 and no control characters, and the URL starts with
-  `http://` or `https://`. The field stays empty when a header is missing, invalid or repeated.
+- A title and a URL each have up to 512 bytes of UTF-8 and no control characters, and the URL starts
+  with `http://` or `https://`. A field stays empty when its header is missing, invalid or repeated.
 - To group requests by app without sending headers, give each app its own API key.
 
 ## Client country
@@ -816,6 +835,7 @@ For example, 99 rejections for missing credit in one minute produce five single 
 
 - Charts sum `request_count`. Costs and usage are recorded once, so do not multiply them by it.
 - A grouped record has no model, so it counts toward key and organization totals but not model totals.
+- Only the single records have `requested_models`, `trace_id`, `user_agent` and `skipped_candidates`.
 - Each gateway groups its own requests, so you can see more than five single records.
 - When requests of a key fail with many different errors in the same minute, some of its later groups can go
   unrecorded.
