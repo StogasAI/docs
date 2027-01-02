@@ -970,6 +970,51 @@ test('SDK folder opens its overview and lists the language guides', async ({ pag
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('JavaScript and TypeScript');
 });
 
+// Fumadocs sets each of these rows in a place of its own, so an upgrade can move one of them.
+test('the rows of the sidebar stand on one grid', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	for (const path of ['/docs', '/docs/reference']) {
+		await page.goto(path);
+		const rows = await page.locator('#nd-sidebar').evaluate((sidebar) => {
+			const left = (node: Node) => {
+				const range = document.createRange();
+				range.selectNodeContents(node);
+				return range.getBoundingClientRect().left;
+			};
+			const text = (row: Element) => {
+				const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+				while (walker.nextNode())
+					if (walker.currentNode.nodeValue?.trim()) return walker.currentNode;
+				throw new Error('The row has no text.');
+			};
+			const header = sidebar.firstElementChild!;
+			const footer = sidebar.lastElementChild!;
+			const fields = [...header.querySelectorAll(':scope > button')];
+			const links = [...sidebar.querySelectorAll('a[href^="/docs"]')].filter(
+				// The links inside a folder stand further in.
+				(link) => link.querySelector('svg') && !link.closest('[data-closed], [data-open]')
+			);
+			const footerLinks = [...footer.querySelectorAll('a:not([aria-label])')];
+			const labelled = [...fields, ...links, ...footerLinks];
+			return {
+				icons: [...labelled, footer.querySelector('a[aria-label]')!].map(
+					(row) => row.querySelector('svg')!.getBoundingClientRect().left
+				),
+				names: [header.querySelector('a')!, sidebar.querySelector('p.mb-1, p:not(button p)')!].map(
+					(row) => left(text(row))
+				),
+				labels: labelled.map((row) => left(text(row))),
+				heights: labelled.map((row) => row.getBoundingClientRect().height)
+			};
+		});
+		expect(rows.labels.length, path).toBeGreaterThan(3);
+		const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
+		expect(spread([...rows.icons, ...rows.names]), `${path}: icons`).toBeLessThanOrEqual(1.5);
+		expect(spread(rows.labels), `${path}: labels`).toBeLessThanOrEqual(1.5);
+		expect(spread(rows.heights), `${path}: heights`).toBeLessThanOrEqual(0.5);
+	}
+});
+
 test('sidebar shows a draggable scrollbar only when its links overflow', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 700 });
 	const sidebar = page.locator('#nd-sidebar');

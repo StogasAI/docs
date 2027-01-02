@@ -3,7 +3,7 @@
 import { useTranslations } from '@fuma-translate/react';
 import { messages } from '@/lib/messages';
 
-import { DocsLayout } from 'fumadocs-ui/layouts/docs';
+import { DocsLayout, type DocsLayoutProps } from 'fumadocs-ui/layouts/docs';
 import type { Root } from 'fumadocs-core/page-tree';
 import { LayoutDashboard, Home } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -26,6 +26,23 @@ interface LayoutClientProps {
 	baseOptions: BaseLayoutProps;
 }
 
+// A section's icon stands in its title, in the size of every other icon, so its name starts where the
+// links' names do.
+const sectionTabs: DocsLayoutProps['tabs'] = {
+	transform: ({ icon, title, ...tab }) => ({
+		...tab,
+		title: (
+			<span className="flex items-center gap-2 [&_svg]:size-4">
+				{icon}
+				{title}
+			</span>
+		)
+	})
+};
+
+const footerLinkClass =
+	'text-fd-muted-foreground hover:bg-fd-accent/50 hover:text-fd-accent-foreground/80 flex items-center gap-2 rounded-lg p-2 text-sm transition-colors';
+
 export default function LayoutClient({ children, tree, baseOptions }: LayoutClientProps) {
 	const t = useTranslations();
 	return (
@@ -36,34 +53,27 @@ export default function LayoutClient({ children, tree, baseOptions }: LayoutClie
 				languageSelect: false
 			}}
 			{...baseOptions}
+			tabs={sectionTabs}
 			sidebar={{
 				defaultOpenLevel: 1,
 				footer: (
-					<div className="mt-1 flex w-full flex-col gap-1 pt-2">
-						{/* Landing page + dashboard links */}
-						<StogasLink
-							href="https://stogas.ai/"
-							className="text-fd-muted-foreground hover:text-fd-foreground hover:bg-fd-accent group flex items-center gap-3 rounded-md p-2 text-sm transition-colors"
-						>
+					<div className="flex flex-col gap-0.5">
+						<StogasLink href="https://stogas.ai/" className={footerLinkClass}>
 							<Home aria-hidden="true" className="size-4 shrink-0" />
-							<span className="text-[13px]">{t(messages.landing)}</span>
+							{t(messages.landing)}
 						</StogasLink>
-						<StogasLink
-							href="https://app.stogas.ai/"
-							className="text-fd-muted-foreground hover:text-fd-foreground hover:bg-fd-accent group flex items-center gap-3 rounded-md p-2 text-sm transition-colors"
-						>
+						<StogasLink href="https://app.stogas.ai/" className={footerLinkClass}>
 							<LayoutDashboard aria-hidden="true" className="size-4 shrink-0" />
-							<span className="text-[13px]">{t(messages.dashboard)}</span>
+							{t(messages.dashboard)}
 						</StogasLink>
-
-						{/* GitHub + theme toggle row */}
-						<div className="bg-fd-secondary mt-2 flex items-center rounded-lg p-1">
+						{/* Fumadocs draws its own row of these above the footer, and ours ends it. */}
+						<div className="bg-fd-secondary/50 text-fd-muted-foreground mt-1.5 flex h-9 items-center rounded-lg border">
 							<a
 								href="https://github.com/StogasAI/docs"
 								target="_blank"
 								rel="noreferrer noopener"
 								aria-label={t(messages.githubDocumentation)}
-								className="text-fd-muted-foreground hover:text-fd-foreground hover:bg-fd-accent inline-flex size-8 items-center justify-center rounded-md transition-colors"
+								className="hover:text-fd-accent-foreground hover:bg-fd-accent inline-flex size-7.5 items-center justify-center rounded-md transition-colors"
 							>
 								<GithubIcon className="size-4" />
 							</a>
