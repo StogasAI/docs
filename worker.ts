@@ -3,15 +3,24 @@
  * models run this code (`run_worker_first` in `wrangler.toml`), and every other file comes straight
  * from the static assets. A deployment that binds `VISITS` reports each such request to it after the
  * answer has gone, and a failure there never reaches the reader. The Worker behind `VISITS` answers
- * `/_visit` on the same host (`withVisitWhenShown`).
+ * `/_visit` on the same host (`withVisitWhenShown`). What the static assets do not have also runs this
+ * code, and a deployment that binds `PAGE_FILES` serves the files of other builds from it.
  */
 type Page = { status: number; contentType: string | null };
 /** What Cloudflare knows of where a request came from. */
 type Network = { country?: string; asn?: number; asOrganization?: string };
 type Visits = { count(request: Request, page: Page, network: Network): Promise<void> };
 
+/** A bucket with the files of every build, as `docs/_next/static/<file>`. */
+type PageFiles = {
+	get(
+		key: string
+	): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string } } | null>;
+};
+
 type Env = {
 	ASSETS: { fetch(request: Request): Promise<Response> };
+	PAGE_FILES?: PageFiles;
 	VISITS?: Visits;
 };
 
@@ -23,7 +32,11 @@ export default {
 		env: Env,
 		ctx: { waitUntil(promise: Promise<unknown>): void }
 	) {
-		const response = await env.ASSETS.fetch(request);
+		const { pathname } = new URL(request.url);
+		if (pathname.startsWith('/_next/static/'))
+			return fileOfAnotherBuild(request, pathname, env.PAGE_FILES);
+		let response = await env.ASSETS.fetch(request);
+		if (response.status === 404) response = await missingPage(request, env.ASSETS);
 		if (!env.VISITS || request.method !== 'GET') return response;
 		if (isForeignPrefetch(request)) return withVisitWhenShown(request, response);
 		const page = { status: response.status, contentType: response.headers.get('content-type') };
@@ -32,6 +45,28 @@ export default {
 		return response;
 	}
 };
+
+/** What the site shows at an address that it does not have. */
+async function missingPage({ method, url }: Request, assets: Env['ASSETS']) {
+	const page = await assets.fetch(new Request(new URL('/404', url), { method }));
+	return new Response(page.body, { headers: page.headers, status: 404 });
+}
+
+/**
+ * The static assets hold the files of the deployed build only. A page that someone still has open goes
+ * on asking for the files of its own build, whose names hold a hash of their content.
+ */
+async function fileOfAnotherBuild(request: Request, pathname: string, files?: PageFiles) {
+	const read = request.method === 'GET' || request.method === 'HEAD';
+	const file = read ? await files?.get(`docs${pathname}`) : null;
+	const headers = new Headers({
+		'cache-control': file ? 'public, max-age=31536000, immutable' : 'no-store',
+		'x-content-type-options': 'nosniff'
+	});
+	if (!file) return new Response(null, { headers, status: 404 });
+	headers.set('content-type', file.httpMetadata?.contentType ?? 'application/octet-stream');
+	return new Response(file.body, { headers });
+}
 
 /**
  * Whether another site, or the address bar while its user types, loads a page ahead of time, as

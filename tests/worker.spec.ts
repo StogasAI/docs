@@ -46,13 +46,13 @@ async function ask(
 		request,
 		{
 			ASSETS: {
-				fetch: async () =>
+				fetch: async ({ url }) =>
 					new Response(status === 304 || method === 'HEAD' ? null : 'page', {
 						headers: {
 							'cache-control': 'public, max-age=0, must-revalidate',
 							'content-type': contentType
 						},
-						status
+						status: new URL(url).pathname === '/404' ? 200 : status
 					})
 			},
 			...(counts && {
@@ -70,6 +70,85 @@ async function ask(
 	await Promise.all(after);
 	return { response, reports, reported, calls };
 }
+
+test.describe('the files of other builds', () => {
+	const script = '/_next/static/chunks/former-4f2a.js';
+	const serve = (path: string, method = 'GET', bound = true) => {
+		const keys: string[] = [];
+		const assets: string[] = [];
+		const answer = worker.fetch(
+			new Request(`https://docs.example.com${path}`, { headers: FROM_A_LINK, method }),
+			{
+				ASSETS: {
+					fetch: async ({ url }) => {
+						assets.push(url);
+						return new Response('page');
+					}
+				},
+				...(bound && {
+					PAGE_FILES: {
+						get: async (key: string) => {
+							keys.push(key);
+							if (!key.startsWith(`docs${script.slice(0, -2)}`)) return null;
+							const httpMetadata = key.endsWith('.js') ? { contentType: 'text/javascript' } : {};
+							return { body: new Blob(['former']).stream(), httpMetadata };
+						}
+					}
+				})
+			},
+			{ waitUntil: () => {} }
+		);
+		return answer.then((response) => ({ response, keys, assets }));
+	};
+
+	test('an open page gets the files of its own build', async () => {
+		const { response, keys, assets } = await serve(`${script}?dpl=1`);
+		expect(response.status).toBe(200);
+		expect(await response.text()).toBe('former');
+		expect(response.headers.get('content-type')).toBe('text/javascript');
+		expect(response.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+		expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+		expect(keys).toEqual([`docs${script}`]);
+		// The static assets had no such file, or this code would not have run.
+		expect(assets).toEqual([]);
+		expect((await serve(script, 'HEAD')).response.status).toBe(200);
+		// A file whose type nobody recorded never runs as a script.
+		const untyped = await serve(script.replace(/js$/, 'xyz'));
+		expect(untyped.response.headers.get('content-type')).toBe('application/octet-stream');
+	});
+
+	test('a file that no build has is missing, and no cache keeps that', async () => {
+		for (const missing of [
+			await serve('/_next/static/chunks/unknown.js'),
+			await serve(script, 'GET', false),
+			await serve(script, 'POST')
+		]) {
+			expect(missing.response.status).toBe(404);
+			expect(missing.response.headers.get('cache-control')).toBe('no-store');
+			expect(await missing.response.text()).toBe('');
+		}
+		expect((await serve(script, 'POST')).keys).toEqual([]);
+	});
+
+	test('the static assets pass on only what they do not have', async ({ page, request }) => {
+		const missing = await request.get('/_next/static/chunks/unknown.js');
+		expect(missing.status()).toBe(404);
+		expect(missing.headers()['cache-control']).toBe('no-store');
+		// Every other missing address shows the site's page for it, also to a browser that holds one.
+		for (const path of ['/docs/unknown', '/og/docs/unknown.png', '/schemas/unknown.json']) {
+			const answer = await request.get(path, { headers: { 'if-none-match': '*' } });
+			expect(answer.status(), path).toBe(404);
+			expect(answer.headers()['content-type']).toContain('text/html');
+			expect(answer.headers()['cache-control']).toBe('public, max-age=0, must-revalidate');
+			expect(await answer.text()).toContain('This page could not be found.');
+		}
+		await page.goto('/docs');
+		const own = await page.locator('script[src^="/_next/static/"]').first().getAttribute('src');
+		const file = await request.get(own!);
+		expect(file.status()).toBe(200);
+		expect(file.headers()['cache-control']).toContain('immutable');
+	});
+});
 
 test.describe('the Worker in front of the pages', () => {
 	test('reports each request and its answer once the page is on its way', async () => {
